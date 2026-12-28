@@ -15,3 +15,19 @@ export const config = {
   isProd: process.env.NODE_ENV === 'production',
   root,
 }
+
+export function grokApiKey() {
+  return process.env.XAI_API_KEY || ''
+}
+
+export function grokBaseUrl() {
+  return process.env.XAI_BASE_URL || 'https://api.grok.com/v1'
+}
+
+export function grokModel() {
+  return process.env.XAI_MODEL || 'grok-4.7'
+}
+
+export function grokEnabled() {
+  return Boolean(grokApiKey())
+}

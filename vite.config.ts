@@ -71,6 +71,8 @@ react(),
         '/api': {
           target: `http://127.0.0.1:${process.env.API_PORT || '8787'}`,
           changeOrigin: true,
+          timeout: 600_000,
+          proxyTimeout: 600_000,
         },
       },
       // Tool files are separate from application source and must not trigger preview updates.
@@ -85,6 +87,8 @@ react(),
         '/api': {
           target: `http://127.0.0.1:${process.env.API_PORT || '8787'}`,
           changeOrigin: true,
+          timeout: 600_000,
+          proxyTimeout: 600_000,
         },
       },
     },

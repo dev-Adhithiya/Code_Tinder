@@ -31,6 +31,8 @@ const server = createServer(async (req, res) => {
   res.end('Not found')
 })
 
+server.requestTimeout = 10 * 60 * 1000
+server.headersTimeout = 10 * 60 * 1000
 server.listen(config.port, config.host, () => {
   console.log(`Code Tinder API listening on http://${config.host}:${config.port}`)
 })

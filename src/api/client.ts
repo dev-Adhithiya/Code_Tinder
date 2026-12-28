@@ -23,7 +23,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ ok: boolean }>('/api/health'),
+  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture' }>('/api/health'),
   me: () => request<{ user: AuthUser; preferences: Preferences }>('/api/auth/me'),
   register: (body: { email: string; password: string; name: string }) =>
     request<{ user: AuthUser }>('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
@@ -41,7 +41,7 @@ export const api = {
   patchSession: (id: string, body: unknown) => request<import('../lib/types').Session>(`/api/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   improve: (id: string, prompt: string) => request<import('../lib/types').Session>(`/api/sessions/${id}/improve`, { method: 'POST', body: JSON.stringify({ prompt }) }),
   generate: (id: string, roundIndex: number) =>
-    request<{ candidates: import('../lib/types').Candidate[]; fixture: boolean }>(`/api/sessions/${id}/generate`, {
+    request<{ candidates: import('../lib/types').Candidate[]; fixture: boolean; source: 'grok' | 'fixture' }>(`/api/sessions/${id}/generate`, {
       method: 'POST',
       body: JSON.stringify({ roundIndex }),
     }),

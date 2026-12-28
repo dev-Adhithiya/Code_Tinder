@@ -5,7 +5,7 @@ import { SCENARIO_META } from '../mock/scenarios'
 import { PROVIDERS, REPOS, type MockRepo } from '../mock/repos'
 import type { Challenge, Language, Provider, Workflow } from '../lib/types'
 import { api } from '../api/client'
-import { Button, Chip, ProviderBadge, SimulatedTag } from '../components/ui'
+import { Button, Chip, GenerationTag, ProviderBadge, SimulatedTag } from '../components/ui'
 import PixelIcon from '../components/PixelIcon'
 import WorkflowCards from '../components/WorkflowCards'
 import { MascotScene } from '../components/PixelWorld'
@@ -33,7 +33,7 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
           workflow === 'project'
             ? [{ label: 'What should I write?', answer: 'Just describe it like you would to a friend: what it is and who it is for. One sentence is plenty.' }]
             : workflow === 'code'
-              ? [{ label: 'What should I paste?', answer: 'Paste the code you want to explore. I will store it and line up fixture alternatives beside it. Those alternatives are not model output.' }]
+              ? [{ label: 'What should I paste?', answer: 'Paste the code you want to explore. I will store it and line up alternative implementations beside it.' }]
               : [{ label: 'Which issue should I pick?', answer: 'Pick a bug with clear steps to reproduce. I will line up a few different fixes for you to swipe on.' }]
         }
       />
@@ -138,7 +138,7 @@ function ProjectForm() {
         <Button size="lg" icon="sparkle" disabled={!ok || busy} onClick={submit}>
           {busy ? 'Saving…' : 'Generate starters'}
         </Button>
-        {ok && !matches ? <SimulatedTag label="Fixture: demo landing-page starters" /> : <SimulatedTag label="Development fixtures" />}
+        <GenerationTag grok="Grok bots will write the starters" fixture={ok && !matches ? 'Fixture: demo landing-page starters' : 'Development fixtures'} />
       </div>
     </div>
   )
@@ -380,7 +380,7 @@ function CodeForm() {
         <Button size="lg" icon="sparkle" disabled={!ok || busy} onClick={submit}>
           {busy ? 'Saving…' : 'Explore this code'}
         </Button>
-        <SimulatedTag label="Your code is stored. Alternatives are development fixtures." />
+        <GenerationTag grok="Your code is stored. Grok bots will write alternatives." fixture="Your code is stored. Alternatives are development fixtures." />
       </div>
     </div>
   )

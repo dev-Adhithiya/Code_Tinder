@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { api } from '../api/client'
 import PixelIcon, { type IconName } from './PixelIcon'
 import type { Decision, Outcome, Provider } from '../lib/types'
 import { PROVIDERS } from '../mock/repos'
@@ -102,6 +103,22 @@ export function OutcomeBadge({ outcome, size = 'md' }: { outcome: Outcome; size?
       {o.label}
     </span>
   )
+}
+
+export function useGenerationMode() {
+  const [mode, setMode] = useState<'grok' | 'fixture'>('fixture')
+  useEffect(() => {
+    void api.health().then((h) => setMode(h.generation)).catch(() => setMode('fixture'))
+  }, [])
+  return mode
+}
+
+export function GenerationTag({ grok, fixture }: { grok: string; fixture: string }) {
+  const mode = useGenerationMode()
+  if (mode === 'grok') {
+    return <span className="text-sm font-bold text-violet">{grok}</span>
+  }
+  return <SimulatedTag label={fixture} />
 }
 
 export function SimulatedTag({ label = 'Development fixture' }: { label?: string }) {
