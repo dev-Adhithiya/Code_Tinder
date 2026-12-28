@@ -104,10 +104,10 @@ export function OutcomeBadge({ outcome, size = 'md' }: { outcome: Outcome; size?
   )
 }
 
-export function SimulatedTag({ label = 'Simulated' }: { label?: string }) {
+export function SimulatedTag({ label = 'Development fixture' }: { label?: string }) {
   return (
     <span
-      title="Mock data: no real AI generation or code execution happened in Phase 1."
+      title="Development fixture: no real AI generation or code execution happened."
       className="inline-flex items-center gap-1 rounded-md border border-dashed border-sun-deep/40 bg-sun-soft/70 px-1.5 py-0.5 font-pixel text-[11px] tracking-wide text-sun-deep"
     >
       <PixelIcon name="flask" size={9} /> {label}

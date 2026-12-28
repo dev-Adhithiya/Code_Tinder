@@ -1,11 +1,16 @@
+import { useState } from 'react'
 import { defaultStage, useStore } from '../../state/store'
 import type { Session } from '../../lib/types'
+import { api } from '../../api/client'
 import { Button, Chip, ProviderBadge } from '../../components/ui'
 import PixelIcon from '../../components/PixelIcon'
 
 export default function Overview({ session }: { session: Session }) {
-  const { go } = useStore()
+  const { go, dispatch, reload } = useStore()
   const ch = session.challenge
+  const [editing, setEditing] = useState(false)
+  const [title, setTitle] = useState(ch.title)
+  const [description, setDescription] = useState(ch.description)
   return (
     <div className="mx-auto max-w-2xl">
       <div className="soft-card rounded-[28px] p-6">
@@ -17,8 +22,32 @@ export default function Overview({ session }: { session: Session }) {
             </span>
           </div>
         )}
-        <h2 className="text-2xl font-black">{ch.title}</h2>
-        <p className="mt-2 text-ink-soft">{ch.description}</p>
+        {editing ? (
+          <div className="space-y-3">
+            <input value={title} onChange={(e) => setTitle(e.target.value)} className="w-full rounded-2xl bg-white px-4 py-3 text-xl font-black outline-none focus:ring-2 focus:ring-violet" />
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} className="w-full rounded-2xl bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-violet" />
+            <Button
+              size="sm"
+              onClick={async () => {
+                if (!session.challengeId) return
+                await api.updateChallenge(session.challengeId, { title, description, language: ch.language })
+                await reload()
+                dispatch({ type: 'TOAST', toast: { kind: 'info', title: 'Challenge updated' } })
+                setEditing(false)
+              }}
+            >
+              Save changes
+            </Button>
+          </div>
+        ) : (
+          <>
+            <h2 className="text-2xl font-black">{ch.title}</h2>
+            <p className="mt-2 text-ink-soft">{ch.description}</p>
+            <button className="mt-2 text-sm font-extrabold text-violet" onClick={() => setEditing(true)}>
+              Edit challenge
+            </button>
+          </>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
           {ch.stack && <Chip tone="violet">{ch.stack}</Chip>}
           {ch.issue?.labels.map((l) => (

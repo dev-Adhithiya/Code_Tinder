@@ -1,0 +1,744 @@
+import type { Candidate, Challenge, Decision, SavedItem, Session, Shipment, ValidationReport } from '../../src/lib/types.ts'
+import { hashPassword, hashToken, newToken, verifyPassword } from './crypto.ts'
+import type { Db } from './db.ts'
+import { badRequest, conflict, notFound, unauthorized } from './errors.ts'
+import { fixtureCandidates, fixtureReport, scenarioFor, SCENARIO_META } from './fixtures.ts'
+import { id, nowIso } from './ids.ts'
+import { mapCandidate, mapChallenge, mapRound, mapSaved, mapSession } from './mappers.ts'
+import { config } from './config.ts'
+import { LANGUAGES, oneOf, WORKFLOWS } from './validate.ts'
+
+type Row = Record<string, unknown>
+
+export interface PublicUser {
+  id: string
+  email: string
+  name: string
+  createdAt: string
+}
+
+export interface Preferences {
+  name: string
+  mascot: boolean
+  pokes: number
+  connected: Record<string, string>
+  defaultLanguage: string | null
+  defaultStack: string | null
+}
+
+export interface Bootstrap {
+  user: PublicUser
+  preferences: Preferences
+  sessions: Record<string, Session>
+  sessionOrder: string[]
+  candidates: Record<string, Candidate>
+  saved: SavedItem[]
+  achievements: Record<string, string>
+}
+
+export class Domain {
+  db: Db
+  constructor(db: Db) {
+    this.db = db
+  }
+
+  private one(sql: string, ...params: unknown[]) {
+    return this.db.prepare(sql).get(...(params as never[])) as Row | undefined
+  }
+  private all(sql: string, ...params: unknown[]) {
+    return this.db.prepare(sql).all(...(params as never[])) as Row[]
+  }
+  private run(sql: string, ...params: unknown[]) {
+    return this.db.prepare(sql).run(...(params as never[]))
+  }
+
+  activity(userId: string, type: string, sessionId: string | null, payload?: unknown) {
+    this.run(
+      'INSERT INTO activity_events (id, user_id, session_id, type, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      id('act'),
+      userId,
+      sessionId,
+      type,
+      payload ? JSON.stringify(payload) : null,
+      nowIso(),
+    )
+  }
+
+  private publicUser(row: Row): PublicUser {
+    return { id: String(row.id), email: String(row.email), name: String(row.name), createdAt: String(row.created_at) }
+  }
+
+  register(email: string, password: string, name: string) {
+    const existing = this.one('SELECT id FROM users WHERE email = ?', email)
+    if (existing) throw conflict('An account with that email already exists')
+    const userId = id('usr')
+    const t = nowIso()
+    return hashPassword(password).then((passwordHash) => {
+      this.run('INSERT INTO users (id, email, password_hash, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)', userId, email, passwordHash, name, t, t)
+      this.run(
+        'INSERT INTO user_preferences (user_id, mascot, connected_json, pokes, updated_at) VALUES (?, 1, ?, 0, ?)',
+        userId,
+        '{}',
+        t,
+      )
+      this.activity(userId, 'user.registered', null)
+      return this.createAuthSession(userId)
+    })
+  }
+
+  async login(email: string, password: string) {
+    const row = this.one('SELECT * FROM users WHERE email = ?', email)
+    if (!row) throw unauthorized('Email or password is incorrect')
+    const ok = await verifyPassword(password, String(row.password_hash))
+    if (!ok) throw unauthorized('Email or password is incorrect')
+    this.activity(String(row.id), 'user.login', null)
+    return this.createAuthSession(String(row.id))
+  }
+
+  createAuthSession(userId: string) {
+    const token = newToken()
+    const t = nowIso()
+    const expires = new Date(Date.now() + config.sessionTtlMs).toISOString()
+    this.run(
+      'INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)',
+      id('ses'),
+      userId,
+      hashToken(token),
+      expires,
+      t,
+      t,
+    )
+    return { token, user: this.getUser(userId) }
+  }
+
+  userFromToken(token: string | undefined) {
+    if (!token) return null
+    const row = this.one('SELECT * FROM auth_sessions WHERE token_hash = ?', hashToken(token))
+    if (!row) return null
+    if (String(row.expires_at) <= nowIso()) {
+      this.run('DELETE FROM auth_sessions WHERE id = ?', row.id)
+      return null
+    }
+    this.run('UPDATE auth_sessions SET last_seen_at = ? WHERE id = ?', nowIso(), row.id)
+    return String(row.user_id)
+  }
+
+  logout(token: string | undefined) {
+    if (!token) return
+    this.run('DELETE FROM auth_sessions WHERE token_hash = ?', hashToken(token))
+  }
+
+  getUser(userId: string): PublicUser {
+    const row = this.one('SELECT * FROM users WHERE id = ?', userId)
+    if (!row) throw unauthorized()
+    return this.publicUser(row)
+  }
+
+  getPreferences(userId: string): Preferences {
+    const user = this.getUser(userId)
+    const row = this.one('SELECT * FROM user_preferences WHERE user_id = ?', userId)
+    return {
+      name: user.name,
+      mascot: row ? Boolean(row.mascot) : true,
+      pokes: row ? Number(row.pokes) : 0,
+      connected: row ? JSON.parse(String(row.connected_json || '{}')) : {},
+      defaultLanguage: row?.default_language ? String(row.default_language) : null,
+      defaultStack: row?.default_stack ? String(row.default_stack) : null,
+    }
+  }
+
+  updateProfile(userId: string, patch: { name?: string; mascot?: boolean; pokes?: number; connected?: Record<string, string>; defaultLanguage?: string | null; defaultStack?: string | null }) {
+    const t = nowIso()
+    if (patch.name) {
+      this.run('UPDATE users SET name = ?, updated_at = ? WHERE id = ?', patch.name, t, userId)
+    }
+    const current = this.getPreferences(userId)
+    this.run(
+      `UPDATE user_preferences SET mascot = ?, pokes = ?, connected_json = ?, default_language = ?, default_stack = ?, updated_at = ? WHERE user_id = ?`,
+      patch.mascot === undefined ? (current.mascot ? 1 : 0) : patch.mascot ? 1 : 0,
+      patch.pokes ?? current.pokes,
+      JSON.stringify(patch.connected ?? current.connected),
+      patch.defaultLanguage === undefined ? current.defaultLanguage : patch.defaultLanguage,
+      patch.defaultStack === undefined ? current.defaultStack : patch.defaultStack,
+      t,
+      userId,
+    )
+    this.activity(userId, 'profile.updated', null, patch)
+    return { user: this.getUser(userId), preferences: this.getPreferences(userId) }
+  }
+
+  private requireChallenge(userId: string, challengeId: string) {
+    const row = this.one('SELECT * FROM challenges WHERE id = ? AND user_id = ?', challengeId, userId)
+    if (!row) throw notFound('Challenge not found')
+    return row
+  }
+
+  private requireSession(userId: string, sessionId: string) {
+    const row = this.one('SELECT * FROM coding_sessions WHERE id = ? AND user_id = ?', sessionId, userId)
+    if (!row) throw notFound('Session not found')
+    return row
+  }
+
+  private requireImplementation(userId: string, implementationId: string) {
+    const row = this.one(
+      `SELECT i.* FROM implementations i JOIN coding_sessions s ON s.id = i.session_id WHERE i.id = ? AND s.user_id = ?`,
+      implementationId,
+      userId,
+    )
+    if (!row) throw notFound('Implementation not found')
+    return row
+  }
+
+  createChallenge(userId: string, input: Record<string, unknown>) {
+    const kind = oneOf(input.kind, 'kind', WORKFLOWS)
+    const language = oneOf(input.language, 'language', LANGUAGES)
+    const description = String(input.description ?? '').trim()
+    if (description.length < 6) throw badRequest('description is too short')
+    if (kind === 'code' && String(input.sourceCode ?? '').trim().length < 8) throw badRequest('sourceCode is required when submitting existing code')
+    const matched = scenarioFor({
+      kind,
+      description,
+      scenario: (input.scenario as Challenge['scenario']) || 'landing',
+      issue: input.issue as Challenge['issue'],
+    })
+    const meta = SCENARIO_META[matched.scenario]
+    const title = String(input.title ?? '').trim() || (matched.matches ? meta.title : description.slice(0, 80))
+    const t = nowIso()
+    const challengeId = id('chl')
+    this.run(
+      `INSERT INTO challenges (
+        id, user_id, kind, title, description, language, stack, source_code, source_filename, constraints, expected_behaviour,
+        scenario, matches_scenario, repo_json, issue_json, examples_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      challengeId,
+      userId,
+      kind,
+      title.slice(0, 160),
+      description.slice(0, 8000),
+      language,
+      input.stack ? String(input.stack).slice(0, 40) : null,
+      input.sourceCode ? String(input.sourceCode).slice(0, 200_000) : null,
+      input.sourceFilename ? String(input.sourceFilename).slice(0, 120) : null,
+      input.constraints ? String(input.constraints) : meta.constraints,
+      input.expectedBehaviour ? String(input.expectedBehaviour) : meta.expected,
+      matched.scenario,
+      matched.matches || input.matchesScenario ? 1 : 0,
+      input.repo ? JSON.stringify(input.repo) : null,
+      input.issue ? JSON.stringify(input.issue) : null,
+      JSON.stringify(input.examples ?? []),
+      t,
+      t,
+    )
+    this.activity(userId, 'challenge.created', null, { challengeId, kind })
+    return this.getChallenge(userId, challengeId)
+  }
+
+  getChallenge(userId: string, challengeId: string) {
+    const row = this.requireChallenge(userId, challengeId)
+    return { id: String(row.id), ...mapChallenge(row), createdAt: String(row.created_at), updatedAt: String(row.updated_at) }
+  }
+
+  listChallenges(userId: string) {
+    return this.all('SELECT * FROM challenges WHERE user_id = ? ORDER BY updated_at DESC', userId).map((row) => ({
+      id: String(row.id),
+      ...mapChallenge(row),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    }))
+  }
+
+  updateChallenge(userId: string, challengeId: string, patch: Record<string, unknown>) {
+    this.requireChallenge(userId, challengeId)
+    const current = this.getChallenge(userId, challengeId)
+    const title = patch.title != null ? String(patch.title).trim().slice(0, 160) : current.title
+    const description = patch.description != null ? String(patch.description).trim().slice(0, 8000) : current.description
+    const language = patch.language != null ? oneOf(patch.language, 'language', LANGUAGES) : current.language
+    if (!title || description.length < 6) throw badRequest('Challenge title and description are required')
+    this.run(
+      'UPDATE challenges SET title = ?, description = ?, language = ?, stack = ?, constraints = ?, expected_behaviour = ?, updated_at = ? WHERE id = ? AND user_id = ?',
+      title,
+      description,
+      language,
+      patch.stack != null ? String(patch.stack) : current.stack ?? null,
+      patch.constraints != null ? String(patch.constraints) : current.constraints ?? null,
+      patch.expectedBehaviour != null ? String(patch.expectedBehaviour) : current.expectedBehaviour ?? null,
+      nowIso(),
+      challengeId,
+      userId,
+    )
+    this.activity(userId, 'challenge.updated', null, { challengeId })
+    return this.getChallenge(userId, challengeId)
+  }
+
+  createSession(userId: string, challengeId: string) {
+    this.requireChallenge(userId, challengeId)
+    const max = this.one('SELECT MAX(number) AS n FROM coding_sessions WHERE user_id = ?', userId)
+    const number = Number(max?.n || 0) + 1
+    const sessionId = id('sesn')
+    const t = nowIso()
+    this.run(
+      `INSERT INTO coding_sessions (id, user_id, challenge_id, number, status, stage, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', 'generating', ?, ?)`,
+      sessionId,
+      userId,
+      challengeId,
+      number,
+      t,
+      t,
+    )
+    this.run(
+      `INSERT INTO rounds (id, session_id, idx, kind, status, selected_ids_json, created_at) VALUES (?, ?, 0, 'initial', 'generating', '[]', ?)`,
+      id('rnd'),
+      sessionId,
+      t,
+    )
+    this.activity(userId, 'session.created', sessionId, { challengeId })
+    return this.getSession(userId, sessionId)
+  }
+
+  hydrateSession(userId: string, sessionRow: Row): Session {
+    const challenge = mapChallenge(this.requireChallenge(userId, String(sessionRow.challenge_id)))
+    const rounds = this.all('SELECT * FROM rounds WHERE session_id = ? ORDER BY idx ASC', sessionRow.id)
+    const impls = this.all('SELECT * FROM implementations WHERE session_id = ? ORDER BY created_at ASC', sessionRow.id)
+    const decisions = this.all('SELECT * FROM decisions WHERE session_id = ?', sessionRow.id)
+    const reports = this.all('SELECT * FROM validation_reports WHERE session_id = ?', sessionRow.id)
+    const mappedRounds = rounds.map((round) => {
+      const idx = Number(round.idx)
+      const candidateIds = impls.filter((i) => Number(i.round_idx) === idx).map((i) => String(i.id))
+      const decisionMap: Record<string, Decision> = {}
+      decisions.filter((d) => Number(d.round_idx) === idx).forEach((d) => {
+        decisionMap[String(d.implementation_id)] = d.decision as Decision
+      })
+      const reportMap: Record<string, ValidationReport> = {}
+      reports.filter((r) => Number(r.round_idx) === idx).forEach((r) => {
+        reportMap[String(r.implementation_id)] = JSON.parse(String(r.report_json)) as ValidationReport
+      })
+      return mapRound(round, candidateIds, decisionMap, reportMap)
+    })
+    return mapSession(sessionRow, challenge, mappedRounds)
+  }
+
+  getSession(userId: string, sessionId: string) {
+    return this.hydrateSession(userId, this.requireSession(userId, sessionId))
+  }
+
+  listSessions(userId: string) {
+    return this.all('SELECT * FROM coding_sessions WHERE user_id = ? ORDER BY updated_at DESC', userId).map((row) => this.hydrateSession(userId, row))
+  }
+
+  updateSession(userId: string, sessionId: string, patch: { status?: Session['status']; stage?: string | null; finalCandidateId?: string | null }) {
+    const row = this.requireSession(userId, sessionId)
+    const status = patch.status ?? (row.status as Session['status'])
+    if (!['active', 'paused', 'completed'].includes(status)) throw badRequest('status is invalid')
+    this.run(
+      'UPDATE coding_sessions SET status = ?, stage = ?, final_implementation_id = COALESCE(?, final_implementation_id), updated_at = ? WHERE id = ?',
+      status,
+      patch.stage === undefined ? row.stage : patch.stage,
+      patch.finalCandidateId ?? null,
+      nowIso(),
+      sessionId,
+    )
+    if (patch.status === 'paused') this.activity(userId, 'session.paused', sessionId)
+    if (patch.status === 'active' && row.status === 'paused') this.activity(userId, 'session.resumed', sessionId)
+    if (patch.status === 'completed') this.activity(userId, 'session.completed', sessionId)
+    return this.getSession(userId, sessionId)
+  }
+
+  startImprovement(userId: string, sessionId: string, prompt: string) {
+    const session = this.getSession(userId, sessionId)
+    const idx = session.rounds.length
+    const t = nowIso()
+    this.run(
+      `INSERT INTO rounds (id, session_id, idx, kind, prompt, status, selected_ids_json, created_at) VALUES (?, ?, ?, 'improvement', ?, 'generating', '[]', ?)`,
+      id('rnd'),
+      sessionId,
+      idx,
+      prompt,
+      t,
+    )
+    this.run(`UPDATE coding_sessions SET status = 'active', stage = 'generating', updated_at = ? WHERE id = ?`, t, sessionId)
+    this.activity(userId, 'round.improvement_started', sessionId, { idx, prompt })
+    return this.getSession(userId, sessionId)
+  }
+
+  private insertImplementation(sessionId: string, roundIndex: number, candidate: Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { id?: string; origin: Candidate['origin'] }) {
+    const implId = candidate.id ?? id('imp')
+    const t = nowIso()
+    this.run(
+      `INSERT INTO implementations (
+        id, session_id, round_idx, parent_id, mock_key, title, family, summary, difference, code, filename, code_lang,
+        stats_json, tags_json, strengths_json, tradeoffs_json, pattern, origin, current_version, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      implId,
+      sessionId,
+      roundIndex,
+      candidate.parentId ?? null,
+      candidate.mockKey,
+      candidate.title,
+      candidate.family,
+      candidate.summary,
+      candidate.difference,
+      candidate.code,
+      candidate.filename,
+      candidate.codeLang,
+      JSON.stringify(candidate.stats ?? []),
+      JSON.stringify(candidate.tags ?? []),
+      JSON.stringify(candidate.strengths ?? []),
+      JSON.stringify(candidate.tradeoffs ?? []),
+      candidate.pattern ?? null,
+      candidate.origin ?? 'fixture',
+      t,
+    )
+    this.run(
+      `INSERT INTO implementation_versions (id, implementation_id, version, code, parent_version, restored_from, note, created_at) VALUES (?, ?, 1, ?, NULL, NULL, ?, ?)`,
+      id('ver'),
+      implId,
+      candidate.code,
+      'Initial snapshot',
+      t,
+    )
+    return implId
+  }
+
+  generate(userId: string, sessionId: string, roundIndex: number) {
+    const session = this.getSession(userId, sessionId)
+    const round = session.rounds.find((r) => r.index === roundIndex)
+    if (!round) throw notFound('Round not found')
+    if (round.candidateIds.length) return this.listImplementations(userId, sessionId).filter((c) => c.roundIndex === roundIndex)
+
+    const challengeRow = this.requireChallenge(userId, String(this.requireSession(userId, sessionId).challenge_id))
+    const challenge = mapChallenge(challengeRow)
+    const created: Candidate[] = []
+
+    if (roundIndex === 0 && challenge.kind === 'code' && challenge.sourceCode) {
+      const submittedId = this.insertImplementation(sessionId, 0, {
+        mockKey: 'user-submitted',
+        title: 'Submitted code',
+        family: 'Your code',
+        summary: 'The implementation you submitted for exploration. This is your original source, not a generated alternative.',
+        difference: 'Stored exactly as submitted.',
+        code: challenge.sourceCode,
+        filename: challenge.sourceFilename || `submitted.${challenge.language === 'python' ? 'py' : 'ts'}`,
+        codeLang: challenge.language === 'python' ? 'tsx' : 'tsx',
+        stats: [{ label: 'Origin', value: 'Submitted' }],
+        tags: ['Submitted', 'Original'],
+        strengths: ['This is the code you asked to explore'],
+        tradeoffs: ['Alternatives below are development fixtures, not model output'],
+        origin: 'user',
+      })
+      created.push(mapCandidate(this.requireImplementation(userId, submittedId)))
+    }
+
+    const { templates, usedImproved } = fixtureCandidates(challenge.scenario, roundIndex > 0)
+    const previous = this.listImplementations(userId, sessionId)
+    templates.forEach((tpl) => {
+      const { parentKey, ...rest } = tpl
+      const parentId = parentKey ? previous.find((c) => c.mockKey === parentKey)?.id : undefined
+      const implId = this.insertImplementation(sessionId, roundIndex, {
+        ...rest,
+        title: roundIndex > 0 && !usedImproved ? `Refined ${rest.title}` : rest.title,
+        parentId,
+        origin: 'fixture',
+      })
+      created.push(mapCandidate(this.requireImplementation(userId, implId)))
+    })
+
+    this.run(`UPDATE rounds SET status = 'swiping' WHERE session_id = ? AND idx = ?`, sessionId, roundIndex)
+    this.run(`UPDATE coding_sessions SET stage = 'swipe', status = 'active', updated_at = ? WHERE id = ?`, nowIso(), sessionId)
+    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, fixture: true })
+    return created
+  }
+
+  listImplementations(userId: string, sessionId: string) {
+    this.requireSession(userId, sessionId)
+    return this.all('SELECT * FROM implementations WHERE session_id = ? ORDER BY created_at ASC', sessionId).map(mapCandidate)
+  }
+
+  getImplementation(userId: string, implementationId: string) {
+    return mapCandidate(this.requireImplementation(userId, implementationId))
+  }
+
+  listVersions(userId: string, implementationId: string) {
+    this.requireImplementation(userId, implementationId)
+    return this.all('SELECT * FROM implementation_versions WHERE implementation_id = ? ORDER BY version ASC', implementationId).map((row) => ({
+      id: String(row.id),
+      implementationId,
+      version: Number(row.version),
+      code: String(row.code),
+      parentVersion: row.parent_version == null ? null : Number(row.parent_version),
+      restoredFrom: row.restored_from == null ? null : Number(row.restored_from),
+      note: row.note ? String(row.note) : null,
+      createdAt: String(row.created_at),
+    }))
+  }
+
+  updateImplementationCode(userId: string, implementationId: string, code: string, note = 'Edited snapshot') {
+    const impl = this.requireImplementation(userId, implementationId)
+    if (!code.trim()) throw badRequest('code is required')
+    if (String(impl.code) === code) return { implementation: mapCandidate(impl), versions: this.listVersions(userId, implementationId) }
+    const current = Number(impl.current_version)
+    const next = current + 1
+    const t = nowIso()
+    this.run(
+      `INSERT INTO implementation_versions (id, implementation_id, version, code, parent_version, restored_from, note, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+      id('ver'),
+      implementationId,
+      next,
+      code,
+      current,
+      note,
+      t,
+    )
+    this.run('UPDATE implementations SET code = ?, current_version = ? WHERE id = ?', code, next, implementationId)
+    this.run('UPDATE coding_sessions SET updated_at = ? WHERE id = ?', t, impl.session_id)
+    this.activity(userId, 'implementation.edited', String(impl.session_id), { implementationId, version: next })
+    return { implementation: this.getImplementation(userId, implementationId), versions: this.listVersions(userId, implementationId) }
+  }
+
+  restoreVersion(userId: string, implementationId: string, version: number) {
+    const impl = this.requireImplementation(userId, implementationId)
+    const snap = this.one('SELECT * FROM implementation_versions WHERE implementation_id = ? AND version = ?', implementationId, version)
+    if (!snap) throw notFound('Version not found')
+    const current = Number(impl.current_version)
+    if (current === version) return { implementation: mapCandidate(impl), versions: this.listVersions(userId, implementationId) }
+    const next = current + 1
+    const t = nowIso()
+    this.run(
+      `INSERT INTO implementation_versions (id, implementation_id, version, code, parent_version, restored_from, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      id('ver'),
+      implementationId,
+      next,
+      snap.code,
+      current,
+      version,
+      `Restored from version ${version}`,
+      t,
+    )
+    this.run('UPDATE implementations SET code = ?, current_version = ? WHERE id = ?', snap.code, next, implementationId)
+    this.run('UPDATE coding_sessions SET updated_at = ? WHERE id = ?', t, impl.session_id)
+    this.activity(userId, 'implementation.restored', String(impl.session_id), { implementationId, from: version, to: next })
+    return { implementation: this.getImplementation(userId, implementationId), versions: this.listVersions(userId, implementationId) }
+  }
+
+  decide(userId: string, sessionId: string, roundIndex: number, implementationId: string, decision: Decision) {
+    this.requireSession(userId, sessionId)
+    const impl = this.requireImplementation(userId, implementationId)
+    if (String(impl.session_id) !== sessionId || Number(impl.round_idx) !== roundIndex) throw badRequest('Implementation does not belong to this round')
+    const round = this.one('SELECT * FROM rounds WHERE session_id = ? AND idx = ?', sessionId, roundIndex)
+    if (!round) throw notFound('Round not found')
+    if (round.status === 'validating' || round.status === 'validated') throw badRequest('Decisions are locked after testing starts')
+    const existing = this.one('SELECT * FROM decisions WHERE session_id = ? AND round_idx = ? AND implementation_id = ?', sessionId, roundIndex, implementationId)
+    const t = nowIso()
+    if (existing) {
+      if (existing.decision === decision) return this.getSession(userId, sessionId)
+      this.run('UPDATE decisions SET decision = ?, updated_at = ? WHERE id = ?', decision, t, existing.id)
+      this.run('INSERT INTO decision_events (id, decision_id, previous, next, at) VALUES (?, ?, ?, ?, ?)', id('dev'), existing.id, existing.decision, decision, t)
+    } else {
+      const decisionId = id('dec')
+      this.run(
+        'INSERT INTO decisions (id, user_id, session_id, round_idx, implementation_id, decision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        decisionId,
+        userId,
+        sessionId,
+        roundIndex,
+        implementationId,
+        decision,
+        t,
+        t,
+      )
+      this.run('INSERT INTO decision_events (id, decision_id, previous, next, at) VALUES (?, ?, NULL, ?, ?)', id('dev'), decisionId, decision, t)
+    }
+    if (decision === 'save') this.save(userId, implementationId, 'swipe')
+    const ids = this.all('SELECT id FROM implementations WHERE session_id = ? AND round_idx = ?', sessionId, roundIndex).map((r) => String(r.id))
+    const decided = this.all('SELECT implementation_id FROM decisions WHERE session_id = ? AND round_idx = ?', sessionId, roundIndex)
+    if (ids.length && ids.every((cid) => decided.some((d) => d.implementation_id === cid)) && round.status === 'swiping') {
+      this.run(`UPDATE rounds SET status = 'reviewing' WHERE session_id = ? AND idx = ?`, sessionId, roundIndex)
+      this.run(`UPDATE coding_sessions SET stage = 'review', updated_at = ? WHERE id = ?`, t, sessionId)
+    } else {
+      this.run('UPDATE coding_sessions SET updated_at = ? WHERE id = ?', t, sessionId)
+    }
+    this.activity(userId, 'decision.recorded', sessionId, { implementationId, decision })
+    return this.getSession(userId, sessionId)
+  }
+
+  listDecisions(userId: string, sessionId: string) {
+    this.requireSession(userId, sessionId)
+    return this.all('SELECT * FROM decisions WHERE session_id = ? AND user_id = ? ORDER BY updated_at ASC', sessionId, userId).map((row) => ({
+      id: String(row.id),
+      sessionId,
+      roundIndex: Number(row.round_idx),
+      implementationId: String(row.implementation_id),
+      decision: row.decision as Decision,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      history: this.all('SELECT previous, next, at FROM decision_events WHERE decision_id = ? ORDER BY at ASC', row.id).map((e) => ({
+        previous: e.previous,
+        next: e.next,
+        at: e.at,
+      })),
+    }))
+  }
+
+  startValidation(userId: string, sessionId: string, roundIndex: number, idsToTest: string[]) {
+    this.requireSession(userId, sessionId)
+    const round = this.one('SELECT * FROM rounds WHERE session_id = ? AND idx = ?', sessionId, roundIndex)
+    if (!round) throw notFound('Round not found')
+    if (!idsToTest.length) throw badRequest('Select at least one implementation to test')
+    const selected = [...new Set([...(JSON.parse(String(round.selected_ids_json || '[]')) as string[]), ...idsToTest])]
+    this.run(`UPDATE rounds SET selected_ids_json = ?, status = 'validating' WHERE session_id = ? AND idx = ?`, JSON.stringify(selected), sessionId, roundIndex)
+    this.run(`UPDATE coding_sessions SET stage = 'validating', updated_at = ? WHERE id = ?`, nowIso(), sessionId)
+    this.activity(userId, 'validation.started', sessionId, { roundIndex, ids: idsToTest, simulated: true })
+    return this.getSession(userId, sessionId)
+  }
+
+  recordReport(userId: string, sessionId: string, roundIndex: number, report: ValidationReport) {
+    this.requireSession(userId, sessionId)
+    this.requireImplementation(userId, report.candidateId)
+    const payload = { ...report, simulated: true as const }
+    this.run(
+      `INSERT INTO validation_reports (implementation_id, session_id, round_idx, outcome, report_json, simulated, created_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?)
+       ON CONFLICT(implementation_id) DO UPDATE SET report_json = excluded.report_json, outcome = excluded.outcome, created_at = excluded.created_at`,
+      report.candidateId,
+      sessionId,
+      roundIndex,
+      report.outcome,
+      JSON.stringify(payload),
+      nowIso(),
+    )
+    const round = this.one('SELECT * FROM rounds WHERE session_id = ? AND idx = ?', sessionId, roundIndex)
+    const selected = JSON.parse(String(round?.selected_ids_json || '[]')) as string[]
+    const reports = this.all('SELECT implementation_id FROM validation_reports WHERE session_id = ? AND round_idx = ?', sessionId, roundIndex)
+    if (selected.length && selected.every((cid) => reports.some((r) => r.implementation_id === cid))) {
+      this.run(`UPDATE rounds SET status = 'validated' WHERE session_id = ? AND idx = ?`, sessionId, roundIndex)
+      this.run(`UPDATE coding_sessions SET stage = 'reveal', updated_at = ? WHERE id = ?`, nowIso(), sessionId)
+    }
+    this.activity(userId, 'validation.recorded', sessionId, { implementationId: report.candidateId, simulated: true })
+    return this.getSession(userId, sessionId)
+  }
+
+  validateFixture(userId: string, implementationId: string) {
+    const impl = this.requireImplementation(userId, implementationId)
+    const report = fixtureReport(String(impl.mock_key || ''), implementationId, nowIso())
+    this.recordReport(userId, String(impl.session_id), Number(impl.round_idx), report)
+    return report
+  }
+
+  save(userId: string, implementationId: string, via: SavedItem['via']) {
+    this.requireImplementation(userId, implementationId)
+    this.run(
+      `INSERT INTO saved_implementations (user_id, implementation_id, saved_at, via) VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id, implementation_id) DO NOTHING`,
+      userId,
+      implementationId,
+      nowIso(),
+      via,
+    )
+    this.activity(userId, 'implementation.saved', null, { implementationId, via })
+    return this.listSaved(userId)
+  }
+
+  unsave(userId: string, implementationId: string) {
+    this.run('DELETE FROM saved_implementations WHERE user_id = ? AND implementation_id = ?', userId, implementationId)
+    this.activity(userId, 'implementation.unsaved', null, { implementationId })
+    return this.listSaved(userId)
+  }
+
+  listSaved(userId: string) {
+    return this.all(
+      `SELECT sv.*, i.session_id FROM saved_implementations sv
+       JOIN implementations i ON i.id = sv.implementation_id
+       JOIN coding_sessions s ON s.id = i.session_id
+       WHERE sv.user_id = ? AND s.user_id = ?
+       ORDER BY sv.saved_at DESC`,
+      userId,
+      userId,
+    ).map((row) => ({
+      ...mapSaved(row),
+      implementation: this.getImplementation(userId, String(row.implementation_id)),
+      session: this.getSession(userId, String(row.session_id)),
+    }))
+  }
+
+  ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
+    this.requireSession(userId, sessionId)
+    this.requireImplementation(userId, candidateId)
+    this.run(
+      `UPDATE coding_sessions SET final_implementation_id = ?, shipped_json = ?, status = 'completed', stage = 'ship', updated_at = ? WHERE id = ?`,
+      candidateId,
+      JSON.stringify(shipment),
+      nowIso(),
+      sessionId,
+    )
+    this.activity(userId, 'session.shipped', sessionId, { candidateId, simulated: true })
+    return this.getSession(userId, sessionId)
+  }
+
+  setAchievements(userId: string, achievements: Record<string, string>) {
+    const t = nowIso()
+    for (const [achievementId, unlockedAt] of Object.entries(achievements)) {
+      this.run(
+        `INSERT INTO achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)
+         ON CONFLICT(user_id, achievement_id) DO NOTHING`,
+        userId,
+        achievementId,
+        unlockedAt || t,
+      )
+    }
+    return this.listAchievements(userId)
+  }
+
+  listAchievements(userId: string) {
+    const out: Record<string, string> = {}
+    this.all('SELECT achievement_id, unlocked_at FROM achievements WHERE user_id = ?', userId).forEach((row) => {
+      out[String(row.achievement_id)] = String(row.unlocked_at)
+    })
+    return out
+  }
+
+  listActivity(userId: string, limit = 100) {
+    return this.all('SELECT * FROM activity_events WHERE user_id = ? ORDER BY created_at DESC LIMIT ?', userId, limit).map((row) => ({
+      id: String(row.id),
+      sessionId: row.session_id,
+      type: String(row.type),
+      payload: row.payload_json ? JSON.parse(String(row.payload_json)) : null,
+      createdAt: String(row.created_at),
+    }))
+  }
+
+  bootstrap(userId: string): Bootstrap {
+    const sessionsList = this.listSessions(userId)
+    const sessions: Record<string, Session> = {}
+    const sessionOrder: string[] = []
+    sessionsList.forEach((s) => {
+      sessions[s.id] = s
+      sessionOrder.push(s.id)
+    })
+    const candidates: Record<string, Candidate> = {}
+    this.all(
+      `SELECT i.* FROM implementations i JOIN coding_sessions s ON s.id = i.session_id WHERE s.user_id = ?`,
+      userId,
+    ).forEach((row) => {
+      const c = mapCandidate(row)
+      candidates[c.id] = c
+    })
+    return {
+      user: this.getUser(userId),
+      preferences: this.getPreferences(userId),
+      sessions,
+      sessionOrder,
+      candidates,
+      saved: this.all('SELECT * FROM saved_implementations WHERE user_id = ? ORDER BY saved_at DESC', userId).map(mapSaved),
+      achievements: this.listAchievements(userId),
+    }
+  }
+
+  resetUserData(userId: string) {
+    this.run('DELETE FROM coding_sessions WHERE user_id = ?', userId)
+    this.run('DELETE FROM challenges WHERE user_id = ?', userId)
+    this.run('DELETE FROM saved_implementations WHERE user_id = ?', userId)
+    this.run('DELETE FROM achievements WHERE user_id = ?', userId)
+    this.run('DELETE FROM activity_events WHERE user_id = ?', userId)
+    this.activity(userId, 'account.data_reset', null)
+    return this.bootstrap(userId)
+  }
+}

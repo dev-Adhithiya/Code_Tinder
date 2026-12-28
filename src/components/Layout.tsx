@@ -59,7 +59,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
 function Sidebar() {
   const { state, go } = useStore()
   const current = activeNav(state.route)
-  const active = state.sessionOrder.map((id) => state.sessions[id]).find((s) => s?.status === 'active')
+  const active = state.sessionOrder.map((id) => state.sessions[id]).find((s) => s?.status === 'active' || s?.status === 'paused')
   return (
     <aside className="sticky top-0 z-10 hidden h-screen w-[220px] shrink-0 flex-col px-4 py-6 lg:flex">
       <button onClick={() => go({ name: 'home' })} className="mb-10 px-2 text-left" aria-label="Code Tinder home">
@@ -92,7 +92,7 @@ function Sidebar() {
             <PixelIcon name={active.challenge.kind === 'pr' ? 'pr' : 'folder'} size={15} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-black">Resume #{active.number}</span>
+            <span className="block text-sm font-black">{active.status === 'paused' ? 'Paused' : 'Resume'} #{active.number}</span>
             <span className="block truncate text-xs text-ink-faint">Round {latestRound(active).index + 1}</span>
           </span>
         </button>
@@ -110,14 +110,12 @@ function TopBar() {
         <Logo compact />
       </button>
       <div className="ml-auto flex items-center gap-2">
-        {service.mode === 'mock' && (
-          <span
-            className="pixel-corners hidden items-center gap-1.5 bg-sun-soft px-3 py-1.5 font-pixel text-xs text-sun-deep sm:flex"
-            title="Phase 1: generation, repo access, execution and PR creation are simulated."
-          >
-            <PixelIcon name="flask" size={10} /> MOCK MODE
-          </span>
-        )}
+        <span
+          className="pixel-corners hidden items-center gap-1.5 bg-sun-soft px-3 py-1.5 font-pixel text-xs text-sun-deep sm:flex"
+          title="Phase 2: accounts, sessions and decisions are persisted. Generation, repo access, execution and PR creation still use development fixtures."
+        >
+          <PixelIcon name="flask" size={10} /> FIXTURES
+        </span>
         <button
           onClick={() => go({ name: 'profile' })}
           className="relative grid h-10 w-10 place-items-center rounded-full bg-white/70 text-ink-soft hover:text-violet"

@@ -1,11 +1,37 @@
 import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
 import siteConfiguration from './.figma/make/site.json'
 
+/** Starts the Phase 2 API next to Vite so Figma Make's `pnpm run dev` still serves the full app. */
+function codeTinderApiPlugin(): Plugin {
+  let child: ChildProcess | null = null
+  return {
+    name: 'code-tinder-api',
+    apply: 'serve',
+    async configureServer(server) {
+      const port = process.env.API_PORT || '8787'
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/api/health`)
+        if (res.ok) return
+      } catch {
+        // API is not running yet.
+      }
+      child = spawn(process.execPath, ['./node_modules/tsx/dist/cli.mjs', '--no-warnings', 'server/src/index.ts'], {
+        stdio: 'inherit',
+        env: { ...process.env, API_PORT: String(port) },
+      })
+      server.httpServer?.once('close', () => {
+        child?.kill()
+        child = null
+      })
+    },
+  }
+}
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -22,6 +48,7 @@ export default defineConfig(({ mode }) => {
 react(),
       tailwindcss(),
       figmaSiteConfiguration(siteConfiguration),
+      codeTinderApiPlugin(),
       figmaPublicDirSync(),
       figmaErrorOverlayReplay(),
       figmaMissedUpdateReload(),
@@ -40,14 +67,26 @@ react(),
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
       strictPort: true,
+      proxy: {
+        '/api': {
+          target: `http://127.0.0.1:${process.env.API_PORT || '8787'}`,
+          changeOrigin: true,
+        },
+      },
       // Tool files are separate from application source and must not trigger preview updates.
       watch: {
-        ignored: ['**/.figma/**'],
+        ignored: ['**/.figma/**', '**/data/**'],
       },
     },
     preview: {
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
+      proxy: {
+        '/api': {
+          target: `http://127.0.0.1:${process.env.API_PORT || '8787'}`,
+          changeOrigin: true,
+        },
+      },
     },
   }
 })

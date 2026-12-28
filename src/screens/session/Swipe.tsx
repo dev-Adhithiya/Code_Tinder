@@ -127,6 +127,8 @@ export default function Swipe({ session }: { session: Session }) {
                   {idx + 1}/{cands.length}
                 </span>
                 <Chip tone="violet">{current.family}</Chip>
+                {current.origin === 'fixture' && <Chip tone="sun">Fixture</Chip>}
+                {current.origin === 'user' && <Chip tone="mint">Submitted</Chip>}
                 {current.parentId && (
                   <Chip tone="mint" icon="branch">
                     Improved

@@ -10,7 +10,7 @@ export interface Example {
   output: string
 }
 
-export type Workflow = 'project' | 'pr'
+export type Workflow = 'project' | 'pr' | 'code'
 export type Provider = 'github' | 'gitlab' | 'bitbucket'
 
 export interface Repo {
@@ -38,9 +38,12 @@ export interface Challenge {
   examples: Example[]
   constraints?: string
   expectedBehaviour?: string
-  /** Which mock template set the simulated generator uses. */
+  /** Source submitted for exploration. Present when kind is `code`. */
+  sourceCode?: string
+  sourceFilename?: string
+  /** Which development fixture set the generator uses until Phase 3. */
   scenario: ScenarioKey
-  /** False when the user typed a custom brief but the mock served the demo set. */
+  /** False when the user typed a custom brief but fixtures served a demo set. */
   matchesScenario: boolean
 }
 
@@ -65,6 +68,9 @@ export interface Candidate {
   parentId?: string
   /** Internal risk pattern id. Used only after decisions for past-mistake matching. */
   pattern?: string
+  /** `user` is submitted source. `fixture` is Phase 2 development data, not model output. */
+  origin?: 'user' | 'fixture' | 'generated'
+  currentVersion?: number
 }
 
 export type TestKind = 'example' | 'existing' | 'edge' | 'stress' | 'quality'
@@ -109,13 +115,15 @@ export interface Round {
 export interface Session {
   id: string
   number: number
+  challengeId?: string
   challenge: Challenge
   rounds: Round[]
   createdAt: string
   updatedAt: string
-  status: 'active' | 'completed'
+  status: 'active' | 'paused' | 'completed'
   finalCandidateId?: string
   shipped?: Shipment
+  stage?: Stage
 }
 
 export interface Shipment {

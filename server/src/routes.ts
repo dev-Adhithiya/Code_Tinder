@@ -1,0 +1,153 @@
+import { config } from './config.ts'
+import { clearSessionCookie, parseCookies, setSessionCookie } from './cookies.ts'
+import { Domain } from './domain.ts'
+import { badRequest, tooMany, unauthorized } from './errors.ts'
+import type { Ctx, Router } from './http.ts'
+import { rateLimit } from './rateLimit.ts'
+import { asObject, DECISIONS, email, oneOf, optionalStr, str } from './validate.ts'
+import type { Decision, Shipment, ValidationReport } from '../../src/lib/types.ts'
+
+function ip(ctx: Ctx) {
+  return String(ctx.req.socket.remoteAddress || 'unknown')
+}
+
+function tokenOf(ctx: Ctx) {
+  return parseCookies(ctx.req)[config.cookieName]
+}
+
+export function registerRoutes(router: Router, domain: Domain) {
+  router.get('/api/health', () => ({ ok: true, phase: 2 }), false)
+
+  router.post(
+    '/api/auth/register',
+    async (ctx) => {
+      if (!rateLimit(`reg:${ip(ctx)}`, 10, 15 * 60_000)) throw tooMany()
+      const body = asObject(ctx.body)
+      const result = await domain.register(email(body.email), str(body.password, 'password', { min: config.passwordMin, max: config.passwordMax }), str(body.name, 'name', { min: 1, max: 80 }))
+      setSessionCookie(ctx.res, result.token, Math.floor(config.sessionTtlMs / 1000))
+      return { user: result.user }
+    },
+    false,
+  )
+
+  router.post(
+    '/api/auth/login',
+    async (ctx) => {
+      if (!rateLimit(`login:${ip(ctx)}`, 12, 15 * 60_000)) throw tooMany()
+      const body = asObject(ctx.body)
+      const result = await domain.login(email(body.email), str(body.password, 'password', { min: 1, max: config.passwordMax }))
+      setSessionCookie(ctx.res, result.token, Math.floor(config.sessionTtlMs / 1000))
+      return { user: result.user }
+    },
+    false,
+  )
+
+  router.post('/api/auth/logout', (ctx) => {
+    domain.logout(tokenOf(ctx))
+    clearSessionCookie(ctx.res)
+    return { ok: true }
+  }, false)
+
+  router.get('/api/auth/me', (ctx) => {
+    if (!ctx.userId) throw unauthorized()
+    return { user: domain.getUser(ctx.userId), preferences: domain.getPreferences(ctx.userId) }
+  }, false)
+
+  router.get('/api/bootstrap', (ctx) => domain.bootstrap(ctx.userId!))
+
+  router.patch('/api/me', (ctx) => {
+    const body = asObject(ctx.body ?? {})
+    return domain.updateProfile(ctx.userId!, {
+      name: body.name != null ? str(body.name, 'name', { min: 1, max: 80 }) : undefined,
+      mascot: typeof body.mascot === 'boolean' ? body.mascot : undefined,
+      pokes: typeof body.pokes === 'number' ? body.pokes : undefined,
+      connected: body.connected && typeof body.connected === 'object' ? (body.connected as Record<string, string>) : undefined,
+      defaultLanguage: body.defaultLanguage === undefined ? undefined : (optionalStr(body.defaultLanguage, 'defaultLanguage', 40) as string | null),
+      defaultStack: body.defaultStack === undefined ? undefined : (optionalStr(body.defaultStack, 'defaultStack', 40) as string | null),
+    })
+  })
+
+  router.post('/api/me/reset', (ctx) => domain.resetUserData(ctx.userId!))
+
+  router.get('/api/challenges', (ctx) => ({ challenges: domain.listChallenges(ctx.userId!) }))
+  router.post('/api/challenges', (ctx) => domain.createChallenge(ctx.userId!, asObject(ctx.body)))
+  router.get('/api/challenges/:id', (ctx) => domain.getChallenge(ctx.userId!, ctx.params.id))
+  router.patch('/api/challenges/:id', (ctx) => domain.updateChallenge(ctx.userId!, ctx.params.id, asObject(ctx.body ?? {})))
+
+  router.get('/api/sessions', (ctx) => ({ sessions: domain.listSessions(ctx.userId!) }))
+  router.post('/api/sessions', (ctx) => {
+    const body = asObject(ctx.body)
+    return domain.createSession(ctx.userId!, str(body.challengeId, 'challengeId', { min: 3, max: 80 }))
+  })
+  router.get('/api/sessions/:id', (ctx) => domain.getSession(ctx.userId!, ctx.params.id))
+  router.patch('/api/sessions/:id', (ctx) => {
+    const body = asObject(ctx.body ?? {})
+    return domain.updateSession(ctx.userId!, ctx.params.id, {
+      status: body.status as 'active' | 'paused' | 'completed' | undefined,
+      stage: body.stage === undefined ? undefined : (body.stage as string | null),
+      finalCandidateId: body.finalCandidateId as string | null | undefined,
+    })
+  })
+  router.post('/api/sessions/:id/improve', (ctx) => {
+    const body = asObject(ctx.body)
+    return domain.startImprovement(ctx.userId!, ctx.params.id, str(body.prompt, 'prompt', { min: 6, max: 2000 }))
+  })
+  router.post('/api/sessions/:id/generate', (ctx) => {
+    const body = asObject(ctx.body ?? {})
+    const roundIndex = Number(body.roundIndex ?? 0)
+    if (!Number.isInteger(roundIndex) || roundIndex < 0) throw badRequest('roundIndex is invalid')
+    return { candidates: domain.generate(ctx.userId!, ctx.params.id, roundIndex), fixture: true }
+  })
+  router.get('/api/sessions/:id/implementations', (ctx) => ({ implementations: domain.listImplementations(ctx.userId!, ctx.params.id) }))
+  router.get('/api/sessions/:id/decisions', (ctx) => ({ decisions: domain.listDecisions(ctx.userId!, ctx.params.id) }))
+  router.put('/api/sessions/:id/rounds/:round/decisions/:implementationId', (ctx) => {
+    const body = asObject(ctx.body)
+    const decision = oneOf(body.decision, 'decision', DECISIONS) as Decision
+    return domain.decide(ctx.userId!, ctx.params.id, Number(ctx.params.round), ctx.params.implementationId, decision)
+  })
+  router.post('/api/sessions/:id/rounds/:round/validate', (ctx) => {
+    const body = asObject(ctx.body)
+    const ids = Array.isArray(body.ids) ? body.ids.map(String) : []
+    return domain.startValidation(ctx.userId!, ctx.params.id, Number(ctx.params.round), ids)
+  })
+  router.post('/api/sessions/:id/ship', (ctx) => {
+    const body = asObject(ctx.body)
+    const shipment = body.shipment as Shipment
+    if (!shipment?.kind || !shipment.label) throw badRequest('shipment is required')
+    return domain.ship(ctx.userId!, ctx.params.id, str(body.candidateId, 'candidateId'), shipment)
+  })
+
+  router.get('/api/implementations/:id', (ctx) => domain.getImplementation(ctx.userId!, ctx.params.id))
+  router.patch('/api/implementations/:id', (ctx) => {
+    const body = asObject(ctx.body)
+    return domain.updateImplementationCode(ctx.userId!, ctx.params.id, str(body.code, 'code', { min: 1, max: 200_000 }), optionalStr(body.note, 'note', 200) ?? undefined)
+  })
+  router.get('/api/implementations/:id/versions', (ctx) => ({ versions: domain.listVersions(ctx.userId!, ctx.params.id) }))
+  router.post('/api/implementations/:id/restore', (ctx) => {
+    const body = asObject(ctx.body)
+    const version = Number(body.version)
+    if (!Number.isInteger(version) || version < 1) throw badRequest('version is invalid')
+    return domain.restoreVersion(ctx.userId!, ctx.params.id, version)
+  })
+  router.post('/api/implementations/:id/validate', (ctx) => domain.validateFixture(ctx.userId!, ctx.params.id))
+  router.post('/api/implementations/:id/reports', (ctx) => {
+    const impl = domain.getImplementation(ctx.userId!, ctx.params.id)
+    const report = asObject(ctx.body) as unknown as ValidationReport
+    if (!report.outcome || !Array.isArray(report.tests)) throw badRequest('report is invalid')
+    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, { ...report, candidateId: impl.id, simulated: true })
+  })
+
+  router.get('/api/saved', (ctx) => ({ saved: domain.listSaved(ctx.userId!) }))
+  router.post('/api/saved', (ctx) => {
+    const body = asObject(ctx.body)
+    return { saved: domain.save(ctx.userId!, str(body.implementationId, 'implementationId'), body.via === 'details' ? 'details' : 'swipe') }
+  })
+  router.delete('/api/saved/:id', (ctx) => ({ saved: domain.unsave(ctx.userId!, ctx.params.id) }))
+
+  router.get('/api/activity', (ctx) => ({ events: domain.listActivity(ctx.userId!) }))
+  router.put('/api/achievements', (ctx) => {
+    const body = asObject(ctx.body)
+    const achievements = body.achievements && typeof body.achievements === 'object' ? (body.achievements as Record<string, string>) : {}
+    return { achievements: domain.setAchievements(ctx.userId!, achievements) }
+  })
+}
