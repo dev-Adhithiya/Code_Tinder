@@ -6,7 +6,7 @@ Phase 3 replaces fixture implementation generation with Grok bots when the serve
 
 `POST /api/sessions/:id/generate` is the entrypoint.
 
-1. A director bot reads the challenge, and any previous round plus swipe decisions, and plans 3 or 4 distinct approaches.
+1. A director bot reads the challenge, and any previous round plus swipe decisions, and plans 5 or 6 distinct, working approaches. The count is chosen per session.
 2. Implementer bots each write one complete implementation for their approach.
 3. The API stores those implementations with `origin: generated`.
 4. The submitted source for an explore-code challenge is stored first with `origin: user`.
@@ -40,9 +40,10 @@ When the key is unset, generation still uses the Phase 2 development fixtures. T
 
 ## Still simulated
 
-- Validation reports (`simulated: true`)
 - Provider connection
 - Shipping a pull request, repository or zip
-- Sprite execution and Pinecone
+- Pinecone
+
+Phase 4 replaces simulated Sprite execution. See `docs/PHASE4.md`.
 
 Do not treat fixture candidates, simulated reports, or a missing API key as live model output.

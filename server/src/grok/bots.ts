@@ -39,8 +39,8 @@ const planSchema = {
     properties: {
       approaches: {
         type: 'array',
-        minItems: 3,
-        maxItems: 4,
+        minItems: 5,
+        maxItems: 6,
         items: {
           type: 'object',
           additionalProperties: false,
@@ -110,12 +110,13 @@ export async function runGrokBots(opts: {
   roundIndex: number
   prompt?: string
   previous: PreviousCandidate[]
+  targetCount: 5 | 6
 }): Promise<Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'>>> {
   const plan = await grokJson<Plan>(
     [
       {
         role: 'system',
-        content: `You are the Code Tinder director bot. Plan 3 or 4 genuinely different implementation approaches for one coding challenge. If the challenge kind is pr, each filename should end in .diff and each approach should be a patch. ${SAFETY}`,
+        content: `You are the Code Tinder director bot. Plan exactly ${opts.targetCount} genuinely different implementation approaches for one coding challenge. Every approach must be a complete, valid, working solution. Vary architecture and trade-offs, never plant a broken, incomplete, or sabotaged decoy. If the challenge kind is pr, each filename should end in .diff and each approach should be a correct patch. ${SAFETY}`,
       },
       {
         role: 'user',
@@ -135,8 +136,8 @@ export async function runGrokBots(opts: {
     planSchema,
   )
 
-  const approaches = (plan.approaches || []).filter((a) => a.title && a.key).slice(0, 4)
-  if (approaches.length < 2) throw new Error('Director bot did not return enough approaches')
+  const approaches = (plan.approaches || []).filter((a) => a.title && a.key).slice(0, opts.targetCount)
+  if (approaches.length < 5) throw new Error('Director bot did not return enough approaches')
 
   const drafts = await Promise.all(
     approaches.map(async (approach) => {
@@ -144,7 +145,7 @@ export async function runGrokBots(opts: {
         [
           {
             role: 'system',
-            content: `You are a Code Tinder implementer bot. Write one complete implementation for the assigned approach. Return source code only in the code field. ${SAFETY}`,
+            content: `You are a Code Tinder implementer bot. Write one complete, valid, working implementation for the assigned approach. The code must solve the challenge. Do not omit required behaviour or introduce intentional bugs. Return source code only in the code field. ${SAFETY}`,
           },
           {
             role: 'user',

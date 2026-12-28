@@ -71,6 +71,23 @@ export interface Candidate {
   /** `user` is submitted source. `generated` is Grok output. `fixture` is labelled development data. */
   origin?: 'user' | 'fixture' | 'generated'
   currentVersion?: number
+  latestValidation?: ExecutionValidation
+}
+
+export type ExecutionMode = 'sprite-remote' | 'local-sandbox'
+
+export interface ExecutionValidation {
+  id: string
+  implementationId: string
+  verdict: Outcome
+  mode: ExecutionMode
+  stdout: string
+  stderr: string
+  exitCode: number | null
+  durationMs: number
+  summary: string
+  language?: string
+  createdAt: string
 }
 
 export type TestKind = 'example' | 'existing' | 'edge' | 'stress' | 'quality'
@@ -94,7 +111,7 @@ export interface ValidationReport {
   summary: string
   improvementHint?: string
   environment: string
-  simulated: true
+  simulated: boolean
   finishedAt: string
 }
 

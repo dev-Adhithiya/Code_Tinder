@@ -47,6 +47,8 @@ export default function Review({ session }: { session: Session }) {
             <div key={c.id} className={`flex items-center gap-3 rounded-[22px] bg-white/75 p-3 pl-4 transition ${test.includes(c.id) ? 'ring-2 ring-violet' : ''}`}>
               {report ? (
                 <OutcomeBadge outcome={report.outcome} size="sm" />
+              ) : c.latestValidation ? (
+                <OutcomeBadge outcome={c.latestValidation.verdict} size="sm" />
               ) : (
                 <Checkbox checked={test.includes(c.id)} onChange={() => toggle(c.id)} label={`Test ${c.title}`} />
               )}

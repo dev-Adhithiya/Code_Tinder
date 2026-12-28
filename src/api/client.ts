@@ -23,7 +23,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture'; provider: string | null; model: string | null }>('/api/health'),
+  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture'; provider: string | null; model: string | null; execution: 'sprite-remote' | 'local-sandbox' }>('/api/health'),
   llmSettings: () => request<LlmSettingsView>('/api/settings/llm'),
   saveLlmSettings: (body: LlmSettingsUpdate) => request<LlmSettingsView>('/api/settings/llm', { method: 'PUT', body: JSON.stringify(body) }),
   testLlmSettings: () => request<LlmTestResult>('/api/settings/llm/test', { method: 'POST', body: '{}' }),
@@ -57,6 +57,13 @@ export const api = {
     request(`/api/sessions/${sessionId}/rounds/${round}/validate`, { method: 'POST', body: JSON.stringify({ ids }) }),
   validate: (implementationId: string) =>
     request<import('../lib/types').ValidationReport>(`/api/implementations/${implementationId}/validate`, { method: 'POST', body: '{}' }),
+  executeValidation: (implementationId: string) =>
+    request<{ validation: import('../lib/types').ExecutionValidation; implementation: import('../lib/types').Candidate; report: import('../lib/types').ValidationReport }>(
+      `/api/implementations/${implementationId}/validations`,
+      { method: 'POST', body: '{}' },
+    ),
+  validations: (implementationId: string) =>
+    request<{ validations: import('../lib/types').ExecutionValidation[] }>(`/api/implementations/${implementationId}/validations`),
   save: (implementationId: string, via: 'swipe' | 'details') =>
     request('/api/saved', { method: 'POST', body: JSON.stringify({ implementationId, via }) }),
   unsave: (implementationId: string) => request(`/api/saved/${implementationId}`, { method: 'DELETE' }),

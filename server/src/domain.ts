@@ -1,4 +1,4 @@
-import type { Candidate, Challenge, Decision, SavedItem, Session, Shipment, ValidationReport } from '../../src/lib/types.ts'
+import type { Candidate, Challenge, Decision, ExecutionValidation, SavedItem, Session, Shipment, ValidationReport } from '../../src/lib/types.ts'
 import { hashPassword, hashToken, newToken, verifyPassword } from './crypto.ts'
 import type { Db } from './db.ts'
 import { badRequest, conflict, HttpError, notFound, unauthorized } from './errors.ts'
@@ -9,6 +9,8 @@ import { config } from './config.ts'
 import { llmEnabled } from './llm/settings.ts'
 import { LANGUAGES, oneOf, WORKFLOWS } from './validate.ts'
 import { runGrokBots } from './grok/bots.ts'
+import { pickDeckSize } from './deck.ts'
+import { executeSnippet } from './execution/index.ts'
 
 type Row = Record<string, unknown>
 
@@ -428,6 +430,7 @@ export class Domain {
     const challengeRow = this.requireChallenge(userId, String(this.requireSession(userId, sessionId).challenge_id))
     const challenge = mapChallenge(challengeRow)
     const previous = this.listImplementations(userId, sessionId)
+    const targetCount = pickDeckSize()
     const drafts: Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { origin: Candidate['origin'] }> = []
 
     if (roundIndex === 0 && challenge.kind === 'code' && challenge.sourceCode) {
@@ -455,6 +458,7 @@ export class Domain {
           challenge,
           roundIndex,
           prompt: round.prompt,
+          targetCount,
           previous: previous.map((c) => ({
             id: c.id,
             title: c.title,
@@ -463,7 +467,7 @@ export class Domain {
             code: c.code.slice(0, 4000),
           })),
         })
-        if (generated.length < 2) throw new HttpError(502, 'GROK_ERROR', 'Grok bots did not return enough implementations')
+        if (generated.length < 5) throw new HttpError(502, 'GROK_ERROR', 'Grok bots did not return enough implementations')
         const parent = roundIndex > 0 ? previous.find((c) => session.rounds[c.roundIndex]?.decisions[c.id] === 'like') : undefined
         for (const item of generated) drafts.push({ ...item, parentId: parent?.id, origin: 'generated' })
         source = 'grok'
@@ -472,7 +476,7 @@ export class Domain {
         throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Grok generation failed')
       }
     } else {
-      const { templates, usedImproved } = fixtureCandidates(challenge.scenario, roundIndex > 0)
+      const { templates, usedImproved } = fixtureCandidates(challenge.scenario, roundIndex > 0, targetCount)
       for (const tpl of templates) {
         const { parentKey, ...rest } = tpl
         const parentId = parentKey ? previous.find((c) => c.mockKey === parentKey)?.id : undefined
@@ -493,7 +497,7 @@ export class Domain {
     try {
       for (const draft of drafts) {
         const implId = this.insertImplementation(sessionId, roundIndex, draft)
-        created.push(mapCandidate(this.requireImplementation(userId, implId)))
+        created.push(this.getImplementation(userId, implId))
       }
       this.run(`UPDATE rounds SET status = 'swiping' WHERE session_id = ? AND idx = ?`, sessionId, roundIndex)
       this.run(`UPDATE coding_sessions SET stage = 'swipe', status = 'active', updated_at = ? WHERE id = ?`, nowIso(), sessionId)
@@ -502,17 +506,109 @@ export class Domain {
       this.db.exec('ROLLBACK')
       throw err
     }
-    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source })
+    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source, targetCount })
     return { candidates: created, fixture: source === 'fixture', source }
   }
 
   listImplementations(userId: string, sessionId: string) {
     this.requireSession(userId, sessionId)
-    return this.all('SELECT * FROM implementations WHERE session_id = ? ORDER BY created_at ASC', sessionId).map(mapCandidate)
+    return this.all('SELECT * FROM implementations WHERE session_id = ? ORDER BY created_at ASC', sessionId).map((row) => this.withLatestValidation(mapCandidate(row)))
   }
 
   getImplementation(userId: string, implementationId: string) {
-    return mapCandidate(this.requireImplementation(userId, implementationId))
+    return this.withLatestValidation(mapCandidate(this.requireImplementation(userId, implementationId)))
+  }
+
+  private mapValidation(row: Row): ExecutionValidation {
+    return {
+      id: String(row.id),
+      implementationId: String(row.implementation_id),
+      verdict: row.verdict as ExecutionValidation['verdict'],
+      mode: row.mode as ExecutionValidation['mode'],
+      stdout: String(row.stdout || ''),
+      stderr: String(row.stderr || ''),
+      exitCode: row.exit_code == null ? null : Number(row.exit_code),
+      durationMs: Number(row.duration_ms),
+      summary: String(row.summary || ''),
+      language: row.language ? String(row.language) : undefined,
+      createdAt: String(row.created_at),
+    }
+  }
+
+  latestValidation(implementationId: string) {
+    const row = this.one('SELECT * FROM execution_validations WHERE implementation_id = ? ORDER BY created_at DESC LIMIT 1', implementationId)
+    return row ? this.mapValidation(row) : undefined
+  }
+
+  private withLatestValidation(candidate: Candidate): Candidate {
+    const latestValidation = this.latestValidation(candidate.id)
+    return latestValidation ? { ...candidate, latestValidation } : candidate
+  }
+
+  listValidations(userId: string, implementationId: string) {
+    this.requireImplementation(userId, implementationId)
+    return this.all('SELECT * FROM execution_validations WHERE implementation_id = ? ORDER BY created_at DESC', implementationId).map((row) => this.mapValidation(row))
+  }
+
+  async validateExecution(userId: string, implementationId: string) {
+    const impl = this.requireImplementation(userId, implementationId)
+    const challenge = this.requireChallenge(userId, String(this.requireSession(userId, String(impl.session_id)).challenge_id))
+    const result = await executeSnippet({
+      code: String(impl.code),
+      filename: impl.filename ? String(impl.filename) : undefined,
+      language: challenge.language ? String(challenge.language) : undefined,
+    })
+    const validationId = id('val')
+    this.run(
+      `INSERT INTO execution_validations (
+        id, implementation_id, user_id, verdict, mode, stdout, stderr, exit_code, duration_ms, summary, language, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      validationId,
+      implementationId,
+      userId,
+      result.verdict,
+      result.mode,
+      result.stdout,
+      result.stderr,
+      result.exitCode,
+      result.durationMs,
+      result.summary,
+      result.language,
+      result.createdAt,
+    )
+    const validation = this.mapValidation(this.one('SELECT * FROM execution_validations WHERE id = ?', validationId)!)
+    const report = this.reportFromExecution(implementationId, validation)
+    this.recordReport(userId, String(impl.session_id), Number(impl.round_idx), report)
+    this.activity(userId, 'implementation.executed', String(impl.session_id), {
+      implementationId,
+      verdict: validation.verdict,
+      mode: validation.mode,
+    })
+    return { validation, implementation: this.getImplementation(userId, implementationId), report }
+  }
+
+  private reportFromExecution(implementationId: string, validation: ExecutionValidation): ValidationReport {
+    const status = validation.verdict === 'SURVIVED' ? 'pass' : validation.summary.toLowerCase().includes('timed out') ? 'timeout' : validation.verdict === 'BROKE' ? 'fail' : 'error'
+    return {
+      candidateId: implementationId,
+      outcome: validation.verdict,
+      tests: [
+        {
+          name: 'Sandbox execution',
+          kind: 'existing',
+          input: validation.language || 'snippet',
+          expected: 'exit 0',
+          actual: validation.exitCode == null ? validation.verdict : `exit ${validation.exitCode}`,
+          status,
+          error: validation.stderr || undefined,
+          ms: validation.durationMs,
+        },
+      ],
+      summary: validation.summary,
+      environment: validation.mode === 'sprite-remote' ? 'Sprite remote execution' : 'Local sandbox execution',
+      simulated: false,
+      finishedAt: validation.createdAt,
+    }
   }
 
   listVersions(userId: string, implementationId: string) {
@@ -532,7 +628,7 @@ export class Domain {
   updateImplementationCode(userId: string, implementationId: string, code: string, note = 'Edited snapshot') {
     const impl = this.requireImplementation(userId, implementationId)
     if (!code.trim()) throw badRequest('code is required')
-    if (String(impl.code) === code) return { implementation: mapCandidate(impl), versions: this.listVersions(userId, implementationId) }
+    if (String(impl.code) === code) return { implementation: this.getImplementation(userId, implementationId), versions: this.listVersions(userId, implementationId) }
     const current = Number(impl.current_version)
     const next = current + 1
     const t = nowIso()
@@ -557,7 +653,7 @@ export class Domain {
     const snap = this.one('SELECT * FROM implementation_versions WHERE implementation_id = ? AND version = ?', implementationId, version)
     if (!snap) throw notFound('Version not found')
     const current = Number(impl.current_version)
-    if (current === version) return { implementation: mapCandidate(impl), versions: this.listVersions(userId, implementationId) }
+    if (current === version) return { implementation: this.getImplementation(userId, implementationId), versions: this.listVersions(userId, implementationId) }
     const next = current + 1
     const t = nowIso()
     this.run(
@@ -651,16 +747,17 @@ export class Domain {
   recordReport(userId: string, sessionId: string, roundIndex: number, report: ValidationReport) {
     this.requireSession(userId, sessionId)
     this.requireImplementation(userId, report.candidateId)
-    const payload = { ...report, simulated: true as const }
+    const payload = { ...report, simulated: report.simulated !== false }
     this.run(
       `INSERT INTO validation_reports (implementation_id, session_id, round_idx, outcome, report_json, simulated, created_at)
-       VALUES (?, ?, ?, ?, ?, 1, ?)
-       ON CONFLICT(implementation_id) DO UPDATE SET report_json = excluded.report_json, outcome = excluded.outcome, created_at = excluded.created_at`,
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(implementation_id) DO UPDATE SET report_json = excluded.report_json, outcome = excluded.outcome, simulated = excluded.simulated, created_at = excluded.created_at`,
       report.candidateId,
       sessionId,
       roundIndex,
       report.outcome,
       JSON.stringify(payload),
+      payload.simulated ? 1 : 0,
       nowIso(),
     )
     const round = this.one('SELECT * FROM rounds WHERE session_id = ? AND idx = ?', sessionId, roundIndex)
@@ -670,7 +767,7 @@ export class Domain {
       this.run(`UPDATE rounds SET status = 'validated' WHERE session_id = ? AND idx = ?`, sessionId, roundIndex)
       this.run(`UPDATE coding_sessions SET stage = 'reveal', updated_at = ? WHERE id = ?`, nowIso(), sessionId)
     }
-    this.activity(userId, 'validation.recorded', sessionId, { implementationId: report.candidateId, simulated: true })
+    this.activity(userId, 'validation.recorded', sessionId, { implementationId: report.candidateId, simulated: payload.simulated })
     return this.getSession(userId, sessionId)
   }
 
@@ -776,7 +873,7 @@ export class Domain {
       `SELECT i.* FROM implementations i JOIN coding_sessions s ON s.id = i.session_id WHERE s.user_id = ?`,
       userId,
     ).forEach((row) => {
-      const c = mapCandidate(row)
+      const c = this.withLatestValidation(mapCandidate(row))
       candidates[c.id] = c
     })
     return {

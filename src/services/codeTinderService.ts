@@ -1,6 +1,6 @@
 // Service boundary for Code Tinder. Persistence is on the server.
 // Generation goes through the API: Grok bots when configured, labelled fixtures otherwise.
-// Validation and shipping still use development fixtures. No code is executed.
+// Shipping still uses development fixtures. Validation runs the Phase 4 sandbox.
 import type { Candidate, Challenge, Provider, ScenarioKey, Session, Shipment, ValidationReport } from '../lib/types'
 import { MOCK_ENVIRONMENT, MOCK_REPORTS, SCENARIO_META, SCENARIOS } from '../mock/scenarios'
 
@@ -97,7 +97,7 @@ const mockService: CodeTinderService = {
 
 import { api } from '../api/client'
 
-/** Live persistence. Generation is Grok or a labelled fixture fallback. Validation stays simulated. */
+/** Live persistence. Generation is Grok or a labelled fixture fallback. Validation executes in the sandbox. */
 const liveService: CodeTinderService = {
   mode: 'live',
   async connectProvider(provider) {
@@ -112,19 +112,20 @@ const liveService: CodeTinderService = {
   },
   async validate(candidate, _challenge, onProgress) {
     const logs = [
-      'sandbox ready (simulated fixture)',
-      'running existing tests & examples',
-      'generating edge cases',
-      'executing the suite',
-      'quality checks',
+      'sandbox ready',
+      'detecting language',
+      'preparing isolated run',
+      'executing the snippet',
+      'classifying verdict',
       'sealing report',
     ]
     for (let i = 0; i < VALIDATION_STAGES.length; i++) {
       onProgress({ stage: i, log: logs[i] })
-      await wait(i === 3 ? 700 : 280)
+      await wait(i === 3 ? 200 : 80)
     }
-    onProgress({ stage: VALIDATION_STAGES.length, log: 'result sealed' })
-    return api.validate(candidate.id)
+    const result = await api.executeValidation(candidate.id)
+    onProgress({ stage: VALIDATION_STAGES.length, log: `${result.validation.verdict} in ${result.validation.durationMs}ms` })
+    return result.report
   },
 }
 

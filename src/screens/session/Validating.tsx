@@ -3,9 +3,8 @@ import { latestRound, useStore } from '../../state/store'
 import { service, VALIDATION_STAGES } from '../../services/codeTinderService'
 import type { Session } from '../../lib/types'
 import Mascot from '../../components/Mascot'
-import { MascotScene } from '../../components/PixelWorld'
 import PixelIcon from '../../components/PixelIcon'
-import { Button, SimulatedTag } from '../../components/ui'
+import { Button, OutcomeBadge } from '../../components/ui'
 
 const running = new Set<string>()
 
@@ -45,11 +44,9 @@ export default function Validating({ session }: { session: Session }) {
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-6 flex flex-col items-center text-center">
-        {done ? <Mascot size={110} mood="cheer" greet bubble="none" /> : <MascotScene height={180} size={120} walkRange={160} className="w-full" />}
-        <h2 className="mt-3 text-2xl font-black">{done ? 'Testing done!' : 'Testing in the Sprite sandbox…'}</h2>
-        <div className="mt-2">
-          <SimulatedTag label="Simulated execution" />
-        </div>
+        {done ? <Mascot size={110} mood="cheer" greet bubble="none" /> : <Mascot size={110} mood="thinking" pose="laptop" message="Running the sandbox…" />}
+        <h2 className="mt-3 text-2xl font-black">{done ? 'Testing done!' : 'Running execution validation…'}</h2>
+        <p className="mt-2 text-sm text-ink-soft">Each selected implementation is executed locally or on Sprite and classified as SURVIVED, BROKE, or UNCLEAR.</p>
       </div>
       <div className="space-y-3">
         {ids.map((id) => {
@@ -58,6 +55,7 @@ export default function Validating({ session }: { session: Session }) {
           const isCurrent = id === currentId && !done
           const p = state.progress[id]
           const stage = finished ? VALIDATION_STAGES.length : (p?.stage ?? 0)
+          const report = round.reports[id]
           return (
             <div key={id} className={`rounded-[22px] bg-white/80 p-4 ${isCurrent ? 'ring-2 ring-violet' : ''}`}>
               <div className="flex items-center gap-3">
@@ -66,8 +64,9 @@ export default function Validating({ session }: { session: Session }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-black">{c?.title}</div>
-                  <div className="truncate font-mono text-xs text-ink-faint">{finished ? 'done' : isCurrent ? p?.logs.at(-1) ?? 'starting…' : 'queued'}</div>
+                  <div className="truncate font-mono text-xs text-ink-faint">{finished ? report?.summary ?? 'done' : isCurrent ? p?.logs.at(-1) ?? 'starting…' : 'queued'}</div>
                 </div>
+                {report && <OutcomeBadge outcome={report.outcome} size="sm" />}
               </div>
               <div className="mt-3 flex gap-1">
                 {VALIDATION_STAGES.map((s, i) => (

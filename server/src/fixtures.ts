@@ -3,6 +3,7 @@
 // until Phase 3 replaces generation and validation with live systems.
 import { MOCK_ENVIRONMENT, MOCK_REPORTS, SCENARIO_META, SCENARIOS, type CandidateTemplate } from '../../src/mock/scenarios.ts'
 import type { Challenge, ScenarioKey, ValidationReport } from '../../src/lib/types.ts'
+import { takeDeck } from './deck.ts'
 
 export function matchProjectScenario(text: string): { scenario: ScenarioKey; matches: boolean } {
   return { scenario: 'landing', matches: /landing|habit|marketing|homepage/i.test(text) }
@@ -17,10 +18,17 @@ export function scenarioFor(challenge: Pick<Challenge, 'kind' | 'description' | 
   return matchProjectScenario(challenge.description)
 }
 
-export function fixtureCandidates(scenario: ScenarioKey, improving: boolean) {
+export function fixtureCandidates(scenario: ScenarioKey, improving: boolean, size = 6) {
   const set = SCENARIOS[scenario]
-  const templates: CandidateTemplate[] = improving && set.improved ? set.improved : set.initial
-  return { templates, usedImproved: Boolean(improving && set.improved) }
+  const pool = improving ? [...(set.improved ?? []), ...set.initial] : set.initial
+  const seen = new Set<string>()
+  const unique = pool.filter((tpl) => {
+    if (seen.has(tpl.mockKey)) return false
+    seen.add(tpl.mockKey)
+    return true
+  })
+  const templates = takeDeck(unique, size)
+  return { templates, usedImproved: Boolean(improving && templates.some((tpl) => tpl.parentKey)) }
 }
 
 export function fixtureReport(mockKey: string, candidateId: string, finishedAt: string): ValidationReport {

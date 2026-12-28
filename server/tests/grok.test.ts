@@ -50,8 +50,12 @@ describe('grok bot generation', () => {
     process.env.XAI_API_KEY = 'test-key'
     mockGrok((body) => {
       if (body.text?.format?.name === 'approach_plan') {
+        const prompt = JSON.stringify(body)
+        const keys = prompt.includes('exactly 6')
+          ? ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']
+          : ['alpha', 'beta', 'gamma', 'delta', 'epsilon']
         return {
-          approaches: ['alpha', 'beta', 'gamma'].map((key) => ({
+          approaches: keys.map((key) => ({
             key,
             title: `Approach ${key}`,
             family: key,
@@ -86,11 +90,12 @@ describe('grok bot generation', () => {
     expect(generated.status).toBe(200)
     expect(generated.data.fixture).toBe(false)
     expect(generated.data.source).toBe('grok')
-    expect(generated.data.candidates).toHaveLength(3)
+    expect(generated.data.candidates.length).toBeGreaterThanOrEqual(5)
+    expect(generated.data.candidates.length).toBeLessThanOrEqual(6)
     expect(generated.data.candidates.every((c: { origin: string; code: string }) => c.origin === 'generated' && c.code.includes('generated'))).toBe(true)
 
     const again = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
-    expect(again.data.candidates).toHaveLength(3)
+    expect(again.data.candidates).toHaveLength(generated.data.candidates.length)
     expect(again.data.source).toBe('grok')
   })
 

@@ -251,7 +251,7 @@ export default function Mascot({
               alt=""
               draggable={false}
               className="absolute inset-0 h-full w-full select-none transition-opacity duration-200"
-              style={{ opacity: p === pose ? 1 : 0, filter: 'drop-shadow(0 12px 12px rgba(91,61,216,0.22))' }}
+              style={{ opacity: p === pose ? 1 : 0, animation: p === pose ? 'mascot-glow 2.8s ease-in-out infinite' : undefined, filter: 'drop-shadow(0 12px 12px rgba(91,61,216,0.22))' }}
             />
           ))}
           {pose === 'coffee' && <Steam />}

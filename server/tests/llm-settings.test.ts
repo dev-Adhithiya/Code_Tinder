@@ -274,7 +274,10 @@ describe('LLM generation through chat/completions', () => {
       const prompt = JSON.stringify(body.messages)
       const payload = prompt.includes('director bot')
         ? {
-            approaches: ['alpha', 'beta', 'gamma'].map((key) => ({
+            approaches: (prompt.includes('exactly 6')
+              ? ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']
+              : ['alpha', 'beta', 'gamma', 'delta', 'epsilon']
+            ).map((key) => ({
               key,
               title: `Approach ${key}`,
               family: key,
@@ -307,6 +310,7 @@ describe('LLM generation through chat/completions', () => {
     expect(generated.status).toBe(200)
     expect(generated.data.fixture).toBe(false)
     expect(generated.data.source).toBe('grok')
-    expect(generated.data.candidates).toHaveLength(3)
+    expect(generated.data.candidates.length).toBeGreaterThanOrEqual(5)
+    expect(generated.data.candidates.length).toBeLessThanOrEqual(6)
   })
 })

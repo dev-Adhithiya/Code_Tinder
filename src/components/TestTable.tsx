@@ -28,9 +28,9 @@ export default function TestTable({ tests, onlyProblems = false }: { tests: Test
                 <Field label="Expected" value={t.expected} tone="mint" />
                 <Field label="Actual" value={t.actual ?? '—'} tone="pink" />
                 {t.error && (
-                  <div className="flex items-start gap-2 rounded-xl bg-code px-3 py-2 text-[#ff9fbd] sm:col-span-3">
-                    <PixelIcon name="warn" size={12} className="mt-0.5 text-sun" />
-                    {t.error}
+                  <div className="flex min-w-0 items-start gap-2 overflow-x-auto rounded-xl bg-code px-3 py-2 text-[#ff9fbd] sm:col-span-3">
+                    <PixelIcon name="warn" size={12} className="mt-0.5 shrink-0 text-sun" />
+                    <span className="min-w-0 break-all whitespace-pre-wrap">{t.error}</span>
                   </div>
                 )}
               </div>

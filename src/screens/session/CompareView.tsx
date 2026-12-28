@@ -116,7 +116,7 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
 
                 <div className="mt-4 rounded-2xl bg-lav-100 p-3">
                   <div className="mb-1 flex items-center gap-2 text-xs font-extrabold tracking-wide text-ink-faint uppercase">
-                    Validation {report && <SimulatedTag />}
+                    Validation {report?.simulated && <SimulatedTag />}
                   </div>
                   {report ? (
                     <div>

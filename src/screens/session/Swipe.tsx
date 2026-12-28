@@ -5,7 +5,7 @@ import type { Candidate, Decision, Session } from '../../lib/types'
 import CodeBlock from '../../components/CodeBlock'
 import Mascot, { type Mood } from '../../components/Mascot'
 import PixelIcon from '../../components/PixelIcon'
-import { Button, Chip, DECISIONS } from '../../components/ui'
+import { Button, Chip, DECISIONS, OutcomeBadge } from '../../components/ui'
 
 const REACTIONS: Record<Decision, { msg: string; mood: Mood }> = {
   like: { msg: 'Ooh, a crush! Tests come later.', mood: 'cheer' },
@@ -130,6 +130,7 @@ export default function Swipe({ session }: { session: Session }) {
                 {current.origin === 'fixture' && <Chip tone="sun">Fixture</Chip>}
                 {current.origin === 'generated' && <Chip tone="violet">Grok</Chip>}
                 {current.origin === 'user' && <Chip tone="mint">Submitted</Chip>}
+                {current.latestValidation && <OutcomeBadge outcome={current.latestValidation.verdict} size="sm" />}
                 {current.parentId && (
                   <Chip tone="mint" icon="branch">
                     Improved
@@ -171,7 +172,7 @@ export default function Swipe({ session }: { session: Session }) {
           size={64}
           lean={lean}
           mood={dragMood ?? (reaction ? REACTIONS[reaction].mood : 'happy')}
-          message={reaction ? REACTIONS[reaction].msg : 'Tap me for help!'}
+          message={reaction ? REACTIONS[reaction].msg : hint === 'like' ? 'This one looks like a match!' : hint === 'reject' ? 'Passing on this one?' : 'Tap me for help!'}
           topics={[
             { label: `What's ${current.title} about?`, answer: `${current.summary} ${current.difference}` },
             { label: 'What is it good at?', answer: current.strengths.join('. ') + '.', pose: 'cheer' },

@@ -1,6 +1,7 @@
 import { config } from './config.ts'
 import { llmEnabled, publicLlmSettings, updateLlmSettings } from './llm/settings.ts'
 import { testLlmConnection } from './grok/client.ts'
+import { executionMode } from './execution/index.ts'
 import { clearSessionCookie, parseCookies, setSessionCookie } from './cookies.ts'
 import { Domain } from './domain.ts'
 import { badRequest, tooMany, unauthorized } from './errors.ts'
@@ -22,10 +23,11 @@ export function registerRoutes(router: Router, domain: Domain) {
     const llm = publicLlmSettings()
     return {
       ok: true,
-      phase: 3,
+      phase: 4,
       generation: llmEnabled() ? 'grok' : 'fixture',
       provider: llmEnabled() ? llm.provider : null,
       model: llmEnabled() ? llm.model : null,
+      execution: executionMode(),
     }
   }, false)
 
@@ -154,11 +156,16 @@ export function registerRoutes(router: Router, domain: Domain) {
     return domain.restoreVersion(ctx.userId!, ctx.params.id, version)
   })
   router.post('/api/implementations/:id/validate', (ctx) => domain.validateFixture(ctx.userId!, ctx.params.id))
+  router.post('/api/implementations/:id/validations', async (ctx) => {
+    if (!rateLimit(`exec:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    return domain.validateExecution(ctx.userId!, ctx.params.id)
+  })
+  router.get('/api/implementations/:id/validations', (ctx) => ({ validations: domain.listValidations(ctx.userId!, ctx.params.id) }))
   router.post('/api/implementations/:id/reports', (ctx) => {
     const impl = domain.getImplementation(ctx.userId!, ctx.params.id)
     const report = asObject(ctx.body) as unknown as ValidationReport
     if (!report.outcome || !Array.isArray(report.tests)) throw badRequest('report is invalid')
-    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, { ...report, candidateId: impl.id, simulated: true })
+    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, { ...report, candidateId: impl.id, simulated: report.simulated !== false })
   })
 
   router.get('/api/saved', (ctx) => ({ saved: domain.listSaved(ctx.userId!) }))

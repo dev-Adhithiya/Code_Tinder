@@ -175,8 +175,24 @@ CREATE TABLE IF NOT EXISTS llm_settings (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS execution_validations (
+  id TEXT PRIMARY KEY,
+  implementation_id TEXT NOT NULL REFERENCES implementations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  verdict TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  stdout TEXT NOT NULL DEFAULT '',
+  stderr TEXT NOT NULL DEFAULT '',
+  exit_code INTEGER,
+  duration_ms INTEGER NOT NULL,
+  summary TEXT NOT NULL,
+  language TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_challenges_user ON challenges(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON coding_sessions(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_impl_session ON implementations(session_id, round_idx);
 CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_events(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_auth_user ON auth_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_exec_val_impl ON execution_validations(implementation_id, created_at);
