@@ -39,6 +39,8 @@
   --animate-bob: bob 2.4s ease-in-out infinite;
   --animate-blink: blink 1s steps(2) infinite;
   --animate-scan: scan 1.6s linear infinite;
+  --animate-hop: hop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
+  --animate-float-up: float-up 0.9s ease-out both;
 
   @keyframes float {
     0%, 100% { transform: translateY(0) }
@@ -64,6 +66,17 @@
   @keyframes blink {
     0% { opacity: 1 }
     100% { opacity: 0 }
+  }
+  @keyframes hop {
+    0% { transform: translateY(0) scale(1, 1) }
+    20% { transform: translateY(0) scale(1.08, 0.88) }
+    50% { transform: translateY(-22%) scale(0.95, 1.06) }
+    80% { transform: translateY(0) scale(1.05, 0.94) }
+    100% { transform: translateY(0) scale(1, 1) }
+  }
+  @keyframes float-up {
+    from { opacity: 1; transform: translate(-50%, 0) scale(0.6) }
+    to { opacity: 0; transform: translate(-50%, -80px) scale(1.2) rotate(20deg) }
   }
   @keyframes scan {
     from { transform: translateX(-100%) }
@@ -155,6 +168,13 @@
   .scrollbar-soft::-webkit-scrollbar-thumb {
     background: rgba(203, 190, 248, 0.6);
     border-radius: 99px;
+  }
+  /* Stepped 8-bit corners for small brand elements. */
+  .pixel-corners {
+    clip-path: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+  }
+  .pixel-text {
+    text-shadow: 2px 2px 0 #cbbef8, 4px 4px 0 rgba(123, 92, 245, 0.18);
   }
   .flip-scene {
     perspective: 1400px;

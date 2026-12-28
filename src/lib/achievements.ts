@@ -6,6 +6,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'edge-case-hunter', title: 'Edge Case Hunter', description: 'Uncovered 3 edge-case failures across sessions.', tone: 'peach', icon: 'star' },
   { id: 'five-approaches', title: 'Five Approaches Explored', description: 'Swiped through 5 or more candidates in one session.', tone: 'sky', icon: 'bolt' },
   { id: 'learned-from-mistake', title: 'Learned From a Mistake', description: 'An improved alternative survived after a failure.', tone: 'mint', icon: 'trophy' },
+  { id: 'first-ship', title: 'First Ship', description: 'Opened a PR/MR or exported a project from Code Tinder.', tone: 'mint', icon: 'pr' },
+  { id: 'bits-buddy', title: "Bit's Buddy", description: 'Said hi to Bit ten times. Bit approves.', tone: 'sky', icon: 'sparkle' },
   { id: 'consistent-validator', title: 'Consistent Validator', description: 'Validated implementations in 3 different sessions.', tone: 'violet', icon: 'flask' },
 ]
 
@@ -28,6 +30,7 @@ export function computeAchievements(sessions: Record<string, Session>, candidate
       }
     }
     if (explored >= 5) got.add('five-approaches')
+    if (s.shipped && !s.id.startsWith('s-past')) got.add('first-ship')
     if (anyReport) validatedSessions++
   }
   if (edgeFails >= 3) got.add('edge-case-hunter')

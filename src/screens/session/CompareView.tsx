@@ -3,7 +3,7 @@ import { useStore } from '../../state/store'
 import type { Candidate, Route, Session } from '../../lib/types'
 import CodeBlock from '../../components/CodeBlock'
 import PixelIcon from '../../components/PixelIcon'
-import { Button, Chip, DecisionBadge, EmptyState, OutcomeBadge, Readability, SimulatedTag } from '../../components/ui'
+import { Button, Chip, DecisionBadge, EmptyState, OutcomeBadge, SimulatedTag } from '../../components/ui'
 
 /** Side-by-side comparison. Shows validation outcomes only when a report actually exists. */
 export default function CompareView({ ids, session, back }: { ids?: string[]; session?: Session; back?: Route }) {
@@ -32,14 +32,13 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
   return (
     <div className="space-y-5">
       <div className="soft-card flex flex-wrap items-center gap-3 rounded-[26px] p-4">
-        <Button variant="ghost" size="sm" icon="chevron" onClick={returnTo} className="[&>svg]:rotate-180">
+        <Button variant="ghost" size="sm" onClick={returnTo}>
+          <PixelIcon name="chevron" size={10} flip />
           Back
         </Button>
         <div className="flex-1">
-          <h2 className="text-xl font-black">Side-by-side comparison</h2>
-          <p className="text-sm text-ink-soft">
-            {anyReport ? 'Includes validation results where they exist.' : 'Before validation: only approach, structure and trade-offs are shown.'}
-          </p>
+          <h2 className="text-xl font-black">Compare</h2>
+
         </div>
         {!anyReport && (
           <Chip tone="violet" icon="lock">
@@ -80,16 +79,12 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
                   <DecisionBadge decision={decision} size="sm" />
                 </div>
                 <h3 className="text-xl font-black">{c.title}</h3>
-                <p className="mt-1 min-h-[44px] text-sm text-ink-soft">{c.summary}</p>
+                <p className="mt-1 text-sm text-ink-soft">{c.summary}</p>
 
-                <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
-                  <Row label="Time" value={<span className="font-mono font-semibold">{c.time}</span>} />
-                  <Row label="Space" value={<span className="font-mono font-semibold">{c.space}</span>} />
-                  <Row label="Lines" value={c.code.split('\n').length} />
-                  <Row label="Readability" value={<Readability value={c.readability} />} />
-                  <div className="col-span-2">
-                    <Row label="Structure" value={<span className="font-mono text-xs">{c.structure}</span>} />
-                  </div>
+                <dl className="mt-4 flex flex-wrap gap-2 text-sm">
+                  {c.stats.map((st) => (
+                    <Row key={st.label} label={st.label} value={<span className="font-mono font-semibold">{st.value}</span>} />
+                  ))}
                 </dl>
 
                 <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
@@ -135,7 +130,7 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
                   )}
                 </div>
 
-                <CodeBlock code={c.code} size="sm" className="mt-4" />
+                <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} size="sm" className="mt-4" />
                 <Button variant="ghost" size="sm" icon="eye" className="mt-3 self-start" onClick={() => dispatch({ type: 'DETAIL', id: c.id })}>
                   Full details
                 </Button>

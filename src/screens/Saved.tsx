@@ -67,12 +67,12 @@ export default function Saved() {
                   <DecisionBadge decision={round?.decisions[c.id]} size="sm" />
                   {report ? <OutcomeBadge outcome={report.outcome} size="sm" /> : <Chip className="!py-0.5">Not validated</Chip>}
                 </div>
-                <CodeBlock code={c.code} maxLines={7} size="sm" className="mt-4" />
+                <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} maxLines={6} size="sm" className="mt-4" />
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <Button variant="soft" size="sm" icon="eye" onClick={() => dispatch({ type: 'DETAIL', id: c.id })}>
                     Open
                   </Button>
-                  <Button variant="ghost" size="sm" iconRight="chevron" onClick={() => go({ name: 'session', sessionId: c.sessionId, stage: session.status === 'completed' ? 'summary' : defaultStage(session) })}>
+                  <Button variant="ghost" size="sm" iconRight="chevron" onClick={() => go({ name: 'session', sessionId: c.sessionId, stage: defaultStage(session) })}>
                     Original session
                   </Button>
                   <span className="ml-auto text-xs text-ink-faint">Saved {timeAgo(s.savedAt)}</span>

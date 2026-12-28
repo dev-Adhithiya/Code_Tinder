@@ -1,7 +1,6 @@
 import { useStore } from '../../state/store'
 import type { Session } from '../../lib/types'
 import PixelIcon from '../../components/PixelIcon'
-import CodeBlock from '../../components/CodeBlock'
 import { Chip, DecisionBadge, OutcomeBadge, SectionTitle } from '../../components/ui'
 
 export default function Versions({ session }: { session: Session }) {
@@ -10,19 +9,18 @@ export default function Versions({ session }: { session: Session }) {
     <div className="space-y-5">
       <SectionTitle eyebrow="VERSION HISTORY" title="Every version, kept" />
       <ol className="relative space-y-5 border-l-4 border-dashed border-lav-300 pl-6 sm:pl-8">
-        {session.challenge.existingCode && (
+        {session.shipped && (
           <li className="relative">
             <Dot icon="code" />
-            <div className="soft-card rounded-[26px] p-5">
-              <div className="mb-3 flex items-center gap-2">
-                <span className="font-black">Original code</span>
-                <Chip tone="peach">Your starting point</Chip>
-              </div>
-              <CodeBlock code={session.challenge.existingCode} size="sm" maxLines={12} filename="original" />
+            <div className="soft-card flex items-center gap-3 rounded-[26px] p-5">
+              <Chip tone="mint" icon="check">
+                {session.shipped.label}
+              </Chip>
+              <span className="text-sm text-ink-soft">shipped from {state.candidates[session.finalCandidateId ?? '']?.title}</span>
             </div>
           </li>
         )}
-        {session.rounds.map((r) => (
+        {[...session.rounds].reverse().map((r) => (
           <li key={r.index} className="relative">
             <Dot icon={r.kind === 'improvement' ? 'loop' : 'sparkle'} />
             <div className="soft-card rounded-[26px] p-5">

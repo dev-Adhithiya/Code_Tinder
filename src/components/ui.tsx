@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import PixelIcon, { type IconName } from './PixelIcon'
-import type { Decision, Outcome } from '../lib/types'
+import type { Decision, Outcome, Provider } from '../lib/types'
+import { PROVIDERS } from '../mock/repos'
 
 type Tone = 'violet' | 'mint' | 'pink' | 'sky' | 'sun' | 'peach' | 'ink' | 'lav'
 
@@ -90,13 +91,13 @@ export function OutcomeBadge({ outcome, size = 'md' }: { outcome: Outcome; size?
   const o = OUTCOMES[outcome]
   if (size === 'lg')
     return (
-      <span className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 font-pixel text-xl tracking-wide ${toneSoft[o.tone]}`}>
+      <span className={`pixel-corners inline-flex items-center gap-2 px-3.5 py-2 font-pixel text-xl tracking-wide ${toneSoft[o.tone]}`}>
         <PixelIcon name={o.icon} size={18} />
         {o.label}
       </span>
     )
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 font-pixel tracking-wide ${size === 'sm' ? 'text-xs' : 'text-sm'} ${toneSoft[o.tone]}`}>
+    <span className={`pixel-corners inline-flex items-center gap-1.5 px-2 py-0.5 font-pixel tracking-wide ${size === 'sm' ? 'text-xs' : 'text-sm'} ${toneSoft[o.tone]}`}>
       <PixelIcon name={o.icon} size={size === 'sm' ? 10 : 12} />
       {o.label}
     </span>
@@ -123,16 +124,6 @@ export function SectionTitle({ eyebrow, title, action, className = '' }: { eyebr
       </div>
       {action}
     </div>
-  )
-}
-
-export function Readability({ value }: { value: number }) {
-  return (
-    <span className="inline-flex gap-0.5" aria-label={`Readability ${value} of 5`}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <PixelIcon key={i} name="star" size={12} className={i <= value ? 'text-sun' : 'text-lav-300'} />
-      ))}
-    </span>
   )
 }
 
@@ -231,5 +222,39 @@ export function Checkbox({ checked, onChange, label }: { checked: boolean; onCha
     >
       <PixelIcon name="check" size={12} />
     </button>
+  )
+}
+
+export function ProviderBadge({ provider, size = 28 }: { provider: Provider; size?: number }) {
+  const p = PROVIDERS.find((x) => x.id === provider)!
+  const letter = { github: 'GH', gitlab: 'GL', bitbucket: 'BB' }[provider]
+  return (
+    <span
+      className="pixel-corners grid shrink-0 place-items-center font-pixel text-white"
+      style={{ width: size, height: size, background: p.color, fontSize: size * 0.4 }}
+      aria-label={p.name}
+    >
+      {letter}
+    </span>
+  )
+}
+
+/** Sparse fixed pixel stars behind the app. Decorative only. */
+export function PixelSky() {
+  const bits = [
+    { x: '8%', y: '18%', c: '#ffb08a', s: 10 },
+    { x: '92%', y: '12%', c: '#b9a6ff', s: 8 },
+    { x: '70%', y: '82%', c: '#7fd6ff', s: 9 },
+    { x: '30%', y: '90%', c: '#ff9fbd', s: 7 },
+    { x: '55%', y: '6%', c: '#ffd36b', s: 6 },
+  ]
+  return (
+    <div className="pointer-events-none fixed inset-0 -z-0 overflow-hidden" aria-hidden>
+      {bits.map((b, i) => (
+        <svg key={i} viewBox="0 0 5 5" width={b.s * 2.4} height={b.s * 2.4} shapeRendering="crispEdges" className="absolute animate-float opacity-70" style={{ left: b.x, top: b.y, animationDelay: `${i * 0.8}s` }}>
+          <path d="M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z" fill={b.c} />
+        </svg>
+      ))}
+    </div>
   )
 }

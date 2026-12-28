@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
-import type { Candidate, Challenge, Decision, Route, Round, SavedItem, Session, ValidationReport } from '../lib/types'
+import type { Candidate, Challenge, Decision, Provider, Route, Round, SavedItem, Session, Shipment, ValidationReport } from '../lib/types'
 import { seedState } from '../mock/seed'
 import { ACHIEVEMENTS, computeAchievements } from '../lib/achievements'
 
@@ -13,6 +13,8 @@ export interface Toast {
 export interface Settings {
   name: string
   mascot: boolean
+  pokes: number
+  connected: Partial<Record<Provider, string>>
 }
 
 export interface State {
@@ -39,6 +41,7 @@ type Action =
   | { type: 'REPORT'; sessionId: string; roundIndex: number; report: ValidationReport }
   | { type: 'START_IMPROVEMENT'; sessionId: string; prompt: string }
   | { type: 'SET_FINAL'; sessionId: string; candidateId: string }
+  | { type: 'SHIP'; sessionId: string; candidateId: string; shipment: Shipment }
   | { type: 'SAVE'; candidateId: string; via: SavedItem['via'] }
   | { type: 'UNSAVE'; candidateId: string }
   | { type: 'UNLOCK'; ids: string[] }
@@ -48,7 +51,7 @@ type Action =
   | { type: 'SETTINGS'; settings: Partial<Settings> }
   | { type: 'RESET' }
 
-const STORAGE_KEY = 'code-tinder:v1'
+const STORAGE_KEY = 'code-tinder:v2'
 let toastId = 1
 const now = () => new Date().toISOString()
 
@@ -61,7 +64,7 @@ function initialState(): State {
     route: { name: 'home' },
     ...seed,
     achievements,
-    settings: { name: 'Alex Rivera', mascot: true },
+    settings: { name: 'Alex Rivera', mascot: true, pokes: 0, connected: {} },
     toasts: [],
     detailId: null,
     progress: {},
@@ -74,7 +77,7 @@ function load(): State {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return base
     const saved = JSON.parse(raw)
-    return { ...base, ...saved, toasts: [], detailId: null, progress: {} }
+    return { ...base, ...saved, settings: { ...base.settings, ...saved.settings }, toasts: [], detailId: null, progress: {} }
   } catch {
     return base
   }
@@ -164,6 +167,13 @@ function reducer(state: State, a: Action): State {
       return {
         ...state,
         sessions: { ...state.sessions, [s.id]: { ...s, finalCandidateId: a.candidateId, status: 'completed', updatedAt: now() } },
+      }
+    }
+    case 'SHIP': {
+      const s = state.sessions[a.sessionId]
+      return {
+        ...state,
+        sessions: { ...state.sessions, [s.id]: { ...s, finalCandidateId: a.candidateId, shipped: a.shipment, status: 'completed', updatedAt: now() } },
       }
     }
     case 'SAVE':
@@ -263,7 +273,7 @@ export function newSession(challenge: Challenge, number: number): Session {
 
 /** The stage a session should open on, based on its latest round. */
 export function defaultStage(s: Session) {
-  if (s.status === 'completed') return 'summary' as const
+  if (s.status === 'completed') return 'ship' as const
   const r = latestRound(s)
   return ({ generating: 'generating', swiping: 'swipe', reviewing: 'review', validating: 'validating', validated: 'reveal' } as const)[
     r.status

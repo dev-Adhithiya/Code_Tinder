@@ -10,22 +10,41 @@ export interface Example {
   output: string
 }
 
+export type Workflow = 'project' | 'pr'
+export type Provider = 'github' | 'gitlab' | 'bitbucket'
+
+export interface Repo {
+  provider: Provider
+  fullName: string
+  defaultBranch: string
+  language: string
+}
+
+export interface Issue {
+  number: number
+  title: string
+  body: string
+  labels: string[]
+}
+
 export interface Challenge {
+  kind: Workflow
   title: string
   description: string
   language: Language
-  entryPath: 'idea' | 'code'
-  existingCode?: string
-  expectedBehaviour?: string
-  constraints?: string
+  stack?: string
+  repo?: Repo
+  issue?: Issue
   examples: Example[]
+  constraints?: string
+  expectedBehaviour?: string
   /** Which mock template set the simulated generator uses. */
   scenario: ScenarioKey
-  /** False when the user typed a custom problem but the mock still served the demo set. */
+  /** False when the user typed a custom brief but the mock served the demo set. */
   matchesScenario: boolean
 }
 
-export type ScenarioKey = 'substring' | 'twoSum' | 'intervals' | 'parens'
+export type ScenarioKey = 'landing' | 'cartNaN' | 'dashboard' | 'discount' | 'paginate'
 
 export interface Candidate {
   id: string
@@ -37,10 +56,9 @@ export interface Candidate {
   summary: string
   difference: string
   code: string
-  time: string
-  space: string
-  structure: string
-  readability: number
+  filename: string
+  codeLang: 'tsx' | 'diff' | 'html'
+  stats: { label: string; value: string }[]
   tags: string[]
   strengths: string[]
   tradeoffs: string[]
@@ -97,6 +115,15 @@ export interface Session {
   updatedAt: string
   status: 'active' | 'completed'
   finalCandidateId?: string
+  shipped?: Shipment
+}
+
+export interface Shipment {
+  kind: 'pr' | 'mr' | 'zip' | 'repo'
+  label: string
+  url: string
+  branch?: string
+  at: string
 }
 
 export interface PastMistake {
@@ -120,7 +147,7 @@ export interface Achievement {
   title: string
   description: string
   tone: 'sun' | 'mint' | 'pink' | 'sky' | 'violet' | 'peach'
-  icon: 'trophy' | 'star' | 'heart' | 'bug' | 'flask' | 'bolt'
+  icon: 'trophy' | 'star' | 'heart' | 'bug' | 'flask' | 'bolt' | 'pr' | 'sparkle'
 }
 
 export type Stage =
@@ -129,17 +156,15 @@ export type Stage =
   | 'swipe'
   | 'review'
   | 'compare'
-  | 'select'
   | 'validating'
   | 'reveal'
-  | 'learn'
   | 'improve'
-  | 'summary'
+  | 'ship'
   | 'versions'
 
 export type Route =
   | { name: 'home' }
-  | { name: 'explore' }
+  | { name: 'explore'; workflow?: Workflow }
   | { name: 'saved' }
   | { name: 'history' }
   | { name: 'insights' }

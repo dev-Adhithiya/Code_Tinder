@@ -1,7 +1,7 @@
 // Service boundary for Code Tinder. Phase 1 ships a MOCK implementation only:
 // no LLM is called and no code is executed. A future backend implementation
 // should satisfy the same `CodeTinderService` interface.
-import type { Candidate, Challenge, ScenarioKey, Session, ValidationReport } from '../lib/types'
+import type { Candidate, Challenge, Provider, ScenarioKey, Session, Shipment, ValidationReport } from '../lib/types'
 import { MOCK_ENVIRONMENT, MOCK_REPORTS, SCENARIO_META, SCENARIOS } from '../mock/scenarios'
 
 export interface GenerateRequest {
@@ -19,35 +19,38 @@ export interface ValidationProgress {
 
 export interface CodeTinderService {
   mode: 'mock' | 'live'
+  connectProvider(provider: Provider): Promise<{ account: string }>
   generate(req: GenerateRequest): Promise<Candidate[]>
   validate(candidate: Candidate, challenge: Challenge, onProgress: (p: ValidationProgress) => void): Promise<ValidationReport>
+  ship(session: Session, candidate: Candidate, target: Shipment['kind']): Promise<Omit<Shipment, 'at'>>
 }
 
-export const VALIDATION_STAGES = [
-  'Provision sandbox',
-  'Run examples',
-  'Generate edge cases',
-  'Execute tests',
-  'Quality checks',
-  'Collect results',
-]
+export const VALIDATION_STAGES = ['Sandbox', 'Existing tests', 'Edge cases', 'Execute', 'Quality', 'Seal']
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Picks the closest mock scenario for a free-text challenge. */
-export function matchScenario(text: string): { scenario: ScenarioKey; matches: boolean } {
-  const t = text.toLowerCase()
-  if (/substring|repeat/.test(t)) return { scenario: 'substring', matches: true }
-  if (/two ?sum/.test(t)) return { scenario: 'twoSum', matches: true }
-  if (/interval/.test(t)) return { scenario: 'intervals', matches: true }
-  if (/paren|bracket/.test(t)) return { scenario: 'parens', matches: true }
-  return { scenario: 'substring', matches: false }
+/** Picks the closest mock scenario for a free-text project brief. */
+export function matchProjectScenario(text: string): { scenario: ScenarioKey; matches: boolean } {
+  return { scenario: 'landing', matches: /landing|habit|marketing|homepage/i.test(text) }
 }
 
 export { SCENARIO_META }
 
 const mockService: CodeTinderService = {
   mode: 'mock',
+  async connectProvider() {
+    await wait(900)
+    return { account: 'alex-dev' }
+  },
+  async ship(session, candidate, target) {
+    await wait(1400)
+    const n = session.challenge.issue?.number ?? 0
+    const slug = candidate.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    if (target === 'pr' || target === 'mr')
+      return { kind: target, label: `${target === 'mr' ? 'MR !' : 'PR #'}${151 + session.number}`, url: '#', branch: `codetinder/fix-${n}-${slug}` }
+    if (target === 'repo') return { kind: 'repo', label: `alex-dev/streaky-${slug}`, url: '#' }
+    return { kind: 'zip', label: `streaky-${slug}.zip`, url: '#' }
+  },
   async generate({ session, roundIndex, previous }) {
     await wait(3200)
     const set = SCENARIOS[session.challenge.scenario]
@@ -69,18 +72,18 @@ const mockService: CodeTinderService = {
   async validate(candidate, _challenge, onProgress) {
     const tpl = MOCK_REPORTS[candidate.mockKey]
     const logs = [
-      `sprite:boot  python:3.12 sandbox ready (simulated)`,
-      `examples     running ${tpl.tests.filter((t) => t.kind === 'example').length} provided examples`,
-      `edge-gen     derived ${tpl.tests.filter((t) => t.kind === 'edge').length} edge cases from constraints`,
-      `exec         running edge + stress suite`,
-      `quality      purity, determinism, input mutation`,
-      `collect      sealing report`,
+      `sandbox ready (simulated)`,
+      `running existing tests & examples`,
+      `generating ${tpl.tests.filter((t) => t.kind === 'edge').length} edge cases`,
+      `executing the suite`,
+      `quality checks`,
+      `sealing report`,
     ]
     for (let i = 0; i < VALIDATION_STAGES.length; i++) {
       onProgress({ stage: i, log: logs[i] })
       await wait(i === 3 ? 1300 : 650)
     }
-    onProgress({ stage: VALIDATION_STAGES.length, log: `done         ${candidate.title}: result sealed` })
+    onProgress({ stage: VALIDATION_STAGES.length, log: 'result sealed' })
     return {
       ...tpl,
       tests: tpl.tests.map((t) => ({ ...t })),

@@ -15,9 +15,9 @@ function Router() {
   const r = state.route
   return (
     <Layout>
-      <div key={r.name === 'session' ? r.sessionId : r.name} className="animate-rise">
+      <div key={r.name === 'session' ? r.sessionId : r.name === 'explore' ? `explore-${r.workflow ?? ''}` : r.name} className="relative animate-rise">
         {r.name === 'home' && <Home />}
-        {r.name === 'explore' && <Explore />}
+        {r.name === 'explore' && <Explore workflow={r.workflow} />}
         {r.name === 'saved' && <Saved />}
         {r.name === 'history' && <History />}
         {r.name === 'insights' && <Insights />}
