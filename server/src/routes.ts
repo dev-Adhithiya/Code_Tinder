@@ -1,4 +1,6 @@
-import { config, grokEnabled } from './config.ts'
+import { config } from './config.ts'
+import { llmEnabled, publicLlmSettings, updateLlmSettings } from './llm/settings.ts'
+import { testLlmConnection } from './grok/client.ts'
 import { clearSessionCookie, parseCookies, setSessionCookie } from './cookies.ts'
 import { Domain } from './domain.ts'
 import { badRequest, tooMany, unauthorized } from './errors.ts'
@@ -16,7 +18,28 @@ function tokenOf(ctx: Ctx) {
 }
 
 export function registerRoutes(router: Router, domain: Domain) {
-  router.get('/api/health', () => ({ ok: true, phase: 3, generation: grokEnabled() ? 'grok' : 'fixture' }), false)
+  router.get('/api/health', () => {
+    const llm = publicLlmSettings()
+    return {
+      ok: true,
+      phase: 3,
+      generation: llmEnabled() ? 'grok' : 'fixture',
+      provider: llmEnabled() ? llm.provider : null,
+      model: llmEnabled() ? llm.model : null,
+    }
+  }, false)
+
+  router.get('/api/settings/llm', () => publicLlmSettings())
+
+  router.put('/api/settings/llm', (ctx) => {
+    if (!rateLimit(`llm-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    return updateLlmSettings(asObject(ctx.body ?? {}))
+  })
+
+  router.post('/api/settings/llm/test', async (ctx) => {
+    if (!rateLimit(`llm-test:${ctx.userId}`, 20, 15 * 60_000)) throw tooMany()
+    return testLlmConnection()
+  })
 
   router.post(
     '/api/auth/register',

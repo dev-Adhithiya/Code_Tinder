@@ -23,7 +23,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture' }>('/api/health'),
+  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture'; provider: string | null; model: string | null }>('/api/health'),
+  llmSettings: () => request<LlmSettingsView>('/api/settings/llm'),
+  saveLlmSettings: (body: LlmSettingsUpdate) => request<LlmSettingsView>('/api/settings/llm', { method: 'PUT', body: JSON.stringify(body) }),
+  testLlmSettings: () => request<LlmTestResult>('/api/settings/llm/test', { method: 'POST', body: '{}' }),
   me: () => request<{ user: AuthUser; preferences: Preferences }>('/api/auth/me'),
   register: (body: { email: string; password: string; name: string }) =>
     request<{ user: AuthUser }>('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
@@ -99,6 +102,50 @@ export interface Bootstrap {
   candidates: Record<string, import('../lib/types').Candidate>
   saved: import('../lib/types').SavedItem[]
   achievements: Record<string, string>
+}
+
+export type LlmProtocol = 'responses' | 'chat_completions'
+export type LlmProviderId = 'xai' | 'nvidia-nim' | 'gemini' | 'groq' | 'openrouter' | 'cloudflare' | 'zai' | 'custom'
+
+export interface LlmPresetView {
+  id: LlmProviderId
+  name: string
+  description: string
+  defaultBaseUrl: string
+  defaultModel: string
+  protocol: LlmProtocol
+  suggestedModels: string[]
+  baseUrlEditable: boolean
+  keyHint: string
+}
+
+export interface LlmSettingsView {
+  provider: LlmProviderId
+  providerName: string
+  baseUrl: string
+  model: string
+  protocol: LlmProtocol
+  hasApiKey: boolean
+  apiKeyPreview: string | null
+  source: 'runtime' | 'env'
+  presets: LlmPresetView[]
+}
+
+export interface LlmSettingsUpdate {
+  provider?: LlmProviderId
+  baseUrl?: string
+  model?: string
+  protocol?: LlmProtocol
+  apiKey?: string
+  clearApiKey?: boolean
+}
+
+export interface LlmTestResult {
+  ok: boolean
+  status: number
+  message: string
+  model?: string
+  provider?: string
 }
 
 export interface ImplementationVersion {

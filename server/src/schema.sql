@@ -165,6 +165,16 @@ CREATE TABLE IF NOT EXISTS activity_events (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS llm_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  provider TEXT NOT NULL,
+  base_url TEXT NOT NULL,
+  model TEXT NOT NULL,
+  protocol TEXT NOT NULL,
+  api_key TEXT,
+  updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_challenges_user ON challenges(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON coding_sessions(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_impl_session ON implementations(session_id, round_idx);

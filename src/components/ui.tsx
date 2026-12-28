@@ -107,14 +107,29 @@ export function OutcomeBadge({ outcome, size = 'md' }: { outcome: Outcome; size?
 
 export function useGenerationMode() {
   const [mode, setMode] = useState<'grok' | 'fixture'>('fixture')
+  const [label, setLabel] = useState('GROK BOTS')
   useEffect(() => {
-    void api.health().then((h) => setMode(h.generation)).catch(() => setMode('fixture'))
+    const load = () => {
+      void api
+        .health()
+        .then((h) => {
+          setMode(h.generation)
+          setLabel(h.generation === 'grok' ? (h.provider ? h.provider.replace('-', ' ').toUpperCase() : 'GROK BOTS') : 'FIXTURES')
+        })
+        .catch(() => {
+          setMode('fixture')
+          setLabel('FIXTURES')
+        })
+    }
+    load()
+    window.addEventListener('ct-llm-settings', load)
+    return () => window.removeEventListener('ct-llm-settings', load)
   }, [])
-  return mode
+  return { mode, label }
 }
 
 export function GenerationTag({ grok, fixture }: { grok: string; fixture: string }) {
-  const mode = useGenerationMode()
+  const { mode } = useGenerationMode()
   if (mode === 'grok') {
     return <span className="text-sm font-bold text-violet">{grok}</span>
   }

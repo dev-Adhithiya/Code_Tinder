@@ -4,9 +4,11 @@ import { config } from './config.ts'
 import type { Db } from './db.ts'
 import { Domain } from './domain.ts'
 import { errorBody, json, readBody, Router } from './http.ts'
+import { bindLlmSettings } from './llm/settings.ts'
 import { registerRoutes } from './routes.ts'
 
 export function createApp(db: Db) {
+  bindLlmSettings(db)
   const domain = new Domain(db)
   const router = new Router()
   registerRoutes(router, domain)
