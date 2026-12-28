@@ -65,7 +65,7 @@ export default function Generating({ session }: { session: Session }) {
         ))}
       </div>
       <div className="mt-6">
-        <SimulatedTag label="Simulated generation" />
+        <SimulatedTag label="Development fixtures — not model output" />
       </div>
     </div>
   )

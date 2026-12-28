@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { latestRound, useStore } from '../../state/store'
 import type { Session } from '../../lib/types'
+import { api } from '../../api/client'
 import Mascot from '../../components/Mascot'
 import { Button, OutcomeBadge, SimulatedTag } from '../../components/ui'
 
@@ -48,7 +49,15 @@ export default function Improve({ session }: { session: Session }) {
       )}
       <p className="mt-3 text-xs text-ink-faint">Earlier options stay in your version history.</p>
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Button size="lg" icon="loop" disabled={prompt.trim().length < 6} onClick={() => dispatch({ type: 'START_IMPROVEMENT', sessionId: session.id, prompt: prompt.trim() })}>
+        <Button
+          size="lg"
+          icon="loop"
+          disabled={prompt.trim().length < 6}
+          onClick={async () => {
+            const next = await api.improve(session.id, prompt.trim())
+            dispatch({ type: 'START_IMPROVEMENT', sessionId: session.id, prompt: prompt.trim(), session: next })
+          }}
+        >
           Generate round {round.index + 2}
         </Button>
         <SimulatedTag />

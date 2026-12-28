@@ -4,9 +4,9 @@ import PixelIcon from '../components/PixelIcon'
 import { Button, Chip, OutcomeBadge, SectionTitle } from '../components/ui'
 
 export default function History() {
-  const { state, go } = useStore()
+  const { state, go, dispatch } = useStore()
   const [tab, setTab] = useState<'all' | 'active' | 'completed'>('all')
-  const sessions = state.sessionOrder.map((id) => state.sessions[id]).filter((s) => s && (tab === 'all' || s.status === tab))
+  const sessions = state.sessionOrder.map((id) => state.sessions[id]).filter((s) => s && (tab === 'all' || (tab === 'active' ? s.status !== 'completed' : s.status === tab)))
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <SectionTitle
@@ -41,6 +41,8 @@ export default function History() {
                     <Chip tone="mint" icon="check">
                       Completed
                     </Chip>
+                  ) : s.status === 'paused' ? (
+                    <Chip tone="sky">Paused · {r.status}</Chip>
                   ) : (
                     <Chip tone="sun">In progress · {r.status}</Chip>
                   )}
@@ -66,7 +68,14 @@ export default function History() {
                 <Button variant="soft" size="sm" icon="branch" onClick={() => go({ name: 'session', sessionId: s.id, stage: 'versions' })}>
                   Versions
                 </Button>
-                <Button size="sm" icon={s.status === 'completed' ? 'trophy' : 'play'} onClick={() => go({ name: 'session', sessionId: s.id, stage: defaultStage(s) })}>
+                <Button
+                  size="sm"
+                  icon={s.status === 'completed' ? 'trophy' : 'play'}
+                  onClick={() => {
+                    if (s.status === 'paused') dispatch({ type: 'RESUME', sessionId: s.id })
+                    go({ name: 'session', sessionId: s.id, stage: defaultStage(s) })
+                  }}
+                >
                   {s.status === 'completed' ? 'Summary' : 'Continue'}
                 </Button>
               </div>

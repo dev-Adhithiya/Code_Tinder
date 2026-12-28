@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { StoreProvider, useStore } from './state/store'
 import Layout from './components/Layout'
 import CandidateDetail from './components/CandidateDetail'
@@ -9,6 +10,8 @@ import Insights from './screens/Insights'
 import Profile from './screens/Profile'
 import SessionScreen from './screens/session/SessionScreen'
 import CompareView from './screens/session/CompareView'
+import Auth from './screens/Auth'
+import { api, type Bootstrap } from './api/client'
 
 function Router() {
   const { state } = useStore()
@@ -35,8 +38,35 @@ function Router() {
 }
 
 export default function App() {
+  const [ready, setReady] = useState(false)
+  const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null)
+  const [error, setError] = useState('')
+
+  const load = async () => {
+    setError('')
+    try {
+      await api.me()
+      setBootstrap(await api.bootstrap())
+    } catch {
+      setBootstrap(null)
+    } finally {
+      setReady(true)
+    }
+  }
+
+  useEffect(() => {
+    void load()
+  }, [])
+
+  if (!ready) {
+    return <div className="grid min-h-screen place-items-center font-black text-ink-soft">Loading Code Tinder…</div>
+  }
+  if (error) {
+    return <div className="grid min-h-screen place-items-center font-black text-pink-deep">{error}</div>
+  }
+  if (!bootstrap) return <Auth onAuthed={() => void load()} />
   return (
-    <StoreProvider>
+    <StoreProvider bootstrap={bootstrap}>
       <Router />
     </StoreProvider>
   )

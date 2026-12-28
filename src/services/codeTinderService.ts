@@ -1,6 +1,6 @@
-// Service boundary for Code Tinder. Phase 1 ships a MOCK implementation only:
-// no LLM is called and no code is executed. A future backend implementation
-// should satisfy the same `CodeTinderService` interface.
+// Service boundary for Code Tinder. Phase 2 persists data on the server.
+// Generation and validation still use development fixtures — no LLM is called
+// and no code is executed. Phase 3 should replace those fixture methods.
 import type { Candidate, Challenge, Provider, ScenarioKey, Session, Shipment, ValidationReport } from '../lib/types'
 import { MOCK_ENVIRONMENT, MOCK_REPORTS, SCENARIO_META, SCENARIOS } from '../mock/scenarios'
 
@@ -95,4 +95,37 @@ const mockService: CodeTinderService = {
   },
 }
 
-export const service: CodeTinderService = mockService
+import { api } from '../api/client'
+
+/** Phase 2 live persistence with development fixtures for generation and validation. */
+const liveService: CodeTinderService = {
+  mode: 'live',
+  async connectProvider(provider) {
+    return mockService.connectProvider(provider)
+  },
+  async ship(session, candidate, target) {
+    return mockService.ship(session, candidate, target)
+  },
+  async generate({ session, roundIndex }) {
+    const { candidates } = await api.generate(session.id, roundIndex)
+    return candidates
+  },
+  async validate(candidate, _challenge, onProgress) {
+    const logs = [
+      'sandbox ready (simulated fixture)',
+      'running existing tests & examples',
+      'generating edge cases',
+      'executing the suite',
+      'quality checks',
+      'sealing report',
+    ]
+    for (let i = 0; i < VALIDATION_STAGES.length; i++) {
+      onProgress({ stage: i, log: logs[i] })
+      await wait(i === 3 ? 700 : 280)
+    }
+    onProgress({ stage: VALIDATION_STAGES.length, log: 'result sealed' })
+    return api.validate(candidate.id)
+  },
+}
+
+export const service: CodeTinderService = liveService

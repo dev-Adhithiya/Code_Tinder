@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import type { Candidate, Challenge, Decision, Provider, Route, Round, SavedItem, Session, Shipment, ValidationReport } from '../lib/types'
-import { seedState } from '../mock/seed'
 import { ACHIEVEMENTS, computeAchievements } from '../lib/achievements'
+import { api, type AuthUser, type Bootstrap } from '../api/client'
 
 export interface Toast {
   id: number
@@ -25,7 +25,7 @@ export interface State {
   saved: SavedItem[]
   achievements: Record<string, string>
   settings: Settings
-  // Runtime-only (not persisted)
+  user: AuthUser | null
   toasts: Toast[]
   detailId: string | null
   progress: Record<string, { stage: number; logs: string[] }>
@@ -33,13 +33,16 @@ export interface State {
 
 type Action =
   | { type: 'NAVIGATE'; route: Route }
+  | { type: 'HYDRATE'; data: Bootstrap }
   | { type: 'CREATE_SESSION'; session: Session }
+  | { type: 'REPLACE_SESSION'; session: Session }
   | { type: 'CANDIDATES_READY'; sessionId: string; roundIndex: number; candidates: Candidate[] }
+  | { type: 'UPSERT_CANDIDATE'; candidate: Candidate }
   | { type: 'DECIDE'; sessionId: string; roundIndex: number; candidateId: string; decision: Decision }
   | { type: 'START_VALIDATION'; sessionId: string; roundIndex: number; ids: string[] }
   | { type: 'PROGRESS'; candidateId: string; stage: number; log: string }
   | { type: 'REPORT'; sessionId: string; roundIndex: number; report: ValidationReport }
-  | { type: 'START_IMPROVEMENT'; sessionId: string; prompt: string }
+  | { type: 'START_IMPROVEMENT'; sessionId: string; prompt: string; session?: Session }
   | { type: 'SET_FINAL'; sessionId: string; candidateId: string }
   | { type: 'SHIP'; sessionId: string; candidateId: string; shipment: Shipment }
   | { type: 'SAVE'; candidateId: string; via: SavedItem['via'] }
@@ -49,37 +52,57 @@ type Action =
   | { type: 'DISMISS'; id: number }
   | { type: 'DETAIL'; id: string | null }
   | { type: 'SETTINGS'; settings: Partial<Settings> }
+  | { type: 'PAUSE'; sessionId: string }
+  | { type: 'RESUME'; sessionId: string }
   | { type: 'RESET' }
 
-const STORAGE_KEY = 'code-tinder:v2'
 let toastId = 1
 const now = () => new Date().toISOString()
 
-function initialState(): State {
-  const seed = seedState()
-  const unlocked = computeAchievements(seed.sessions, seed.candidates)
-  const achievements: Record<string, string> = {}
-  unlocked.forEach((id) => (achievements[id] = seed.sessions['s-past-10'].createdAt))
+function emptyState(): State {
   return {
     route: { name: 'home' },
-    ...seed,
-    achievements,
-    settings: { name: 'Alex Rivera', mascot: true, pokes: 0, connected: {} },
+    sessions: {},
+    sessionOrder: [],
+    candidates: {},
+    saved: [],
+    achievements: {},
+    settings: { name: 'Developer', mascot: true, pokes: 0, connected: {} },
+    user: null,
     toasts: [],
     detailId: null,
     progress: {},
   }
 }
 
-function load(): State {
-  const base = initialState()
+const ROUTE_KEY = 'code-tinder:route'
+
+function readRoute(): Route {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return base
-    const saved = JSON.parse(raw)
-    return { ...base, ...saved, settings: { ...base.settings, ...saved.settings }, toasts: [], detailId: null, progress: {} }
+    const raw = sessionStorage.getItem(ROUTE_KEY)
+    if (!raw) return { name: 'home' }
+    return JSON.parse(raw) as Route
   } catch {
-    return base
+    return { name: 'home' }
+  }
+}
+
+function fromBootstrap(data: Bootstrap): State {
+  return {
+    ...emptyState(),
+    route: readRoute(),
+    user: data.user,
+    sessions: data.sessions,
+    sessionOrder: data.sessionOrder,
+    candidates: data.candidates,
+    saved: data.saved,
+    achievements: data.achievements,
+    settings: {
+      name: data.preferences.name,
+      mascot: data.preferences.mascot,
+      pokes: data.preferences.pokes,
+      connected: data.preferences.connected as Settings['connected'],
+    },
   }
 }
 
@@ -99,13 +122,17 @@ function reducer(state: State, a: Action): State {
   switch (a.type) {
     case 'NAVIGATE':
       return { ...state, route: a.route, detailId: null }
+    case 'HYDRATE':
+      return { ...fromBootstrap(a.data), route: state.route, toasts: state.toasts }
     case 'CREATE_SESSION':
       return {
         ...state,
         sessions: { ...state.sessions, [a.session.id]: a.session },
-        sessionOrder: [a.session.id, ...state.sessionOrder],
+        sessionOrder: [a.session.id, ...state.sessionOrder.filter((id) => id !== a.session.id)],
         route: { name: 'session', sessionId: a.session.id, stage: 'generating' },
       }
+    case 'REPLACE_SESSION':
+      return { ...state, sessions: { ...state.sessions, [a.session.id]: a.session } }
     case 'CANDIDATES_READY': {
       const candidates = { ...state.candidates }
       a.candidates.forEach((c) => (candidates[c.id] = c))
@@ -116,6 +143,8 @@ function reducer(state: State, a: Action): State {
       }))
       return { ...next, candidates }
     }
+    case 'UPSERT_CANDIDATE':
+      return { ...state, candidates: { ...state.candidates, [a.candidate.id]: a.candidate } }
     case 'DECIDE': {
       let next = updateRound(state, a.sessionId, a.roundIndex, (r) => {
         const decisions = { ...r.decisions, [a.candidateId]: a.decision }
@@ -143,6 +172,15 @@ function reducer(state: State, a: Action): State {
         return { ...r, reports, status: done ? 'validated' : r.status }
       })
     case 'START_IMPROVEMENT': {
+      if (a.session) {
+        const next = a.session
+        return {
+          ...state,
+          sessions: { ...state.sessions, [next.id]: next },
+          sessionOrder: [next.id, ...state.sessionOrder.filter((id) => id !== next.id)],
+          route: { name: 'session', sessionId: next.id, stage: 'generating' },
+        }
+      }
       const s = state.sessions[a.sessionId]
       const round: Round = {
         index: s.rounds.length,
@@ -194,8 +232,78 @@ function reducer(state: State, a: Action): State {
       return { ...state, detailId: a.id }
     case 'SETTINGS':
       return { ...state, settings: { ...state.settings, ...a.settings } }
+    case 'PAUSE': {
+      const s = state.sessions[a.sessionId]
+      if (!s) return state
+      return { ...state, sessions: { ...state.sessions, [s.id]: { ...s, status: 'paused', updatedAt: now() } } }
+    }
+    case 'RESUME': {
+      const s = state.sessions[a.sessionId]
+      if (!s || s.status === 'completed') return state
+      return { ...state, sessions: { ...state.sessions, [s.id]: { ...s, status: 'active', updatedAt: now() } } }
+    }
     case 'RESET':
-      return initialState()
+      return { ...emptyState(), user: state.user, settings: state.settings }
+  }
+}
+
+async function persist(action: Action, state: State) {
+  switch (action.type) {
+    case 'DECIDE':
+      await api.decide(action.sessionId, action.roundIndex, action.candidateId, action.decision)
+      break
+    case 'START_VALIDATION':
+      await api.startValidation(action.sessionId, action.roundIndex, action.ids)
+      break
+    case 'REPORT':
+      await api.validate(action.report.candidateId).catch(async () => {
+        await fetch(`/api/implementations/${action.report.candidateId}/reports`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(action.report),
+        })
+      })
+      break
+    case 'SAVE':
+      await api.save(action.candidateId, action.via)
+      break
+    case 'UNSAVE':
+      await api.unsave(action.candidateId)
+      break
+    case 'SETTINGS':
+      await api.updateMe({
+        name: action.settings.name,
+        mascot: action.settings.mascot,
+        pokes: action.settings.pokes,
+        connected: action.settings.connected,
+      })
+      break
+    case 'UNLOCK': {
+      const achievements = { ...state.achievements }
+      action.ids.forEach((id) => {
+        if (!achievements[id]) achievements[id] = new Date().toISOString()
+      })
+      await api.achievements(achievements)
+      break
+    }
+    case 'PAUSE':
+      await api.patchSession(action.sessionId, { status: 'paused' })
+      break
+    case 'RESUME':
+      await api.patchSession(action.sessionId, { status: 'active' })
+      break
+    case 'SHIP':
+      await api.ship(action.sessionId, action.candidateId, action.shipment)
+      break
+    case 'SET_FINAL':
+      await api.patchSession(action.sessionId, { status: 'completed', finalCandidateId: action.candidateId })
+      break
+    case 'RESET':
+      await api.reset()
+      break
+    default:
+      break
   }
 }
 
@@ -203,32 +311,42 @@ interface Ctx {
   state: State
   dispatch: React.Dispatch<Action>
   go: (route: Route) => void
+  reload: () => Promise<void>
 }
 
 const StoreContext = createContext<Ctx | null>(null)
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, load)
+export function StoreProvider({ children, bootstrap }: { children: ReactNode; bootstrap: Bootstrap }) {
+  const [state, dispatch] = useReducer(reducer, bootstrap, fromBootstrap)
+  const stateRef = useRef(state)
+  stateRef.current = state
 
-  // Persist durable state so a session can be left and resumed later.
   useEffect(() => {
-    const { toasts: _t, detailId: _d, progress: _p, ...durable } = state
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(durable))
-  }, [state])
+    sessionStorage.setItem(ROUTE_KEY, JSON.stringify(state.route))
+  }, [state.route])
 
-  // Unlock achievements as session data changes.
+  const wrapped = useMemo(() => {
+    const run: React.Dispatch<Action> = (action) => {
+      dispatch(action)
+      void persist(action, stateRef.current).catch((err) => {
+        dispatch({ type: 'TOAST', toast: { kind: 'warning', title: 'Could not save', body: err instanceof Error ? err.message : 'Please retry' } })
+      })
+    }
+    return run
+  }, [])
+
   const first = useRef(true)
   useEffect(() => {
     const unlocked = computeAchievements(state.sessions, state.candidates)
     const fresh = [...unlocked].filter((id) => !state.achievements[id])
     if (!fresh.length) return
-    dispatch({ type: 'UNLOCK', ids: fresh })
+    wrapped({ type: 'UNLOCK', ids: fresh })
     if (first.current && fresh.length > 3) return
     fresh.forEach((id) => {
       const a = ACHIEVEMENTS.find((x) => x.id === id)!
-      dispatch({ type: 'TOAST', toast: { kind: 'achievement', title: a.title, body: a.description } })
+      wrapped({ type: 'TOAST', toast: { kind: 'achievement', title: a.title, body: a.description } })
     })
-  }, [state.sessions, state.candidates, state.achievements])
+  }, [state.sessions, state.candidates, state.achievements, wrapped])
   useEffect(() => {
     first.current = false
   }, [])
@@ -236,13 +354,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       state,
-      dispatch,
+      dispatch: wrapped,
       go: (route: Route) => {
-        dispatch({ type: 'NAVIGATE', route })
+        wrapped({ type: 'NAVIGATE', route })
         window.scrollTo({ top: 0 })
       },
+      reload: async () => {
+        const data = await api.bootstrap()
+        dispatch({ type: 'HYDRATE', data })
+      },
     }),
-    [state],
+    [state, wrapped],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
@@ -251,6 +373,10 @@ export function useStore() {
   const ctx = useContext(StoreContext)
   if (!ctx) throw new Error('useStore outside provider')
   return ctx
+}
+
+export function useOptionalStore() {
+  return useContext(StoreContext)
 }
 
 export const latestRound = (s: Session) => s.rounds[s.rounds.length - 1]
@@ -265,19 +391,15 @@ export function newSession(challenge: Challenge, number: number): Session {
     createdAt: t,
     updatedAt: t,
     status: 'active',
-    rounds: [
-      { index: 0, kind: 'initial', candidateIds: [], decisions: {}, selectedIds: [], reports: {}, status: 'generating', createdAt: t },
-    ],
+    rounds: [{ index: 0, kind: 'initial', candidateIds: [], decisions: {}, selectedIds: [], reports: {}, status: 'generating', createdAt: t }],
   }
 }
 
-/** The stage a session should open on, based on its latest round. */
 export function defaultStage(s: Session) {
   if (s.status === 'completed') return 'ship' as const
+  if (s.stage && s.stage !== 'generating') return s.stage
   const r = latestRound(s)
-  return ({ generating: 'generating', swiping: 'swipe', reviewing: 'review', validating: 'validating', validated: 'reveal' } as const)[
-    r.status
-  ]
+  return ({ generating: 'generating', swiping: 'swipe', reviewing: 'review', validating: 'validating', validated: 'reveal' } as const)[r.status]
 }
 
 export function timeAgo(iso: string) {

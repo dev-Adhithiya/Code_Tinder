@@ -7,7 +7,7 @@ import cheer from '../assets/mascot/cheer.webp'
 import laptop from '../assets/mascot/laptop.webp'
 import coffee from '../assets/mascot/coffee.webp'
 import walk from '../assets/mascot/walk.webp'
-import { useStore } from '../state/store'
+import { useOptionalStore } from '../state/store'
 import PixelIcon from './PixelIcon'
 
 export type Mood = 'happy' | 'cheer' | 'concerned' | 'thinking'
@@ -82,7 +82,8 @@ export default function Mascot({
   /** Max horizontal travel in px while walking in ambient mode. */
   walkRange?: number
 }) {
-  const { state, dispatch } = useStore()
+  const store = useOptionalStore()
+  const mascotOn = store?.state.settings.mascot ?? true
   const ref = useRef<HTMLButtonElement>(null)
   const [tilt, setTilt] = useState({ x: 0, y: 0 })
   const [gesture, setGesture] = useState<Pose | null>(greet ? 'wave' : null)
@@ -153,7 +154,7 @@ export default function Mascot({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [talking])
 
-  if (!state.settings.mascot) return null
+  if (!mascotOn) return null
 
   const burst = () => {
     const b = Array.from({ length: 5 }, (_, i) => ({
@@ -169,11 +170,13 @@ export default function Mascot({
 
   const tap = () => {
     burst()
-    const pokes = state.settings.pokes + 1
-    dispatch({ type: 'SETTINGS', settings: { pokes } })
-    if (pokes === 10 && !state.achievements['bits-buddy']) {
-      dispatch({ type: 'UNLOCK', ids: ['bits-buddy'] })
-      dispatch({ type: 'TOAST', toast: { kind: 'achievement', title: "Bit's Buddy", body: 'Said hi to Bit ten times.' } })
+    if (store) {
+      const pokes = store.state.settings.pokes + 1
+      store.dispatch({ type: 'SETTINGS', settings: { pokes } })
+      if (pokes === 10 && !store.state.achievements['bits-buddy']) {
+        store.dispatch({ type: 'UNLOCK', ids: ['bits-buddy'] })
+        store.dispatch({ type: 'TOAST', toast: { kind: 'achievement', title: "Bit's Buddy", body: 'Said hi to Bit ten times.' } })
+      }
     }
     if (open) return close()
     setOpen(true)

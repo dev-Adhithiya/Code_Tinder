@@ -3,10 +3,10 @@ import { ACHIEVEMENTS } from '../lib/achievements'
 import PixelIcon from '../components/PixelIcon'
 import Mascot from '../components/Mascot'
 import { Button, SectionTitle, toneSoft } from '../components/ui'
-import { service } from '../services/codeTinderService'
+import { api } from '../api/client'
 
 export default function Profile() {
-  const { state, dispatch } = useStore()
+  const { state, dispatch, reload } = useStore()
   const unlocked = ACHIEVEMENTS.filter((a) => state.achievements[a.id]).length
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -73,18 +73,35 @@ export default function Profile() {
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white/80 p-4">
           <div>
-            <div className="font-black">Data mode: {service.mode === 'mock' ? 'Mock (Phase 1)' : 'Live'}</div>
-            <div className="text-sm text-ink-soft">Generation, repo access, testing and PR creation are simulated. Sessions are stored in this browser only.</div>
+            <div className="font-black">Data mode: Live persistence</div>
+            <div className="text-sm text-ink-soft">
+              Account, challenges, sessions, decisions, saved implementations and versions are stored on the server.
+              Generation, repo access, testing and PR creation still use development fixtures.
+            </div>
           </div>
-          <Button
-            variant="soft"
-            icon="trash"
-            onClick={() => {
-              if (confirm('Reset all sessions, saved items and achievements to the demo data?')) dispatch({ type: 'RESET' })
-            }}
-          >
-            Reset demo data
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="soft"
+              icon="trash"
+              onClick={async () => {
+                if (!confirm('Delete all sessions, saved items and achievements for this account?')) return
+                await api.reset()
+                await reload()
+              }}
+            >
+              Reset my data
+            </Button>
+            <Button
+              variant="soft"
+              icon="logout"
+              onClick={async () => {
+                await api.logout()
+                window.location.reload()
+              }}
+            >
+              Sign out
+            </Button>
+          </div>
         </div>
       </section>
     </div>

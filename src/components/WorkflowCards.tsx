@@ -4,7 +4,7 @@ import type { Workflow } from '../lib/types'
 
 export default function WorkflowCards({ onPick }: { onPick: (w: Workflow) => void }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 md:grid-cols-3">
       <button
         onClick={() => onPick('project')}
         className="group relative overflow-hidden rounded-[30px] bg-gradient-to-br from-[#9d84ff] to-[#ff7aa2] p-6 text-left text-white shadow-[0_24px_50px_-24px_rgba(123,92,245,0.8)] transition hover:-translate-y-1"
@@ -38,6 +38,20 @@ export default function WorkflowCards({ onPick }: { onPick: (w: Workflow) => voi
             <ProviderBadge provider="gitlab" size={24} />
             <ProviderBadge provider="bitbucket" size={24} />
           </span>
+        </span>
+      </button>
+      <button
+        onClick={() => onPick('code')}
+        className="group relative overflow-hidden rounded-[30px] bg-gradient-to-br from-[#ffa173] to-[#ffc93d] p-6 text-left text-white shadow-[0_24px_50px_-24px_rgba(168,116,10,0.7)] transition hover:-translate-y-1"
+      >
+        <Blocks />
+        <span className="pixel-corners grid h-14 w-14 place-items-center bg-white/20">
+          <PixelIcon name="code" size={26} />
+        </span>
+        <h3 className="mt-5 text-2xl font-black">Explore code</h3>
+        <p className="mt-1 max-w-[260px] text-white/90">Paste existing code. Keep your original. Swipe fixture alternatives beside it.</p>
+        <span className="mt-6 inline-flex items-center gap-2 font-pixel text-sm">
+          PASTE CODE <PixelIcon name="chevron" size={10} className="transition group-hover:translate-x-1" />
         </span>
       </button>
     </div>

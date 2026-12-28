@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../state/store'
+import { api, type ImplementationVersion } from '../api/client'
 import CodeBlock from './CodeBlock'
 import PixelIcon from './PixelIcon'
 import { Button, Chip, DecisionBadge, OutcomeBadge, SimulatedTag } from './ui'
@@ -10,12 +11,20 @@ import PreviewFrame from './Preview'
 export default function CandidateDetail() {
   const { state, dispatch, go } = useStore()
   const c = state.detailId ? state.candidates[state.detailId] : null
+  const [versions, setVersions] = useState<ImplementationVersion[]>([])
   useEffect(() => {
     if (!c) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && dispatch({ type: 'DETAIL', id: null })
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [c, dispatch])
+  useEffect(() => {
+    if (!c) {
+      setVersions([])
+      return
+    }
+    void api.versions(c.id).then((res) => setVersions(res.versions)).catch(() => setVersions([]))
+  }, [c?.id, c?.code])
   if (!c) return null
   const session = state.sessions[c.sessionId]
   const round = session?.rounds[c.roundIndex]
@@ -51,6 +60,52 @@ export default function CandidateDetail() {
 
         <PreviewFrame candidate={c} height={280} devices className="mt-5" />
         <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} className="mt-4" />
+        <details className="mt-3 rounded-[22px] bg-white/70 p-4">
+          <summary className="cursor-pointer font-black">Edit and snapshot</summary>
+          <textarea
+            key={`${c.id}-${c.currentVersion ?? 1}-${c.code.length}`}
+            defaultValue={c.code}
+            rows={8}
+            aria-label="Edit implementation source"
+            className="mt-3 w-full rounded-2xl bg-white px-3 py-2 font-mono text-sm outline-none focus:ring-2 focus:ring-violet"
+            onBlur={async (e) => {
+              if (e.target.value === c.code) return
+              const res = await api.updateImplementation(c.id, e.target.value)
+              dispatch({ type: 'UPSERT_CANDIDATE', candidate: res.implementation })
+              setVersions(res.versions)
+            }}
+          />
+        </details>
+        {c.origin === 'fixture' && (
+          <p className="mt-2 text-xs font-bold text-sun-deep">Development fixture — not model-generated code.</p>
+        )}
+        {c.origin === 'user' && <p className="mt-2 text-xs font-bold text-mint-deep">Submitted source, stored as you provided it.</p>}
+        {versions.length > 0 && (
+          <div className="mt-4 rounded-[22px] bg-white/80 p-4">
+            <div className="mb-2 font-black">Version history</div>
+            <div className="space-y-2">
+              {versions.map((v) => (
+                <div key={v.id} className="flex items-center gap-3 text-sm">
+                  <span className="font-black">v{v.version}</span>
+                  <span className="flex-1 text-ink-soft">{v.note || 'Snapshot'}{v.restoredFrom ? ` · from v${v.restoredFrom}` : ''}</span>
+                  {v.version !== (c.currentVersion ?? versions.at(-1)?.version) && (
+                    <Button
+                      size="sm"
+                      variant="soft"
+                      onClick={async () => {
+                        const res = await api.restore(c.id, v.version)
+                        dispatch({ type: 'UPSERT_CANDIDATE', candidate: res.implementation })
+                        setVersions(res.versions)
+                      }}
+                    >
+                      Restore
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <div className="rounded-[22px] bg-white/80 p-4 text-sm">

@@ -61,7 +61,7 @@ function Stepper({ session, stage }: { session: Session; stage: Stage }) {
 }
 
 export default function SessionScreen({ sessionId, stage: requested, compare, pick }: { sessionId: string; stage?: Stage; compare?: string[]; pick?: string }) {
-  const { state, go } = useStore()
+  const { state, go, dispatch } = useStore()
   const session = state.sessions[sessionId]
   if (!session)
     return (
@@ -93,13 +93,26 @@ export default function SessionScreen({ sessionId, stage: requested, compare, pi
           )}
           <span className="min-w-0">
             <span className="block truncate text-xs font-extrabold text-ink-faint">
-              {ch.repo ? `${ch.repo.fullName} · #${ch.issue?.number}` : `New project · ${ch.stack ?? 'React'}`}
+              {ch.repo ? `${ch.repo.fullName} · #${ch.issue?.number}` : ch.kind === 'code' ? `Explore code · ${ch.language}` : `New project · ${ch.stack ?? 'React'}`}
               {round.index > 0 && ` · Round ${round.index + 1}`}
             </span>
             <span className="block truncate text-lg font-black">{ch.title}</span>
           </span>
         </button>
         <Stepper session={session} stage={stage} />
+        {session.status !== 'completed' && (
+          <button
+            onClick={() => {
+              dispatch({ type: session.status === 'paused' ? 'RESUME' : 'PAUSE', sessionId })
+              if (session.status !== 'paused') go({ name: 'history' })
+            }}
+            className="pixel-corners grid h-9 w-9 place-items-center bg-white/70 text-ink-soft hover:text-ink"
+            title={session.status === 'paused' ? 'Resume session' : 'Pause session'}
+            aria-label={session.status === 'paused' ? 'Resume session' : 'Pause session'}
+          >
+            <PixelIcon name={session.status === 'paused' ? 'play' : 'clock'} size={13} />
+          </button>
+        )}
         <button
           onClick={() => go({ name: 'session', sessionId, stage: 'versions' })}
           className={`pixel-corners grid h-9 w-9 place-items-center ${stage === 'versions' ? 'bg-violet text-white' : 'bg-white/70 text-ink-soft hover:text-ink'}`}

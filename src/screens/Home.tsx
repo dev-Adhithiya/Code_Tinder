@@ -5,9 +5,9 @@ import WorkflowCards from '../components/WorkflowCards'
 import { OutcomeBadge, ProviderBadge } from '../components/ui'
 
 export default function Home() {
-  const { state, go } = useStore()
+  const { state, go, dispatch } = useStore()
   const sessions = state.sessionOrder.map((id) => state.sessions[id]).filter(Boolean)
-  const active = sessions.find((s) => s.status === 'active')
+  const active = sessions.find((s) => s.status === 'active' || s.status === 'paused')
   const recent = sessions.filter((s) => s !== active).slice(0, 3)
   const first = state.settings.name.split(' ')[0]
 
@@ -28,7 +28,10 @@ export default function Home() {
 
       {active && (
         <button
-          onClick={() => go({ name: 'session', sessionId: active.id, stage: defaultStage(active) })}
+          onClick={() => {
+            if (active.status === 'paused') dispatch({ type: 'RESUME', sessionId: active.id })
+            go({ name: 'session', sessionId: active.id, stage: defaultStage(active) })
+          }}
           className="soft-card flex w-full items-center gap-4 rounded-[24px] p-4 text-left transition hover:-translate-y-0.5"
         >
           {active.challenge.repo ? (

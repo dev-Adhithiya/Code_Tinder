@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { newSession, useStore } from '../state/store'
+import { useStore } from '../state/store'
 import { matchProjectScenario, service } from '../services/codeTinderService'
 import { SCENARIO_META } from '../mock/scenarios'
 import { PROVIDERS, REPOS, type MockRepo } from '../mock/repos'
-import type { Challenge, Provider, Workflow } from '../lib/types'
+import type { Challenge, Language, Provider, Workflow } from '../lib/types'
+import { api } from '../api/client'
 import { Button, Chip, ProviderBadge, SimulatedTag } from '../components/ui'
 import PixelIcon from '../components/PixelIcon'
 import WorkflowCards from '../components/WorkflowCards'
@@ -31,40 +32,48 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
         topics={
           workflow === 'project'
             ? [{ label: 'What should I write?', answer: 'Just describe it like you would to a friend: what it is and who it is for. One sentence is plenty.' }]
-            : [{ label: 'Which issue should I pick?', answer: 'Pick a bug with clear steps to reproduce. I will line up a few different fixes for you to swipe on.' }]
+            : workflow === 'code'
+              ? [{ label: 'What should I paste?', answer: 'Paste the code you want to explore. I will store it and line up fixture alternatives beside it. Those alternatives are not model output.' }]
+              : [{ label: 'Which issue should I pick?', answer: 'Pick a bug with clear steps to reproduce. I will line up a few different fixes for you to swipe on.' }]
         }
       />
-      {workflow === 'project' ? <ProjectForm /> : <PrWizard />}
+      {workflow === 'project' ? <ProjectForm /> : workflow === 'code' ? <CodeForm /> : <PrWizard />}
     </div>
   )
 }
 
 function useCreate() {
-  const { state, dispatch } = useStore()
-  return (challenge: Challenge) => {
-    const number = Math.max(0, ...Object.values(state.sessions).map((s) => s.number)) + 1
-    dispatch({ type: 'CREATE_SESSION', session: newSession(challenge, number) })
+  const { dispatch } = useStore()
+  return async (challenge: Challenge) => {
+    const created = await api.createChallenge(challenge)
+    const session = await api.createSession(created.id)
+    dispatch({ type: 'CREATE_SESSION', session })
   }
 }
 
 const TEMPLATES = ['Landing page for a habit tracker app', 'Analytics dashboard', 'Todo app with tags', 'Personal portfolio']
 const STACKS = ['React', 'Next.js', 'Vue', 'Svelte', 'HTML']
+const LANGUAGES: Language[] = ['typescript', 'javascript', 'python', 'go', 'java', 'rust']
 
 function ProjectForm() {
   const create = useCreate()
   const [text, setText] = useState('')
   const [stack, setStack] = useState('React')
+  const [language, setLanguage] = useState<Language>('typescript')
+  const [busy, setBusy] = useState(false)
   const ok = text.trim().length >= 6
   const { scenario, matches } = matchProjectScenario(text)
 
-  const submit = () => {
-    if (!ok) return
+  const submit = async () => {
+    if (!ok || busy) return
+    setBusy(true)
     const meta = SCENARIO_META[scenario]
-    create({
+    try {
+    await create({
       kind: 'project',
       title: matches ? meta.title : text.trim().slice(0, 80),
       description: matches ? meta.description : text.trim(),
-      language: 'typescript',
+      language,
       stack,
       examples: [],
       constraints: meta.constraints,
@@ -72,6 +81,9 @@ function ProjectForm() {
       scenario,
       matchesScenario: matches,
     })
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -99,6 +111,18 @@ function ProjectForm() {
         ))}
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-2">
+        {LANGUAGES.map((lang) => (
+          <button
+            key={lang}
+            onClick={() => setLanguage(lang)}
+            aria-pressed={language === lang}
+            className={`pixel-corners px-3.5 py-2 text-sm font-extrabold transition ${language === lang ? 'bg-violet text-white' : 'bg-white/70 text-ink-soft hover:text-ink'}`}
+          >
+            {lang}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {STACKS.map((s) => (
           <button
             key={s}
@@ -111,10 +135,10 @@ function ProjectForm() {
         ))}
       </div>
       <div className="mt-7 flex flex-wrap items-center gap-3">
-        <Button size="lg" icon="sparkle" disabled={!ok} onClick={submit}>
-          Generate starters
+        <Button size="lg" icon="sparkle" disabled={!ok || busy} onClick={submit}>
+          {busy ? 'Saving…' : 'Generate starters'}
         </Button>
-        {ok && !matches ? <SimulatedTag label="Mock: demo landing-page starters" /> : <SimulatedTag />}
+        {ok && !matches ? <SimulatedTag label="Fixture: demo landing-page starters" /> : <SimulatedTag label="Development fixtures" />}
       </div>
     </div>
   )
@@ -237,11 +261,11 @@ function PrWizard() {
                   disabled={!ready}
                   onClick={() => {
                     const meta = SCENARIO_META[iss.scenario!]
-                    create({
+                    void create({
                       kind: 'pr',
                       title: iss.title,
                       description: iss.body,
-                      language: 'typescript',
+                      language: repo.language.toLowerCase().includes('python') ? 'python' : 'typescript',
                       repo: { provider: repo.provider, fullName: repo.fullName, defaultBranch: repo.defaultBranch, language: repo.language },
                       issue: { number: iss.number, title: iss.title, body: iss.body, labels: iss.labels },
                       examples: [],
@@ -278,6 +302,86 @@ function PrWizard() {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+function CodeForm() {
+  const create = useCreate()
+  const [description, setDescription] = useState('')
+  const [code, setCode] = useState('')
+  const [filename, setFilename] = useState('main.ts')
+  const [language, setLanguage] = useState<Language>('typescript')
+  const [busy, setBusy] = useState(false)
+  const ok = description.trim().length >= 6 && code.trim().length >= 8
+
+  const submit = async () => {
+    if (!ok || busy) return
+    setBusy(true)
+    try {
+      await create({
+        kind: 'code',
+        title: description.trim().slice(0, 80),
+        description: description.trim(),
+        language,
+        sourceCode: code,
+        sourceFilename: filename.trim() || 'submitted.txt',
+        examples: [],
+        scenario: 'landing',
+        matchesScenario: false,
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="soft-card rounded-[32px] p-6 sm:p-8">
+      <div className="flex items-center gap-3">
+        <span className="pixel-corners grid h-11 w-11 place-items-center bg-gradient-to-br from-[#ffa173] to-[#ffc93d] text-white">
+          <PixelIcon name="code" size={20} />
+        </span>
+        <h1 className="text-2xl font-black">What code should we explore?</h1>
+      </div>
+      <textarea
+        autoFocus
+        rows={2}
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder="What is this code trying to do?"
+        className="mt-5 w-full resize-none rounded-2xl border-2 border-transparent bg-white/90 px-4 py-3.5 text-lg outline-none placeholder:text-ink-faint focus:border-violet"
+      />
+      <textarea
+        rows={10}
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        placeholder="Paste the implementation here"
+        className="mt-3 w-full resize-y rounded-2xl border-2 border-transparent bg-white/90 px-4 py-3.5 font-mono text-sm outline-none placeholder:text-ink-faint focus:border-violet"
+      />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <input
+          value={filename}
+          onChange={(e) => setFilename(e.target.value)}
+          aria-label="Filename"
+          className="rounded-2xl bg-white/90 px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-violet"
+        />
+        {LANGUAGES.map((lang) => (
+          <button
+            key={lang}
+            onClick={() => setLanguage(lang)}
+            aria-pressed={language === lang}
+            className={`pixel-corners px-3.5 py-2 text-sm font-extrabold transition ${language === lang ? 'bg-ink text-white' : 'bg-white/70 text-ink-soft hover:text-ink'}`}
+          >
+            {lang}
+          </button>
+        ))}
+      </div>
+      <div className="mt-7 flex flex-wrap items-center gap-3">
+        <Button size="lg" icon="sparkle" disabled={!ok || busy} onClick={submit}>
+          {busy ? 'Saving…' : 'Explore this code'}
+        </Button>
+        <SimulatedTag label="Your code is stored. Alternatives are development fixtures." />
+      </div>
     </div>
   )
 }
