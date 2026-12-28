@@ -238,23 +238,3 @@ export function ProviderBadge({ provider, size = 28 }: { provider: Provider; siz
     </span>
   )
 }
-
-/** Sparse fixed pixel stars behind the app. Decorative only. */
-export function PixelSky() {
-  const bits = [
-    { x: '8%', y: '18%', c: '#ffb08a', s: 10 },
-    { x: '92%', y: '12%', c: '#b9a6ff', s: 8 },
-    { x: '70%', y: '82%', c: '#7fd6ff', s: 9 },
-    { x: '30%', y: '90%', c: '#ff9fbd', s: 7 },
-    { x: '55%', y: '6%', c: '#ffd36b', s: 6 },
-  ]
-  return (
-    <div className="pointer-events-none fixed inset-0 -z-0 overflow-hidden" aria-hidden>
-      {bits.map((b, i) => (
-        <svg key={i} viewBox="0 0 5 5" width={b.s * 2.4} height={b.s * 2.4} shapeRendering="crispEdges" className="absolute animate-float opacity-70" style={{ left: b.x, top: b.y, animationDelay: `${i * 0.8}s` }}>
-          <path d="M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z" fill={b.c} />
-        </svg>
-      ))}
-    </div>
-  )
-}

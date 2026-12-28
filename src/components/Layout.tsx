@@ -3,7 +3,7 @@ import PixelIcon, { type IconName } from './PixelIcon'
 import { defaultStage, latestRound, useStore } from '../state/store'
 import type { Route } from '../lib/types'
 import { service } from '../services/codeTinderService'
-import { PixelSky } from './ui'
+import { ClickSparks, PixelBackdrop } from './PixelWorld'
 
 const NAV: { name: Route['name']; label: string; icon: IconName }[] = [
   { name: 'home', label: 'Home', icon: 'home' },
@@ -19,45 +19,38 @@ function activeNav(route: Route): Route['name'] | null {
   return route.name
 }
 
-// 13×11 shaded pixel heart with a tiny code bracket — the Code Tinder mark.
-const MARK = [
-  '..###...###..',
-  '.#ooo#.#####.',
-  '#oo####.####d',
-  '#o##w###w##dd',
-  '###w#####w#dd',
-  '##w###w###wdd',
-  '.##w#####wdd.',
-  '..##w###wdd..',
-  '...######d...',
-  '....####d....',
-  '.....##d.....',
+// Pixel heart sampled from the brand logo: o = outline, h = highlight, p = pink, s = shade.
+const HEART = [
+  '..ooo...ooo..',
+  '.ohhpo.opppo.',
+  'ohhpppopppppo',
+  'ohpppppppppso',
+  'opppppppppsso',
+  '.oppppppppso.',
+  '..opppppsso..',
+  '...oppppso...',
+  '....oppso....',
+  '.....oso.....',
+  '......o......',
 ]
+const HEART_FILL: Record<string, string> = { o: '#8e1f45', h: '#ffa8c0', p: '#ff4f80', s: '#d92d62' }
+
+export function PixelHeart({ px = 3.4, className = '' }: { px?: number; className?: string }) {
+  return (
+    <svg width={13 * px} height={11 * px} viewBox="0 0 13 11" shapeRendering="crispEdges" aria-hidden className={className}>
+      {HEART.flatMap((row, y) => [...row].map((c, x) => (c === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width="1.02" height="1.02" fill={HEART_FILL[c]} />)))}
+    </svg>
+  )
+}
 
 export function Logo({ compact = false }: { compact?: boolean }) {
-  const px = compact ? 2.6 : 3.4
   return (
-    <div className="flex items-center gap-2.5">
-      <svg width={13 * px} height={11 * px} viewBox="0 0 13 11" shapeRendering="crispEdges" aria-hidden className="drop-shadow-[0_3px_0_#b51f4f]">
-        {MARK.flatMap((row, y) =>
-          [...row].map((c, x) =>
-            c === '.' ? null : (
-              <rect
-                key={`${x}-${y}`}
-                x={x}
-                y={y}
-                width="1.02"
-                height="1.02"
-                fill={c === 'o' ? '#ffb3c8' : c === 'd' ? '#d42a5a' : c === 'w' ? '#fff' : '#ff4f80'}
-              />
-            ),
-          ),
-        )}
-      </svg>
-      <div className={`pixel-text font-pixel font-bold leading-[0.82] tracking-tight text-ink ${compact ? 'text-[19px]' : 'text-[25px]'}`}>
-        CODE
+    <div className="group flex items-center gap-3">
+      <PixelHeart px={compact ? 2.6 : 3.6} className="transition-transform group-hover:scale-110 group-hover:animate-heartbeat" />
+      <div className={`font-logo font-bold leading-[0.92] tracking-tight text-[#24224f] ${compact ? 'text-[19px]' : 'text-[26px]'}`}>
+        Code
         <br />
-        TINDER
+        Tinder
       </div>
     </div>
   )
@@ -201,7 +194,7 @@ function Toasts() {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex min-h-screen">
-      <PixelSky />
+      <PixelBackdrop />
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
         <TopBar />
@@ -209,6 +202,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       </div>
       <BottomNav />
       <Toasts />
+      <ClickSparks />
     </div>
   )
 }

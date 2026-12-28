@@ -7,16 +7,14 @@ import type { Challenge, Provider, Workflow } from '../lib/types'
 import { Button, Chip, ProviderBadge, SimulatedTag } from '../components/ui'
 import PixelIcon from '../components/PixelIcon'
 import WorkflowCards from '../components/WorkflowCards'
-import Mascot from '../components/Mascot'
+import { MascotScene } from '../components/PixelWorld'
 
 export default function Explore({ workflow }: { workflow?: Workflow }) {
   const { go } = useStore()
   if (!workflow)
     return (
       <div className="mx-auto max-w-5xl space-y-6">
-        <div className="flex items-center gap-4">
-          <Mascot size={80} message="Pick your adventure!" />
-        </div>
+        <MascotScene height={180} size={120} walkRange={220} />
         <WorkflowCards onPick={(w) => go({ name: 'explore', workflow: w })} />
       </div>
     )
@@ -25,6 +23,17 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
       <button onClick={() => go({ name: 'explore' })} className="mb-4 flex items-center gap-2 text-sm font-extrabold text-ink-soft hover:text-ink">
         <PixelIcon name="chevron" size={10} flip /> Back
       </button>
+      <MascotScene
+        height={170}
+        size={112}
+        walkRange={200}
+        className="mb-5"
+        topics={
+          workflow === 'project'
+            ? [{ label: 'What should I write?', answer: 'Just describe it like you would to a friend: what it is and who it is for. One sentence is plenty.' }]
+            : [{ label: 'Which issue should I pick?', answer: 'Pick a bug with clear steps to reproduce. I will line up a few different fixes for you to swipe on.' }]
+        }
+      />
       {workflow === 'project' ? <ProjectForm /> : <PrWizard />}
     </div>
   )

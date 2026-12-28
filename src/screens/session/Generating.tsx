@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { latestRound, useStore } from '../../state/store'
 import { service } from '../../services/codeTinderService'
 import type { Session } from '../../lib/types'
-import Mascot from '../../components/Mascot'
+import { MascotScene } from '../../components/PixelWorld'
 import PixelIcon from '../../components/PixelIcon'
 import { SimulatedTag } from '../../components/ui'
 
@@ -47,8 +47,8 @@ export default function Generating({ session }: { session: Session }) {
   const what = session.challenge.kind === 'pr' ? 'fixes' : 'starters'
 
   return (
-    <div className="flex flex-col items-center px-4 py-12 text-center">
-      <Mascot size={150} mood={isGenerating ? 'thinking' : 'cheer'} bubble="none" />
+    <div className="flex flex-col items-center px-4 py-6 text-center">
+      <MascotScene height={210} size={140} walkRange={180} className="w-full max-w-xl" />
       <h2 className="mt-6 text-3xl font-black tracking-tight">
         {isGenerating ? (round.kind === 'improvement' ? `Cooking better ${what}…` : `Generating ${what}…`) : 'Ready!'}
       </h2>

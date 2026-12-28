@@ -1,9 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Nunito:wght@500;600;700;800;900&family=Pixelify+Sans:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&family=JetBrains+Mono:wght@400;500;600&family=Nunito:wght@500;600;700;800;900&family=Pixelify+Sans:wght@500;600;700&display=swap');
 @import 'tailwindcss';
 
 @theme {
   --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
   --font-pixel: 'Pixelify Sans', 'Nunito', sans-serif;
+  --font-logo: 'Chakra Petch', 'Nunito', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   --color-ink: #2b2452;
@@ -43,6 +44,14 @@
   --animate-float-up: float-up 0.9s ease-out both;
   --animate-wave: wave 0.7s ease-in-out 3;
   --animate-talk: talk 0.32s ease-in-out infinite;
+  --animate-step: step 0.45s ease-in-out infinite;
+  --animate-type: type 0.22s steps(2) infinite;
+  --animate-sip: sip 2.4s ease-in-out infinite;
+  --animate-steam: steam 1.6s ease-out infinite;
+  --animate-drift: drift 60s linear infinite;
+  --animate-twinkle: twinkle 2.6s steps(3) infinite;
+  --animate-heartbeat: heartbeat 0.8s ease-in-out infinite;
+  --animate-spark: spark 0.55s ease-out forwards;
 
   @keyframes float {
     0%, 100% { transform: translateY(0) }
@@ -84,6 +93,40 @@
   @keyframes talk {
     0%, 100% { transform: scale(1, 1) }
     50% { transform: scale(1.02, 0.975) translateY(1px) }
+  }
+  @keyframes step {
+    0%, 100% { transform: translateY(0) rotate(-2deg) }
+    50% { transform: translateY(-5%) rotate(2deg) }
+  }
+  @keyframes type {
+    0% { transform: translateY(0) }
+    100% { transform: translateY(1px) }
+  }
+  @keyframes sip {
+    0%, 60%, 100% { transform: rotate(0) }
+    70%, 85% { transform: rotate(-4deg) translateY(-2px) }
+  }
+  @keyframes steam {
+    0% { opacity: 0; transform: translateY(20%) scaleY(0.7) }
+    30% { opacity: 0.9 }
+    100% { opacity: 0; transform: translateY(-70%) scaleY(1.1) }
+  }
+  @keyframes drift {
+    from { transform: translateX(-30vw) }
+    to { transform: translateX(120vw) }
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.25; transform: scale(0.7) }
+    50% { opacity: 0.95; transform: scale(1) }
+  }
+  @keyframes heartbeat {
+    0%, 100% { transform: scale(1.1) }
+    30% { transform: scale(1.22) }
+    60% { transform: scale(1.06) }
+  }
+  @keyframes spark {
+    from { opacity: 1; transform: translate(-50%, -50%) }
+    to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.5) }
   }
   @keyframes float-up {
     from { opacity: 1; transform: translate(-50%, 0) scale(0.6) }

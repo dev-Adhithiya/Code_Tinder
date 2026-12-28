@@ -4,18 +4,36 @@ import wave from '../assets/mascot/wave.webp'
 import think from '../assets/mascot/think.webp'
 import explain from '../assets/mascot/explain.webp'
 import cheer from '../assets/mascot/cheer.webp'
+import laptop from '../assets/mascot/laptop.webp'
+import coffee from '../assets/mascot/coffee.webp'
+import walk from '../assets/mascot/walk.webp'
 import { useStore } from '../state/store'
 import PixelIcon from './PixelIcon'
 
 export type Mood = 'happy' | 'cheer' | 'concerned' | 'thinking'
-export type Pose = 'idle' | 'wave' | 'think' | 'explain' | 'cheer'
+export type Pose = 'idle' | 'wave' | 'think' | 'explain' | 'cheer' | 'laptop' | 'coffee' | 'walk'
 export interface Topic {
   label: string
   answer: string
   pose?: Pose
 }
 
-const POSES: Record<Pose, string> = { idle, wave, think, explain, cheer }
+const POSES: Record<Pose, string> = { idle, wave, think, explain, cheer, laptop, coffee, walk }
+
+// Weighted random idle routine for ambient mode: mostly working, with coffee breaks and strolls.
+const ROUTINE: { pose: Pose; weight: number; ms: [number, number] }[] = [
+  { pose: 'laptop', weight: 5, ms: [5000, 8000] },
+  { pose: 'coffee', weight: 3, ms: [3500, 5000] },
+  { pose: 'walk', weight: 3, ms: [2600, 3600] },
+  { pose: 'think', weight: 1, ms: [2200, 3000] },
+  { pose: 'wave', weight: 1, ms: [1800, 2200] },
+]
+const pickAction = (prev?: Pose) => {
+  const pool = ROUTINE.filter((r) => r.pose !== prev)
+  let n = Math.random() * pool.reduce((a, r) => a + r.weight, 0)
+  for (const r of pool) if ((n -= r.weight) <= 0) return r
+  return pool[0]
+}
 const moodPose: Record<Mood, Pose> = { happy: 'idle', cheer: 'cheer', concerned: 'think', thinking: 'think' }
 
 const DEFAULT_TOPICS: Topic[] = [
@@ -42,6 +60,8 @@ export default function Mascot({
   greet = false,
   topics,
   dialogSide = 'top',
+  ambient = false,
+  walkRange = 0,
 }: {
   message?: string
   mood?: Mood
@@ -57,6 +77,10 @@ export default function Mascot({
   /** Context-aware conversation options shown when tapped. */
   topics?: Topic[]
   dialogSide?: 'top' | 'right'
+  /** Plays a random routine (laptop, coffee, walking…) until the user interacts. */
+  ambient?: boolean
+  /** Max horizontal travel in px while walking in ambient mode. */
+  walkRange?: number
 }) {
   const { state, dispatch } = useStore()
   const ref = useRef<HTMLButtonElement>(null)
@@ -68,6 +92,9 @@ export default function Mascot({
   const [particles, setParticles] = useState<{ id: number; x: number; icon: 'heart' | 'star'; color: string; delay: number }[]>([])
   const timers = useRef<number[]>([])
   const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms))
+  const [act, setAct] = useState<{ pose: Pose; ms: number } | null>(ambient ? { pose: 'laptop', ms: 6000 } : null)
+  const [walkX, setWalkX] = useState(0)
+  const [facing, setFacing] = useState<1 | -1>(1)
 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
 
@@ -96,6 +123,22 @@ export default function Mascot({
       cancelAnimationFrame(raf)
     }
   }, [interactive])
+
+  // Ambient routine: schedule the next random action; pause while chatting.
+  useEffect(() => {
+    if (!ambient || open || !act) return
+    if (act.pose === 'walk' && walkRange > 0) {
+      const target = Math.round((Math.random() * 2 - 1) * walkRange)
+      setFacing(target >= walkX ? 1 : -1)
+      setWalkX(target)
+    }
+    const t = window.setTimeout(() => {
+      const next = pickAction(act.pose)
+      setAct({ pose: next.pose, ms: next.ms[0] + Math.random() * (next.ms[1] - next.ms[0]) })
+    }, act.ms)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [act, ambient, open])
 
   // Typewriter for answers.
   useEffect(() => {
@@ -158,13 +201,31 @@ export default function Mascot({
     later(() => setGesture((g) => (g === 'wave' ? null : g)), 1200)
   }
 
-  const pose: Pose = gesture ?? poseProp ?? moodPose[mood]
+  const pose: Pose = gesture ?? (open ? undefined : act?.pose) ?? poseProp ?? moodPose[mood]
+  const walking = pose === 'walk'
   const list = [...(topics ?? []), ...DEFAULT_TOPICS].slice(0, 4)
   const rotY = tilt.x + lean * 18
-  const anim = talking ? 'animate-talk' : pose === 'wave' ? 'animate-wave' : pose === 'cheer' ? 'animate-float' : mood === 'concerned' ? 'animate-wiggle' : 'animate-bob'
+  const anim = talking
+    ? 'animate-talk'
+    : pose === 'wave'
+      ? 'animate-wave'
+      : pose === 'cheer'
+        ? 'animate-float'
+        : pose === 'walk'
+          ? 'animate-step'
+          : pose === 'laptop'
+            ? 'animate-type'
+            : pose === 'coffee'
+              ? 'animate-sip'
+              : mood === 'concerned'
+                ? 'animate-wiggle'
+                : 'animate-bob'
 
   const figure = (
-    <div className="relative shrink-0" style={{ width: size }}>
+    <div
+      className="relative shrink-0"
+      style={{ width: size, transform: `translateX(${walkX}px)`, transition: `transform ${walking ? act?.ms ?? 3000 : 600}ms linear` }}
+    >
       <button
         ref={ref}
         type="button"
@@ -178,6 +239,7 @@ export default function Mascot({
           transition: 'transform .25s ease-out',
         }}
       >
+        <div className="w-full transition-transform duration-300" style={{ transform: walking && facing < 0 ? 'scaleX(-1)' : undefined }}>
         <div className={`relative w-full origin-bottom transition-transform duration-200 group-hover:scale-[1.04] group-active:scale-y-90 ${anim}`} style={{ aspectRatio: '560 / 620' }}>
           {(Object.keys(POSES) as Pose[]).map((p) => (
             <img
@@ -189,6 +251,8 @@ export default function Mascot({
               style={{ opacity: p === pose ? 1 : 0, filter: 'drop-shadow(0 12px 12px rgba(91,61,216,0.22))' }}
             />
           ))}
+          {pose === 'coffee' && <Steam />}
+        </div>
         </div>
         <span className="absolute -bottom-0.5 left-1/2 h-2.5 w-1/2 -translate-x-1/2 rounded-[50%] bg-violet-deep/15 blur-[3px]" />
       </button>
@@ -285,5 +349,24 @@ function Dialogue({
         </div>
       )}
     </div>
+  )
+}
+
+/** Pixel steam wisps rising from the mug in the coffee pose — the coffee is always hot. */
+function Steam() {
+  return (
+    <span className="pointer-events-none absolute left-[52%] top-[41%] h-[22%] w-[14%] -translate-x-1/2 -translate-y-full" aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <svg
+          key={i}
+          viewBox="0 0 3 7"
+          className="absolute bottom-0 w-[34%] animate-steam"
+          style={{ left: `${i * 33}%`, animationDelay: `${i * 0.55}s` }}
+          shapeRendering="crispEdges"
+        >
+          <path d="M1 6h1v1h-1zM0 5h1v1h-1zM0 4h1v1h-1zM1 3h1v1h-1zM2 2h1v1h-1zM2 1h1v1h-1zM1 0h1v1h-1z" fill="white" />
+        </svg>
+      ))}
+    </span>
   )
 }

@@ -3,6 +3,7 @@ import { latestRound, useStore } from '../../state/store'
 import { service, VALIDATION_STAGES } from '../../services/codeTinderService'
 import type { Session } from '../../lib/types'
 import Mascot from '../../components/Mascot'
+import { MascotScene } from '../../components/PixelWorld'
 import PixelIcon from '../../components/PixelIcon'
 import { Button, SimulatedTag } from '../../components/ui'
 
@@ -44,7 +45,7 @@ export default function Validating({ session }: { session: Session }) {
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-6 flex flex-col items-center text-center">
-        <Mascot size={110} mood={done ? 'cheer' : 'thinking'} bubble="none" />
+        {done ? <Mascot size={110} mood="cheer" greet bubble="none" /> : <MascotScene height={180} size={120} walkRange={160} className="w-full" />}
         <h2 className="mt-3 text-2xl font-black">{done ? 'Testing done!' : 'Testing in the Sprite sandbox…'}</h2>
         <div className="mt-2">
           <SimulatedTag label="Simulated execution" />
