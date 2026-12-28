@@ -1,1 +1,10 @@
-{}
+{
+  "description": "Helps developers compare AI-generated code approaches, validate preferred solutions, and learn from results through an interactive coding workflow.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
