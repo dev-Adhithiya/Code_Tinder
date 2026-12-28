@@ -14,13 +14,13 @@ export default function Home() {
   return (
     <div className="mx-auto max-w-5xl space-y-8">
       <section className="flex flex-col items-center gap-4 pt-2 text-center sm:flex-row sm:text-left">
-        <Mascot size={150} bubble="none" />
+        <Mascot size={150} bubble="none" greet dialogSide="right" />
         <div>
           <div className="font-pixel text-sm text-violet">HEY {first.toUpperCase()}</div>
           <h1 className="mt-1 text-4xl leading-[1.05] font-black tracking-tight sm:text-5xl">
             What are we <span className="bg-gradient-to-r from-violet to-pink bg-clip-text text-transparent">shipping</span> today?
           </h1>
-          <p className="mt-2 text-ink-soft">Let implementations compete. You decide. Tests reveal the truth.</p>
+          <p className="mt-2 text-ink-soft">Get several solutions, swipe your favourites, ship the one that works.</p>
         </div>
       </section>
 

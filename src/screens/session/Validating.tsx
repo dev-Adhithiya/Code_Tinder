@@ -45,7 +45,7 @@ export default function Validating({ session }: { session: Session }) {
     <div className="mx-auto max-w-2xl">
       <div className="mb-6 flex flex-col items-center text-center">
         <Mascot size={110} mood={done ? 'cheer' : 'thinking'} bubble="none" />
-        <h2 className="mt-3 text-2xl font-black">{done ? 'Results are sealed' : 'Testing in the Sprite sandbox…'}</h2>
+        <h2 className="mt-3 text-2xl font-black">{done ? 'Testing done!' : 'Testing in the Sprite sandbox…'}</h2>
         <div className="mt-2">
           <SimulatedTag label="Simulated execution" />
         </div>
@@ -65,7 +65,7 @@ export default function Validating({ session }: { session: Session }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-black">{c?.title}</div>
-                  <div className="truncate font-mono text-xs text-ink-faint">{finished ? 'sealed until reveal' : isCurrent ? p?.logs.at(-1) ?? 'starting…' : 'queued'}</div>
+                  <div className="truncate font-mono text-xs text-ink-faint">{finished ? 'done' : isCurrent ? p?.logs.at(-1) ?? 'starting…' : 'queued'}</div>
                 </div>
               </div>
               <div className="mt-3 flex gap-1">
@@ -80,7 +80,7 @@ export default function Validating({ session }: { session: Session }) {
       {done && (
         <div className="mt-6 flex justify-center">
           <Button size="lg" icon="eye" className="animate-pop" onClick={() => go({ name: 'session', sessionId: session.id, stage: 'reveal' })}>
-            Reveal the match
+            See results
           </Button>
         </div>
       )}

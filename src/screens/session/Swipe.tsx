@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import PreviewFrame, { hasPreview } from '../../components/Preview'
 import { latestRound, useStore } from '../../state/store'
-import type { Candidate, Decision, PastMistake, Session } from '../../lib/types'
-import { pastMistakeFor } from '../../lib/insights'
+import type { Candidate, Decision, Session } from '../../lib/types'
 import CodeBlock from '../../components/CodeBlock'
 import Mascot, { type Mood } from '../../components/Mascot'
 import PixelIcon from '../../components/PixelIcon'
@@ -9,7 +9,7 @@ import { Button, Chip, DECISIONS } from '../../components/ui'
 
 const REACTIONS: Record<Decision, { msg: string; mood: Mood }> = {
   like: { msg: 'Ooh, a crush! Tests come later.', mood: 'cheer' },
-  reject: { msg: 'Nope noted. Taste, not a verdict.', mood: 'happy' },
+  reject: { msg: 'Passed. Next!', mood: 'happy' },
   save: { msg: 'Saved for later!', mood: 'happy' },
   skip: { msg: 'Skipped. Revisit in review.', mood: 'thinking' },
 }
@@ -32,7 +32,7 @@ export default function Swipe({ session }: { session: Session }) {
   const start = useRef<{ x: number; y: number } | null>(null)
   const [exit, setExit] = useState<Decision | null>(null)
   const [reaction, setReaction] = useState<Decision | null>(null)
-  const [notice, setNotice] = useState<{ c: Candidate; pm: PastMistake; d: Decision } | null>(null)
+  const [tab, setTab] = useState<'preview' | 'code' | null>(null)
 
   const decide = useCallback(
     (d: Decision) => {
@@ -40,9 +40,7 @@ export default function Swipe({ session }: { session: Session }) {
       setExit(d)
       setTimeout(() => {
         dispatch({ type: 'DECIDE', sessionId: session.id, roundIndex: round.index, candidateId: current.id, decision: d })
-        // Similar-past-mistake warnings appear only AFTER the decision is recorded.
-        const pm = pastMistakeFor(current)
-        if (pm && (d === 'like' || d === 'save')) setNotice({ c: current, pm, d })
+        setTab(null)
         setReaction(d)
         setExit(null)
         setDrag({ x: 0, y: 0, active: false })
@@ -52,7 +50,7 @@ export default function Swipe({ session }: { session: Session }) {
   )
 
   useEffect(() => {
-    if (!current || notice || state.detailId) return
+    if (!current || state.detailId) return
     const map: Record<string, Decision> = { ArrowRight: 'like', ArrowLeft: 'reject', ArrowUp: 'save', ArrowDown: 'skip' }
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea')) return
@@ -63,7 +61,7 @@ export default function Swipe({ session }: { session: Session }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [current, notice, state.detailId, decide])
+  }, [current, state.detailId, decide])
 
   useEffect(() => {
     if (round.status === 'generating') go({ name: 'session', sessionId: session.id, stage: 'generating' })
@@ -147,7 +145,7 @@ export default function Swipe({ session }: { session: Session }) {
               <PixelIcon name="eye" size={16} />
             </button>
           </div>
-          <CodeBlock code={current.code} lang={current.codeLang} filename={current.filename} maxLines={11} size="sm" className="mt-4" />
+          <CardBody c={current} tab={tab ?? (hasPreview(current) ? 'preview' : 'code')} setTab={setTab} />
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-ink-faint">
             {current.stats.map((s) => (
               <span key={s.label}>
@@ -170,11 +168,15 @@ export default function Swipe({ session }: { session: Session }) {
           size={64}
           lean={lean}
           mood={dragMood ?? (reaction ? REACTIONS[reaction].mood : 'happy')}
-          message={reaction ? REACTIONS[reaction].msg : 'Swipe, or use arrow keys.'}
+          message={reaction ? REACTIONS[reaction].msg : 'Tap me for help!'}
+          topics={[
+            { label: `What's ${current.title} about?`, answer: `${current.summary} ${current.difference}` },
+            { label: 'What is it good at?', answer: current.strengths.join('. ') + '.', pose: 'cheer' },
+            { label: 'Any downsides?', answer: current.tradeoffs.join('. ') + '.', pose: 'think' },
+          ]}
         />
       </div>
 
-      {notice && <PastMistakeNotice {...notice} onClose={() => setNotice(null)} />}
     </div>
   )
 }
@@ -233,26 +235,30 @@ function AllExplored({ session }: { session: Session }) {
   )
 }
 
-function PastMistakeNotice({ c, pm, d, onClose }: { c: Candidate; pm: PastMistake; d: Decision; onClose: () => void }) {
+function CardBody({ c, tab, setTab }: { c: Candidate; tab: 'preview' | 'code'; setTab: (t: 'preview' | 'code') => void }) {
+  const ui = hasPreview(c)
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/30 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Similar past mistake" onClick={(e) => e.stopPropagation()} className="animate-pop w-full max-w-md rounded-[30px] bg-white p-6 shadow-2xl">
-        <div className="flex items-center gap-3">
-          <Mascot size={64} mood="concerned" interactive={false} />
-          <div>
-            <span className="font-pixel text-xs text-pink">DÉJÀ VU?</span>
-            <h3 className="text-lg leading-tight font-black">{c.title} looks like {pm.candidateTitle}</h3>
-          </div>
-        </div>
-        <p className="mt-4 text-sm text-ink-soft">
-          In <b className="text-ink">{pm.sessionTitle}</b>: {pm.whyItBroke}
-        </p>
-        <p className="mt-3 rounded-2xl bg-sun-soft p-3 text-sm font-bold text-sun-deep">{pm.reviewHint}</p>
-        <p className="mt-3 text-xs text-ink-faint">Your "{DECISIONS[d].label.toLowerCase()}" is already recorded. This is a hint, not a test result.</p>
-        <Button className="mt-4 w-full" onClick={onClose}>
-          Got it
-        </Button>
+    <div className="mt-4">
+      <div className="mb-2 flex items-center gap-1" role="tablist">
+        {(['preview', 'code'] as const).map((t) => (
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`pixel-corners flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold capitalize transition ${tab === t ? 'bg-ink text-white' : 'bg-lav-100 text-ink-soft hover:text-ink'}`}
+          >
+            <PixelIcon name={t === 'preview' ? 'eye' : 'code'} size={11} />
+            {t === 'preview' ? 'UI preview' : 'Code'}
+            {t === 'preview' && ui && <span className="h-1.5 w-1.5 bg-mint" />}
+          </button>
+        ))}
       </div>
+      {tab === 'preview' ? (
+        <PreviewFrame candidate={c} height={236} />
+      ) : (
+        <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} maxLines={11} size="sm" />
+      )}
     </div>
   )
 }

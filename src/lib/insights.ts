@@ -128,3 +128,12 @@ export function matchRate(list: Entry[]) {
 export function pastMistakeFor(c: Candidate) {
   return c.pattern ? PAST_MISTAKES.find((p) => p.pattern === c.pattern) : undefined
 }
+
+const decisionRank: Record<Decision, number> = { like: 0, save: 1, skip: 2, reject: 3 }
+
+/** Passing options, best first: what you liked comes before what you saved, skipped or passed on. */
+export function rankSurvivors(list: Entry[]) {
+  return list
+    .filter((e) => e.outcome === 'SURVIVED')
+    .sort((a, b) => decisionRank[a.decision ?? 'skip'] - decisionRank[b.decision ?? 'skip'] || b.roundIndex - a.roundIndex)
+}

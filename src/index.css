@@ -41,6 +41,8 @@
   --animate-scan: scan 1.6s linear infinite;
   --animate-hop: hop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
   --animate-float-up: float-up 0.9s ease-out both;
+  --animate-wave: wave 0.7s ease-in-out 3;
+  --animate-talk: talk 0.32s ease-in-out infinite;
 
   @keyframes float {
     0%, 100% { transform: translateY(0) }
@@ -73,6 +75,15 @@
     50% { transform: translateY(-22%) scale(0.95, 1.06) }
     80% { transform: translateY(0) scale(1.05, 0.94) }
     100% { transform: translateY(0) scale(1, 1) }
+  }
+  @keyframes wave {
+    0%, 100% { transform: rotate(0) }
+    30% { transform: rotate(-5deg) translateY(-3px) }
+    70% { transform: rotate(4deg) }
+  }
+  @keyframes talk {
+    0%, 100% { transform: scale(1, 1) }
+    50% { transform: scale(1.02, 0.975) translateY(1px) }
   }
   @keyframes float-up {
     from { opacity: 1; transform: translate(-50%, 0) scale(0.6) }

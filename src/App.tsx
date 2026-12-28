@@ -27,7 +27,7 @@ function Router() {
             <CompareView ids={r.ids} back={r.back} />
           </div>
         )}
-        {r.name === 'session' && <SessionScreen sessionId={r.sessionId} stage={r.stage} compare={r.compare} />}
+        {r.name === 'session' && <SessionScreen sessionId={r.sessionId} stage={r.stage} compare={r.compare} pick={r.pick} />}
       </div>
       <CandidateDetail />
     </Layout>

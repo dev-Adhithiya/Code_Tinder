@@ -170,4 +170,4 @@ export type Route =
   | { name: 'insights' }
   | { name: 'profile' }
   | { name: 'compare'; ids: string[]; back: Route }
-  | { name: 'session'; sessionId: string; stage?: Stage; compare?: string[] }
+  | { name: 'session'; sessionId: string; stage?: Stage; compare?: string[]; pick?: string }

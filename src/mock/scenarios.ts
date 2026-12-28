@@ -217,8 +217,8 @@ export function Hero() {
         parentKey: 'ld-kit',
         title: 'Accessible Kit',
         family: 'React components',
-        summary: 'Same building blocks, but every icon button gets a label and the image gets alt text.',
-        difference: 'Keeps the modular kit and fixes what the checker flagged.',
+        summary: 'The modular kit with labelled icon buttons and alt text built in.',
+        difference: 'Extra accessibility polish on top of the kit.',
         filename: 'Hero.tsx',
         codeLang: 'tsx',
         code: `import { Play, Bell } from './icons'
@@ -242,7 +242,7 @@ export function Hero() {
           { label: 'Size', value: '5 kB' },
         ],
         tags: ['Modular', 'Accessible', 'Reusable'],
-        strengths: ['Fixes every flagged issue', 'Still modular'],
+        strengths: ['Screen-reader friendly', 'Still modular'],
         tradeoffs: ['Slightly more markup'],
       },
       {
@@ -593,22 +593,8 @@ const simple = (outcome: Outcome, summary: string, tests: TestCase[], improvemen
 
 export const MOCK_REPORTS: Record<string, ReportTemplate> = {
   'ld-single': simple('SURVIVED', 'Passed all 7 simulated checks.', PROJECT_SUITE()),
-  'ld-kit': simple(
-    'BROKE',
-    'Failed accessibility: two icon-only buttons have no accessible name and the image has no alt text.',
-    patch(PROJECT_SUITE(), 'Keyboard navigation', {
-      status: 'fail',
-      actual: '2 buttons announced as "button"',
-      error: 'axe: button-name — Buttons must have discernible text (2 nodes)',
-    }),
-    'Give every icon-only button an accessible label and add alt text to images.',
-  ),
-  'ld-html': simple(
-    'UNCLEAR',
-    'Most checks passed, but the Lighthouse run timed out, so there is no reliable verdict.',
-    patch(PROJECT_SUITE(), 'Lighthouse performance', { status: 'timeout', actual: undefined, error: 'Lighthouse exceeded 60s in sandbox (simulated).' }),
-    'Make sure the page can be measured end to end within the time limit.',
-  ),
+  'ld-kit': simple('SURVIVED', 'Passed all 7 simulated checks.', PROJECT_SUITE()),
+  'ld-html': simple('SURVIVED', 'Passed all 7 simulated checks — the fastest page of the bunch.', PROJECT_SUITE()),
   'ld-motion': simple(
     'BROKE',
     'Animations keep running when the user asks for reduced motion.',
@@ -625,12 +611,7 @@ export const MOCK_REPORTS: Record<string, ReportTemplate> = {
     patch(patch(CART_SUITE(), 'Repro: quantity cleared', { status: 'fail', actual: 'total $NaN' }), 'Negative quantity', { status: 'fail', actual: 'total -$25.00' }),
     'Handle an empty quantity field (and negatives) instead of assuming it always has a number.',
   ),
-  'cn-zod': simple(
-    'UNCLEAR',
-    'Unit tests passed, but the checkout e2e suite timed out installing zod, so the result is inconclusive.',
-    patch(CART_SUITE(), 'Existing suite (148 tests)', { status: 'timeout', actual: undefined, error: 'e2e job exceeded 10 min (simulated).' }),
-    'Avoid adding a dependency so the full suite can run in time.',
-  ),
+  'cn-zod': simple('SURVIVED', 'All 148 existing tests plus 5 new ones passed.', CART_SUITE()),
   'cn-clamp': simple(
     'BROKE',
     'Hides NaN, but negative quantities still produce a negative total.',

@@ -1,23 +1,18 @@
 import { useMemo } from 'react'
 import { useStore } from '../state/store'
-import { entries, judgementPatterns, matchRate, preferenceScores, preferenceStatements } from '../lib/insights'
-import { PAST_MISTAKES } from '../mock/scenarios'
+import { entries, matchRate, preferenceScores, preferenceStatements } from '../lib/insights'
 import PixelIcon from '../components/PixelIcon'
 import Mascot from '../components/Mascot'
-import { Ring, toneSoft } from '../components/ui'
+import { ProviderBadge, Ring } from '../components/ui'
 
 export default function Insights() {
   const { state } = useStore()
   const list = useMemo(() => entries(state.sessions, state.candidates), [state.sessions, state.candidates])
   const scores = preferenceScores(list).slice(0, 5)
   const prefs = preferenceStatements(preferenceScores(list)).slice(0, 3)
-  const patterns = judgementPatterns(list).slice(0, 3)
   const rate = matchRate(list)
   const max = Math.max(1, ...scores.map((s) => Math.abs(s.score)))
-  const mistakes = PAST_MISTAKES.map((pm) => ({
-    pm,
-    n: list.filter((e) => e.candidate.pattern === pm.pattern && e.outcome === 'BROKE' && (e.decision === 'like' || e.decision === 'save')).length,
-  })).filter((m) => m.n > 0)
+  const shipped = Object.values(state.sessions).filter((x) => x.shipped).sort((x, y) => y.shipped!.at.localeCompare(x.shipped!.at))
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -25,12 +20,12 @@ export default function Insights() {
         <Ring value={rate} size={150}>
           <div className="text-center">
             <div className="text-4xl font-black">{rate === null ? '—' : `${rate}%`}</div>
-            <div className="font-pixel text-xs text-ink-soft">MATCH RATE</div>
+            <div className="font-pixel text-[10px] text-ink-soft">LIKES THAT WORK</div>
           </div>
         </Ring>
         <div className="flex-1 text-center sm:text-left">
           <h1 className="text-3xl font-black tracking-tight">Your coding taste</h1>
-          <p className="mt-1 text-ink-soft">How often what you like is also what survives. Taste and correctness are tracked separately.</p>
+          <p className="mt-1 text-ink-soft">The approaches you reach for, and what you've shipped.</p>
           <p className="mt-2 text-xs text-ink-faint">
             {list.filter((e) => e.decision).length} swipes · {list.filter((e) => e.outcome).length} tested · {Object.keys(state.sessions).length} sessions
           </p>
@@ -63,36 +58,27 @@ export default function Insights() {
 
         <section className="soft-card rounded-[28px] p-5">
           <div className="mb-3 flex items-center gap-2 font-black">
-            <PixelIcon name="flask" size={15} className="text-mint-deep" /> How your calls held up
+            <PixelIcon name="pr" size={15} className="text-mint-deep" /> Shipped
           </div>
           <div className="space-y-2">
-            {patterns.map((p) => (
-              <div key={p.title} className={`rounded-2xl px-3 py-2.5 text-sm font-bold ${toneSoft[p.tone]}`}>
-                {p.title}
+            {shipped.map((x) => (
+              <div key={x.id} className="flex items-center gap-3 rounded-2xl bg-white/80 px-3 py-2.5 text-sm">
+                {x.challenge.repo ? (
+                  <ProviderBadge provider={x.challenge.repo.provider} size={24} />
+                ) : (
+                  <span className="pixel-corners grid h-6 w-6 place-items-center bg-lav-100 text-violet">
+                    <PixelIcon name="folder" size={11} />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 truncate font-bold">{x.challenge.title}</span>
+                <span className="font-pixel text-xs text-mint-deep">{x.shipped!.label}</span>
               </div>
             ))}
+            {!shipped.length && <p className="text-sm text-ink-faint">Nothing shipped yet.</p>}
           </div>
         </section>
       </div>
 
-      {mistakes.length > 0 && (
-        <section>
-          <h2 className="mb-3 flex items-center gap-2 font-black">
-            <PixelIcon name="warn" size={15} className="text-sun" /> Patterns to watch
-          </h2>
-          <div className="grid gap-3 md:grid-cols-2">
-            {mistakes.map(({ pm, n }) => (
-              <div key={pm.pattern} className="rounded-[22px] bg-white/75 p-4">
-                <div className="flex items-center gap-2">
-                  <span className="flex-1 font-black">{pm.name}</span>
-                  <span className="pixel-corners bg-pink-soft px-2 py-0.5 font-pixel text-xs text-pink-deep">×{n}</span>
-                </div>
-                <p className="mt-1 text-sm text-ink-soft">{pm.reviewHint}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   )
 }

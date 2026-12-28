@@ -20,7 +20,7 @@ function steps(session: Session): { id: Stage; label: string; icon: IconName; ra
     { id: 'swipe', label: 'Swipe', icon: 'heart', rank: 2, also: ['generating'] },
     { id: 'review', label: 'Review', icon: 'list', rank: 3, also: ['compare'] },
     { id: 'validating', label: 'Test', icon: 'flask', rank: 4 },
-    { id: 'reveal', label: 'Reveal', icon: 'eye', rank: 5, also: ['improve'] },
+    { id: 'reveal', label: 'Results', icon: 'trophy', rank: 5, also: ['improve'] },
     { id: 'ship', label: session.challenge.kind === 'pr' ? 'Ship PR' : 'Export', icon: session.challenge.kind === 'pr' ? 'pr' : 'download', rank: 5 },
   ]
 }
@@ -60,7 +60,7 @@ function Stepper({ session, stage }: { session: Session; stage: Stage }) {
   )
 }
 
-export default function SessionScreen({ sessionId, stage: requested, compare }: { sessionId: string; stage?: Stage; compare?: string[] }) {
+export default function SessionScreen({ sessionId, stage: requested, compare, pick }: { sessionId: string; stage?: Stage; compare?: string[]; pick?: string }) {
   const { state, go } = useStore()
   const session = state.sessions[sessionId]
   if (!session)
@@ -119,7 +119,7 @@ export default function SessionScreen({ sessionId, stage: requested, compare }: 
         {stage === 'validating' && <Validating session={session} />}
         {stage === 'reveal' && <Reveal session={session} />}
         {stage === 'improve' && <Improve session={session} />}
-        {stage === 'ship' && <Ship session={session} />}
+        {stage === 'ship' && <Ship session={session} initialPick={pick} />}
         {stage === 'versions' && <Versions session={session} />}
       </div>
     </div>

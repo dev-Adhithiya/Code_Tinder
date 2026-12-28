@@ -27,7 +27,7 @@ export default function Review({ session }: { session: Session }) {
       <div className="mb-5 flex items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black">Your picks</h2>
-          <p className="text-sm text-ink-soft">{locked ? 'Locked as your original judgement.' : 'Change your mind, then tick what to test.'}</p>
+          <p className="text-sm text-ink-soft">{locked ? 'Locked while testing.' : 'Change your mind, then tick what to test.'}</p>
         </div>
         <div className="flex gap-3 text-sm font-black">
           {ORDER.map((d) => (

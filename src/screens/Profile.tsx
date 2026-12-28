@@ -74,7 +74,7 @@ export default function Profile() {
         <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white/80 p-4">
           <div>
             <div className="font-black">Data mode: {service.mode === 'mock' ? 'Mock (Phase 1)' : 'Live'}</div>
-            <div className="text-sm text-ink-soft">Generation, Sprite execution and learning are simulated. Sessions are stored in this browser only.</div>
+            <div className="text-sm text-ink-soft">Generation, repo access, testing and PR creation are simulated. Sessions are stored in this browser only.</div>
           </div>
           <Button
             variant="soft"

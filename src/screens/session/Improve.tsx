@@ -15,9 +15,9 @@ export default function Improve({ session }: { session: Session }) {
   return (
     <div className="mx-auto max-w-2xl">
       <div className="flex items-center gap-4">
-        <Mascot size={84} mood="cheer" message="Every failed test is a free hint!" />
+        <Mascot size={84} pose="think" message="Want a few more options?" />
       </div>
-      <h2 className="mt-5 text-2xl font-black">Generate better {what}</h2>
+      <h2 className="mt-5 text-2xl font-black">Get more {what}</h2>
 
       {problems.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -33,7 +33,7 @@ export default function Improve({ session }: { session: Session }) {
         rows={3}
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
-        placeholder="What must the next round get right?"
+        placeholder="What should the new options do differently?"
         aria-label="Improvement request"
         className="mt-4 w-full resize-none rounded-2xl border-2 border-transparent bg-white/90 px-4 py-3.5 text-[15px] outline-none focus:border-violet"
       />
@@ -46,7 +46,7 @@ export default function Improve({ session }: { session: Session }) {
           ))}
         </div>
       )}
-      <p className="mt-3 text-xs text-ink-faint">Uses the original brief, {session.rounds.reduce((n, r) => n + r.candidateIds.length, 0)} previous versions and the failing tests. Nothing is overwritten.</p>
+      <p className="mt-3 text-xs text-ink-faint">Earlier options stay in your version history.</p>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Button size="lg" icon="loop" disabled={prompt.trim().length < 6} onClick={() => dispatch({ type: 'START_IMPROVEMENT', sessionId: session.id, prompt: prompt.trim() })}>
           Generate round {round.index + 2}

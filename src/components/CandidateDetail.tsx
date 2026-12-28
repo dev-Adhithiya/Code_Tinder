@@ -4,6 +4,7 @@ import CodeBlock from './CodeBlock'
 import PixelIcon from './PixelIcon'
 import { Button, Chip, DecisionBadge, OutcomeBadge, SimulatedTag } from './ui'
 import TestTable from './TestTable'
+import PreviewFrame from './Preview'
 
 /** Full implementation view. Validation evidence appears only once a report exists. */
 export default function CandidateDetail() {
@@ -48,7 +49,8 @@ export default function CandidateDetail() {
           </button>
         </div>
 
-        <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} className="mt-5" />
+        <PreviewFrame candidate={c} height={280} devices className="mt-5" />
+        <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} className="mt-4" />
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <div className="rounded-[22px] bg-white/80 p-4 text-sm">

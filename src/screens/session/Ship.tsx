@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../../state/store'
 import type { Session, Shipment } from '../../lib/types'
-import { entries } from '../../lib/insights'
+import { entries, rankSurvivors } from '../../lib/insights'
+import PreviewFrame, { hasPreview } from '../../components/Preview'
 import { service } from '../../services/codeTinderService'
 import { unitFor } from '../../mock/repos'
 import Mascot from '../../components/Mascot'
@@ -9,13 +10,13 @@ import PixelIcon from '../../components/PixelIcon'
 import CodeBlock from '../../components/CodeBlock'
 import { Button, ProviderBadge, SimulatedTag } from '../../components/ui'
 
-export default function Ship({ session }: { session: Session }) {
+export default function Ship({ session, initialPick }: { session: Session; initialPick?: string }) {
   const { state, dispatch, go } = useStore()
   const ch = session.challenge
   const isPr = ch.kind === 'pr'
   const unit = unitFor(ch.repo?.provider)
-  const survivors = useMemo(() => entries(state.sessions, state.candidates, session.id).filter((e) => e.outcome === 'SURVIVED'), [state.sessions, state.candidates, session.id])
-  const [pick, setPick] = useState(session.finalCandidateId ?? survivors.at(-1)?.candidate.id)
+  const survivors = useMemo(() => rankSurvivors(entries(state.sessions, state.candidates, session.id)), [state.sessions, state.candidates, session.id])
+  const [pick, setPick] = useState(initialPick ?? session.finalCandidateId ?? survivors[0]?.candidate.id)
   const [target, setTarget] = useState<Shipment['kind']>(isPr ? (unit === 'MR' ? 'mr' : 'pr') : 'zip')
   const c = pick ? state.candidates[pick] : null
   const [title, setTitle] = useState(isPr ? `Fix: ${ch.title.charAt(0).toLowerCase()}${ch.title.slice(1)} (#${ch.issue?.number})` : '')
@@ -80,8 +81,9 @@ export default function Ship({ session }: { session: Session }) {
               className="mt-3 w-full rounded-2xl bg-white px-4 py-3 text-lg font-black outline-none focus:ring-2 focus:ring-violet"
             />
             <p className="mt-3 text-sm text-ink-soft">
-              Closes #{ch.issue?.number}. Uses <b className="text-ink">{c.title}</b> — passed all simulated tests in round {c.roundIndex + 1}.
+              Closes #{ch.issue?.number}. Uses <b className="text-ink">{c.title}</b>, which passed every test.
             </p>
+            {hasPreview(c) && <PreviewFrame candidate={c} height={200} className="mt-4" />}
             <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} size="sm" className="mt-4" />
           </>
         ) : (
@@ -108,7 +110,7 @@ export default function Ship({ session }: { session: Session }) {
                 </button>
               ))}
             </div>
-            <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} size="sm" maxLines={12} className="mt-4" />
+            <PreviewFrame candidate={c} height={240} devices className="mt-4" />
           </>
         )}
         <div className="mt-5 flex flex-wrap items-center gap-3">
