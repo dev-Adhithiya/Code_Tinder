@@ -1,6 +1,6 @@
-// Service boundary for Code Tinder. Phase 2 persists data on the server.
-// Generation and validation still use development fixtures — no LLM is called
-// and no code is executed. Phase 3 should replace those fixture methods.
+// Service boundary for Code Tinder. Persistence is on the server.
+// Generation goes through the API: Grok bots when configured, labelled fixtures otherwise.
+// Validation and shipping still use development fixtures. No code is executed.
 import type { Candidate, Challenge, Provider, ScenarioKey, Session, Shipment, ValidationReport } from '../lib/types'
 import { MOCK_ENVIRONMENT, MOCK_REPORTS, SCENARIO_META, SCENARIOS } from '../mock/scenarios'
 
@@ -97,7 +97,7 @@ const mockService: CodeTinderService = {
 
 import { api } from '../api/client'
 
-/** Phase 2 live persistence with development fixtures for generation and validation. */
+/** Live persistence. Generation is Grok or a labelled fixture fallback. Validation stays simulated. */
 const liveService: CodeTinderService = {
   mode: 'live',
   async connectProvider(provider) {

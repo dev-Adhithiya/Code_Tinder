@@ -75,6 +75,7 @@ describe('phase 2 journey', () => {
 
     const generated = await user.post(`/api/sessions/${sessionId}/generate`, { roundIndex: 0 })
     expect(generated.data.fixture).toBe(true)
+    expect(generated.data.source).toBe('fixture')
     expect(generated.data.candidates.length).toBeGreaterThan(1)
     expect(generated.data.candidates.every((c: { origin: string }) => c.origin === 'fixture')).toBe(true)
 

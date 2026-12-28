@@ -4,7 +4,7 @@ import { service } from '../../services/codeTinderService'
 import type { Session } from '../../lib/types'
 import { MascotScene } from '../../components/PixelWorld'
 import PixelIcon from '../../components/PixelIcon'
-import { SimulatedTag } from '../../components/ui'
+import { Button, GenerationTag } from '../../components/ui'
 
 const IDEAS = ['Single file', 'Components', 'Hooks', 'Schema', 'Guard clause', 'Refactor', 'Quick fix', 'No framework', 'Animated', 'Themed', 'Typed', 'Minimal']
 // Survives StrictMode double effects and remounts while a request is in flight.
@@ -16,6 +16,8 @@ export default function Generating({ session }: { session: Session }) {
   const isGenerating = round.status === 'generating'
   const wasGenerating = useRef(isGenerating)
   const [tick, setTick] = useState(0)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!isGenerating) return
@@ -23,12 +25,16 @@ export default function Generating({ session }: { session: Session }) {
     if (inflight.has(key)) return
     inflight.add(key)
     const previous = session.rounds.flatMap((r) => r.candidateIds.map((id) => state.candidates[id])).filter(Boolean)
+    setError('')
     service.generate({ session, roundIndex: round.index, prompt: round.prompt, previous }).then((candidates) => {
       inflight.delete(key)
       dispatch({ type: 'CANDIDATES_READY', sessionId: session.id, roundIndex: round.index, candidates })
+    }).catch((err) => {
+      inflight.delete(key)
+      setError(err instanceof Error ? err.message : 'Generation failed')
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGenerating, session.id, round.index])
+  }, [isGenerating, session.id, round.index, attempt])
 
   useEffect(() => {
     if (!isGenerating) return
@@ -65,8 +71,16 @@ export default function Generating({ session }: { session: Session }) {
         ))}
       </div>
       <div className="mt-6">
-        <SimulatedTag label="Development fixtures — not model output" />
+        <GenerationTag grok="Grok bots are writing distinct implementations." fixture="Development fixtures — not model output" />
       </div>
+      {error && (
+        <div className="mt-3 flex flex-col items-center gap-3">
+          <p className="text-sm font-bold text-pink-deep">{error}</p>
+          <Button variant="soft" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { config } from './config.ts'
+import { config, grokEnabled } from './config.ts'
 import { clearSessionCookie, parseCookies, setSessionCookie } from './cookies.ts'
 import { Domain } from './domain.ts'
 import { badRequest, tooMany, unauthorized } from './errors.ts'
@@ -16,7 +16,7 @@ function tokenOf(ctx: Ctx) {
 }
 
 export function registerRoutes(router: Router, domain: Domain) {
-  router.get('/api/health', () => ({ ok: true, phase: 2 }), false)
+  router.get('/api/health', () => ({ ok: true, phase: 3, generation: grokEnabled() ? 'grok' : 'fixture' }), false)
 
   router.post(
     '/api/auth/register',
@@ -92,11 +92,12 @@ export function registerRoutes(router: Router, domain: Domain) {
     const body = asObject(ctx.body)
     return domain.startImprovement(ctx.userId!, ctx.params.id, str(body.prompt, 'prompt', { min: 6, max: 2000 }))
   })
-  router.post('/api/sessions/:id/generate', (ctx) => {
+  router.post('/api/sessions/:id/generate', async (ctx) => {
+    if (!rateLimit(`gen:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany()
     const body = asObject(ctx.body ?? {})
     const roundIndex = Number(body.roundIndex ?? 0)
     if (!Number.isInteger(roundIndex) || roundIndex < 0) throw badRequest('roundIndex is invalid')
-    return { candidates: domain.generate(ctx.userId!, ctx.params.id, roundIndex), fixture: true }
+    return domain.generate(ctx.userId!, ctx.params.id, roundIndex)
   })
   router.get('/api/sessions/:id/implementations', (ctx) => ({ implementations: domain.listImplementations(ctx.userId!, ctx.params.id) }))
   router.get('/api/sessions/:id/decisions', (ctx) => ({ decisions: domain.listDecisions(ctx.userId!, ctx.params.id) }))

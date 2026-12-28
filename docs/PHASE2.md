@@ -85,7 +85,7 @@ Phase 1 navigation, swipe, review, history, saved and insights remain.
 
 ## Future phases
 
-Phase 3 can replace fixture generation and validation behind the existing service and API boundaries:
+Phase 3 replaces fixture generation with Grok bots. See `docs/PHASE3.md`. Validation and the rest of the list below stay future work:
 
 - `POST /api/sessions/:id/generate` becomes the LLM / agent entrypoint
 - `POST /api/implementations/:id/validate` becomes the Sprite runner

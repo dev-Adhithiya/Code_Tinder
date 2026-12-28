@@ -68,7 +68,7 @@ export interface Candidate {
   parentId?: string
   /** Internal risk pattern id. Used only after decisions for past-mistake matching. */
   pattern?: string
-  /** `user` is submitted source. `fixture` is Phase 2 development data, not model output. */
+  /** `user` is submitted source. `generated` is Grok output. `fixture` is labelled development data. */
   origin?: 'user' | 'fixture' | 'generated'
   currentVersion?: number
 }

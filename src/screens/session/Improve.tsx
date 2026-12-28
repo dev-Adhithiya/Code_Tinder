@@ -3,7 +3,7 @@ import { latestRound, useStore } from '../../state/store'
 import type { Session } from '../../lib/types'
 import { api } from '../../api/client'
 import Mascot from '../../components/Mascot'
-import { Button, OutcomeBadge, SimulatedTag } from '../../components/ui'
+import { Button, GenerationTag, OutcomeBadge } from '../../components/ui'
 
 export default function Improve({ session }: { session: Session }) {
   const { state, dispatch } = useStore()
@@ -60,7 +60,7 @@ export default function Improve({ session }: { session: Session }) {
         >
           Generate round {round.index + 2}
         </Button>
-        <SimulatedTag />
+        <GenerationTag grok="Grok bots will write the next round" fixture="Development fixtures" />
       </div>
     </div>
   )

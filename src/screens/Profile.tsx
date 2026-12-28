@@ -76,7 +76,7 @@ export default function Profile() {
             <div className="font-black">Data mode: Live persistence</div>
             <div className="text-sm text-ink-soft">
               Account, challenges, sessions, decisions, saved implementations and versions are stored on the server.
-              Generation, repo access, testing and PR creation still use development fixtures.
+              Generation uses Grok bots when the server is configured. Otherwise it uses labelled fixtures. Repo access, testing and PR creation still use development fixtures.
             </div>
           </div>
           <div className="flex gap-2">
