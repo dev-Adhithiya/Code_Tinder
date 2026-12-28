@@ -21,13 +21,27 @@ function tokenOf(ctx: Ctx) {
 
 export function registerRoutes(router: Router, domain: Domain) {
   router.get('/api/health', () => {
+    let db: 'ok' | 'error' = 'ok'
+    try {
+      domain.db.prepare('SELECT 1 AS ok').get()
+    } catch {
+      db = 'error'
+    }
     const llm = publicLlmSettings()
+    const generation = llmEnabled() ? 'grok' : 'fixture'
     return {
-      ok: true,
-      phase: 5,
-      generation: llmEnabled() ? 'grok' : 'fixture',
+      ok: db === 'ok',
+      status: db === 'ok' ? 'ready' : 'degraded',
+      db,
+      phase: 6,
+      generation,
       provider: llmEnabled() ? llm.provider : null,
       model: llmEnabled() ? llm.model : null,
+      llm: {
+        mode: generation,
+        provider: llmEnabled() ? llm.provider : null,
+        model: llmEnabled() ? llm.model : null,
+      },
       execution: executionMode(),
       memory: memoryBackendMode(),
     }

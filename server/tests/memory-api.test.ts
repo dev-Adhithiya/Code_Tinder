@@ -81,7 +81,7 @@ describe("memory API", () => {
 
     const health = await a.get("/api/health");
     expect(health.data.memory).toBe("local-vector");
-    expect(health.data.phase).toBe(5);
+    expect(health.data.phase).toBe(6);
   });
 
   it("records swipe and validation memories and can clear them", async () => {

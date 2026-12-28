@@ -140,7 +140,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
           aria-label="Past PR diff or code"
           placeholder="Paste a diff or code sample"
           rows={compact ? 3 : 5}
-          className="w-full resize-none rounded-2xl bg-white px-3 py-2.5 font-mono text-sm outline-none focus:ring-2 focus:ring-violet"
+          className="cursor-inspect w-full resize-none rounded-2xl bg-white px-3 py-2.5 font-mono text-sm outline-none focus:ring-2 focus:ring-violet"
         />
         <div className="flex flex-wrap gap-2">
           {LANGUAGES.map((lang) => (

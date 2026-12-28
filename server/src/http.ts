@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { config } from './config.ts'
 import { HttpError } from './errors.ts'
+import { applySecurityHeaders } from './security.ts'
 
 export type Params = Record<string, string>
 
@@ -24,6 +25,7 @@ interface Route {
 }
 
 export function json(res: ServerResponse, status: number, data: unknown) {
+  applySecurityHeaders(res)
   const body = JSON.stringify(data)
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -36,6 +38,16 @@ export function errorBody(err: unknown) {
   if (err instanceof HttpError) return { status: err.status, body: { error: { code: err.code, message: err.message } } }
   console.error(err)
   return { status: 500, body: { error: { code: 'INTERNAL', message: 'Something went wrong' } } }
+}
+
+export function requireJsonContentType(req: IncomingMessage) {
+  const length = Number(req.headers['content-length'] || 0)
+  const transfer = String(req.headers['transfer-encoding'] || '')
+  if (!length && !transfer) return
+  const type = String(req.headers['content-type'] || '').toLowerCase()
+  if (!type.includes('application/json')) {
+    throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', 'JSON body required')
+  }
 }
 
 async function readBody(req: IncomingMessage) {

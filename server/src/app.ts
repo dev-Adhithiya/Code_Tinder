@@ -3,10 +3,11 @@ import { parseCookies } from './cookies.ts'
 import { config } from './config.ts'
 import type { Db } from './db.ts'
 import { Domain } from './domain.ts'
-import { errorBody, json, readBody, Router } from './http.ts'
+import { errorBody, json, readBody, requireJsonContentType, Router } from './http.ts'
 import { bindLlmSettings } from './llm/settings.ts'
 import { bindPineconeSettings } from './memory/settings.ts'
 import { registerRoutes } from './routes.ts'
+import { applySecurityHeaders } from './security.ts'
 
 export function createApp(db: Db) {
   bindLlmSettings(db)
@@ -17,6 +18,7 @@ export function createApp(db: Db) {
 
   return async function handle(req: IncomingMessage, res: ServerResponse) {
     try {
+      applySecurityHeaders(res)
       const host = req.headers.host || 'localhost'
       const url = new URL(req.url || '/', `http://${host}`)
       if (req.method === 'OPTIONS') {
@@ -34,6 +36,7 @@ export function createApp(db: Db) {
         json(res, 401, { error: { code: 'UNAUTHORIZED', message: 'Authentication required' } })
         return
       }
+      if (req.method !== 'GET' && req.method !== 'DELETE') requireJsonContentType(req)
       const body = req.method === 'GET' || req.method === 'DELETE' ? null : await readBody(req)
       const result = await matched.route.handler({ req, res, url, params: matched.params, body, userId })
       if (!res.headersSent) json(res, 200, result ?? { ok: true })

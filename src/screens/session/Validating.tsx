@@ -44,7 +44,17 @@ export default function Validating({ session }: { session: Session }) {
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-6 flex flex-col items-center text-center">
-        {done ? <Mascot size={110} mood="cheer" greet bubble="none" /> : <Mascot size={110} mood="thinking" pose="laptop" message="Running the sandbox…" />}
+        {done ? (
+          <Mascot
+            size={110}
+            mood="cheer"
+            greet
+            bubble="none"
+            reaction={ids.some((id) => round.reports[id]?.outcome === 'BROKE') ? 'BROKE' : ids.some((id) => round.reports[id]?.outcome === 'UNCLEAR') ? 'UNCLEAR' : 'SURVIVED'}
+          />
+        ) : (
+          <Mascot size={110} mood="thinking" pose="laptop" message="Running the sandbox…" />
+        )}
         <h2 className="mt-3 text-2xl font-black">{done ? 'Testing done!' : 'Running execution validation…'}</h2>
         <p className="mt-2 text-sm text-ink-soft">Each selected implementation is executed locally or on Sprite and classified as SURVIVED, BROKE, or UNCLEAR.</p>
       </div>
@@ -57,7 +67,7 @@ export default function Validating({ session }: { session: Session }) {
           const stage = finished ? VALIDATION_STAGES.length : (p?.stage ?? 0)
           const report = round.reports[id]
           return (
-            <div key={id} className={`rounded-[22px] bg-white/80 p-4 ${isCurrent ? 'ring-2 ring-violet' : ''}`}>
+            <div key={id} className={`cursor-inspect hover-lift rounded-[22px] bg-white/80 p-4 ${isCurrent ? 'ring-2 ring-violet' : ''}`}>
               <div className="flex items-center gap-3">
                 <span className={`pixel-corners grid h-9 w-9 place-items-center ${finished ? 'bg-ink text-white' : isCurrent ? 'bg-violet text-white' : 'bg-lav-100 text-ink-faint'}`}>
                   <PixelIcon name={finished ? 'lock' : isCurrent ? 'flask' : 'clock'} size={14} />

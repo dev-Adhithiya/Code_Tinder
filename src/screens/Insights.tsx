@@ -31,7 +31,7 @@ export default function Insights() {
             {list.filter((e) => e.decision).length} swipes · {list.filter((e) => e.outcome).length} tested · {Object.keys(state.sessions).length} sessions
           </p>
         </div>
-        <Mascot size={90} bubble="none" />
+        <Mascot size={90} bubble="none" reaction={rate !== null && rate >= 60 ? 'taste' : null} />
       </div>
 
       <div className="grid gap-5 md:grid-cols-2">

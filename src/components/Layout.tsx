@@ -75,7 +75,7 @@ function Sidebar() {
               key={n.name}
               onClick={() => go({ name: n.name } as Route)}
               aria-current={on ? 'page' : undefined}
-              className={`flex h-11 items-center gap-3 rounded-2xl px-4 text-[15px] font-extrabold transition ${
+              className={`hover-lift flex h-11 items-center gap-3 rounded-2xl px-4 text-[15px] font-extrabold transition ${
                 on ? 'btn-3d bg-gradient-to-b from-[#8f74ff] to-violet text-white [--btn-edge:#4a2fc2]' : 'text-ink-soft hover:bg-white/60 hover:text-ink'
               }`}
             >
@@ -108,7 +108,7 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   const recent = Object.values(state.achievements).filter((d) => Date.now() - new Date(d).getTime() < 3600000).length
   const generation = useGenerationMode()
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-8 lg:py-5">
+    <header className="sticky top-0 z-30 flex items-center gap-3 bg-white/55 px-4 py-3 backdrop-blur-md sm:px-6 lg:bg-transparent lg:px-8 lg:py-5 lg:backdrop-blur-none">
       <button onClick={() => go({ name: 'home' })} className="lg:hidden" aria-label="Home">
         <Logo compact />
       </button>

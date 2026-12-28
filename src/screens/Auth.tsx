@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client'
 import { Logo } from '../components/Layout'
 import { Button } from '../components/ui'
 import Mascot from '../components/Mascot'
+import { PixelBackdrop } from '../components/PixelWorld'
 
 export default function Auth({ onAuthed }: { onAuthed: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('register')
@@ -27,8 +28,9 @@ export default function Auth({ onAuthed }: { onAuthed: () => void }) {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-lav-50 px-4">
-      <div className="soft-card w-full max-w-md rounded-[32px] p-7">
+    <div className="relative flex min-h-screen items-center justify-center px-4">
+      <PixelBackdrop />
+      <div className="soft-card relative z-10 w-full max-w-md rounded-[32px] p-7">
         <Logo />
         <div className="mt-6 flex items-center gap-3">
           <Mascot size={72} mood="happy" bubble="none" />

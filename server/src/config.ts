@@ -3,16 +3,18 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
+const isProd = process.env.NODE_ENV === 'production'
+
 export const config = {
-  port: Number(process.env.API_PORT || 8787),
-  host: process.env.API_HOST || '127.0.0.1',
-  dbPath: process.env.DATABASE_PATH || path.join(root, 'data', 'code-tinder.sqlite'),
+  port: Number(process.env.API_PORT || (isProd ? process.env.PORT : undefined) || 8787),
+  host: process.env.API_HOST || (isProd ? '0.0.0.0' : '127.0.0.1'),
+  dbPath: process.env.DB_PATH || process.env.DATABASE_PATH || path.join(root, 'data', 'code-tinder.sqlite'),
   cookieName: 'ct_session',
   sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
   passwordMin: 8,
   passwordMax: 128,
-  jsonLimit: 1_000_000,
-  isProd: process.env.NODE_ENV === 'production',
+  jsonLimit: Number(process.env.JSON_BODY_LIMIT || 1_000_000),
+  isProd,
   root,
 }
 

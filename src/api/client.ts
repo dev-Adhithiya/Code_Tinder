@@ -23,7 +23,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture'; provider: string | null; model: string | null; execution: 'sprite-remote' | 'local-sandbox'; memory: 'pinecone' | 'local-vector' }>('/api/health'),
+  health: () =>
+    request<{
+      ok: boolean
+      status?: 'ready' | 'degraded'
+      db?: 'ok' | 'error'
+      phase: number
+      generation: 'grok' | 'fixture'
+      provider: string | null
+      model: string | null
+      execution: 'sprite-remote' | 'local-sandbox'
+      memory: 'pinecone' | 'local-vector'
+    }>('/api/health'),
   llmSettings: () => request<LlmSettingsView>('/api/settings/llm'),
   saveLlmSettings: (body: LlmSettingsUpdate) => request<LlmSettingsView>('/api/settings/llm', { method: 'PUT', body: JSON.stringify(body) }),
   testLlmSettings: () => request<LlmTestResult>('/api/settings/llm/test', { method: 'POST', body: '{}' }),

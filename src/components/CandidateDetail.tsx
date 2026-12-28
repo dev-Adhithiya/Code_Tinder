@@ -66,7 +66,7 @@ export default function CandidateDetail() {
         </div>
 
         <PreviewFrame candidate={c} height={280} devices className="mt-5" />
-        <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} className="mt-4" />
+        <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} className="cursor-inspect mt-4" />
         <details className="mt-3 rounded-[22px] bg-white/70 p-4">
           <summary className="cursor-pointer font-black">Edit and snapshot</summary>
           <textarea

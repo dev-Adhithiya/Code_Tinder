@@ -39,6 +39,7 @@ export default function Reveal({ session }: { session: Session }) {
           size={96}
           greet={!!best}
           mood={best ? 'cheer' : 'thinking'}
+          reaction={best ? 'SURVIVED' : failed[0]?.outcome ?? 'UNCLEAR'}
           bubble="none"
           topics={[
             best
