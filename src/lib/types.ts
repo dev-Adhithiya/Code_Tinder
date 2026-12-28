@@ -72,6 +72,39 @@ export interface Candidate {
   origin?: 'user' | 'fixture' | 'generated'
   currentVersion?: number
   latestValidation?: ExecutionValidation
+  tasteMatch?: TasteMatch
+}
+
+export interface TasteMatch {
+  score: number
+  reason: string
+  matchedMemoryCount: number
+}
+
+export type MemoryBackendMode = 'pinecone' | 'local-vector'
+
+export interface TasteProfile {
+  preferredTraits: string[]
+  avoidedTraits: string[]
+  languages: string[]
+  prCount: number
+  swipeCount: number
+  memoryCount: number
+  backendMode: MemoryBackendMode
+}
+
+export interface TasteMemoryEntry {
+  id: string
+  source: 'swipe' | 'validation' | 'pr'
+  outcome: string
+  polarity: 'positive' | 'negative' | 'neutral'
+  language: string | null
+  title: string
+  summary: string
+  traits: string[]
+  tags: string[]
+  createdAt: string
+  updatedAt: string
 }
 
 export type ExecutionMode = 'sprite-remote' | 'local-sandbox'

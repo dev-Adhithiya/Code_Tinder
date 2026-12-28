@@ -42,8 +42,7 @@ When the key is unset, generation still uses the Phase 2 development fixtures. T
 
 - Provider connection
 - Shipping a pull request, repository or zip
-- Pinecone
-
 Phase 4 replaces simulated Sprite execution. See `docs/PHASE4.md`.
+Phase 5 adds taste memory. See `docs/PHASE5.md`.
 
 Do not treat fixture candidates, simulated reports, or a missing API key as live model output.

@@ -64,6 +64,6 @@ SQLite execution_validations
 
 - Provider connection
 - Shipping a pull request, repository or zip
-- Pinecone
+Phase 5 adds taste memory. See `docs/PHASE5.md`.
 
 Do not treat a missing Sprite URL as a remote run. Local sandbox results are real local executions, not fixture reports.

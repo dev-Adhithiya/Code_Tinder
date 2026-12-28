@@ -23,7 +23,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture'; provider: string | null; model: string | null; execution: 'sprite-remote' | 'local-sandbox' }>('/api/health'),
+  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture'; provider: string | null; model: string | null; execution: 'sprite-remote' | 'local-sandbox'; memory: 'pinecone' | 'local-vector' }>('/api/health'),
   llmSettings: () => request<LlmSettingsView>('/api/settings/llm'),
   saveLlmSettings: (body: LlmSettingsUpdate) => request<LlmSettingsView>('/api/settings/llm', { method: 'PUT', body: JSON.stringify(body) }),
   testLlmSettings: () => request<LlmTestResult>('/api/settings/llm/test', { method: 'POST', body: '{}' }),
@@ -83,6 +83,14 @@ export const api = {
     request(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment }) }),
   achievements: (achievements: Record<string, string>) =>
     request('/api/achievements', { method: 'PUT', body: JSON.stringify({ achievements }) }),
+  pineconeSettings: () => request<PineconeSettingsView>('/api/settings/pinecone'),
+  savePineconeSettings: (body: PineconeSettingsUpdate) => request<PineconeSettingsView>('/api/settings/pinecone', { method: 'PUT', body: JSON.stringify(body) }),
+  memoryProfile: () => request<import('../lib/types').TasteProfile>('/api/memory/profile'),
+  memoryEntries: () => request<{ entries: import('../lib/types').TasteMemoryEntry[]; profile: import('../lib/types').TasteProfile }>('/api/memory/entries'),
+  ingestPr: (body: { title: string; description?: string; diff?: string; code?: string; language?: string; tags?: string[] }) =>
+    request<{ entry: import('../lib/types').TasteMemoryEntry; profile: import('../lib/types').TasteProfile }>('/api/memory/ingest-pr', { method: 'POST', body: JSON.stringify(body) }),
+  deleteMemory: (id: string) => request<{ ok: boolean; id: string }>(`/api/memory/entries/${id}`, { method: 'DELETE' }),
+  resetMemory: () => request<{ ok: boolean; deleted: number; profile: import('../lib/types').TasteProfile }>('/api/memory/reset', { method: 'DELETE' }),
 }
 
 export interface AuthUser {
@@ -153,6 +161,25 @@ export interface LlmTestResult {
   message: string
   model?: string
   provider?: string
+}
+
+export interface PineconeSettingsView {
+  hasApiKey: boolean
+  apiKeyPreview: string | null
+  host: string
+  indexName: string
+  namespace: string
+  source: 'runtime' | 'env'
+  backendMode: 'pinecone' | 'local-vector'
+  configured: boolean
+}
+
+export interface PineconeSettingsUpdate {
+  apiKey?: string
+  clearApiKey?: boolean
+  host?: string
+  indexName?: string
+  namespace?: string
 }
 
 export interface ImplementationVersion {

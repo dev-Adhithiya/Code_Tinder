@@ -111,12 +111,13 @@ export async function runGrokBots(opts: {
   prompt?: string
   previous: PreviousCandidate[]
   targetCount: 5 | 6
+  tasteContext?: string
 }): Promise<Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'>>> {
   const plan = await grokJson<Plan>(
     [
       {
         role: 'system',
-        content: `You are the Code Tinder director bot. Plan exactly ${opts.targetCount} genuinely different implementation approaches for one coding challenge. Every approach must be a complete, valid, working solution. Vary architecture and trade-offs, never plant a broken, incomplete, or sabotaged decoy. If the challenge kind is pr, each filename should end in .diff and each approach should be a correct patch. ${SAFETY}`,
+        content: `You are the Code Tinder director bot. Plan exactly ${opts.targetCount} genuinely different implementation approaches for one coding challenge. Every approach must be a complete, valid, working solution. Vary architecture and trade-offs, never plant a broken, incomplete, or sabotaged decoy. When Developer Taste Context is present, bias naming, structure, and style toward preferred traits and away from avoided traits, without sacrificing correctness. If the challenge kind is pr, each filename should end in .diff and each approach should be a correct patch. ${SAFETY}`,
       },
       {
         role: 'user',
@@ -128,6 +129,7 @@ export async function runGrokBots(opts: {
                 .map((p) => `- ${p.title} [${p.decision || 'undecided'}]: ${p.summary}\n${p.code.slice(0, 2500)}`)
                 .join('\n')}`
             : '',
+          opts.tasteContext || '',
         ]
           .filter(Boolean)
           .join('\n\n'),
@@ -158,6 +160,7 @@ export async function runGrokBots(opts: {
               `Difference: ${approach.difference}`,
               `Filename: ${approach.filename}`,
               opts.prompt ? `Improvement request: ${opts.prompt}` : '',
+              opts.tasteContext || '',
             ]
               .filter(Boolean)
               .join('\n'),

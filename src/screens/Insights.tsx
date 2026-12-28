@@ -4,6 +4,7 @@ import { entries, matchRate, preferenceScores, preferenceStatements } from '../l
 import PixelIcon from '../components/PixelIcon'
 import Mascot from '../components/Mascot'
 import { ProviderBadge, Ring } from '../components/ui'
+import TasteMemory from '../components/TasteMemory'
 
 export default function Insights() {
   const { state } = useStore()
@@ -79,6 +80,7 @@ export default function Insights() {
         </section>
       </div>
 
+      <TasteMemory />
     </div>
   )
 }

@@ -6,6 +6,7 @@ import Mascot from '../components/Mascot'
 import { Button, SectionTitle, toneSoft } from '../components/ui'
 import { api } from '../api/client'
 import LlmSettings from '../components/LlmSettings'
+import TasteMemory from '../components/TasteMemory'
 
 export default function Profile() {
   const { state, dispatch, reload } = useStore()
@@ -56,6 +57,8 @@ export default function Profile() {
           })}
         </div>
       </section>
+
+      <TasteMemory compact />
 
       <section className="soft-card rounded-[28px] p-5">
         <SectionTitle title="Settings" />

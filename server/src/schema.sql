@@ -196,3 +196,41 @@ CREATE INDEX IF NOT EXISTS idx_impl_session ON implementations(session_id, round
 CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_events(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_auth_user ON auth_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_exec_val_impl ON execution_validations(implementation_id, created_at);
+
+CREATE TABLE IF NOT EXISTS taste_memories (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  source_id TEXT,
+  outcome TEXT NOT NULL,
+  polarity TEXT NOT NULL,
+  language TEXT,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  traits_json TEXT NOT NULL DEFAULT '[]',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  vector_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_taste_source ON taste_memories(user_id, source, source_id);
+CREATE INDEX IF NOT EXISTS idx_taste_user ON taste_memories(user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS implementation_taste_matches (
+  implementation_id TEXT PRIMARY KEY REFERENCES implementations(id) ON DELETE CASCADE,
+  score INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  matched_memory_count INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pinecone_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  api_key TEXT,
+  host TEXT,
+  index_name TEXT,
+  namespace TEXT,
+  updated_at TEXT NOT NULL
+);

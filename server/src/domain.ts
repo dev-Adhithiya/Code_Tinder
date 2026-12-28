@@ -1,4 +1,4 @@
-import type { Candidate, Challenge, Decision, ExecutionValidation, SavedItem, Session, Shipment, ValidationReport } from '../../src/lib/types.ts'
+import type { Candidate, Challenge, Decision, ExecutionValidation, SavedItem, Session, Shipment, TasteMatch, ValidationReport } from '../../src/lib/types.ts'
 import { hashPassword, hashToken, newToken, verifyPassword } from './crypto.ts'
 import type { Db } from './db.ts'
 import { badRequest, conflict, HttpError, notFound, unauthorized } from './errors.ts'
@@ -11,6 +11,7 @@ import { LANGUAGES, oneOf, WORKFLOWS } from './validate.ts'
 import { runGrokBots } from './grok/bots.ts'
 import { pickDeckSize } from './deck.ts'
 import { executeSnippet } from './execution/index.ts'
+import { MemoryEngine } from './memory/engine.ts'
 
 type Row = Record<string, unknown>
 
@@ -42,9 +43,11 @@ export interface Bootstrap {
 
 export class Domain {
   db: Db
+  memory: MemoryEngine
   private generating = new Map<string, Promise<{ candidates: Candidate[]; fixture: boolean; source: 'grok' | 'fixture' }>>()
   constructor(db: Db) {
     this.db = db
+    this.memory = new MemoryEngine(db)
   }
 
   private one(sql: string, ...params: unknown[]) {
@@ -431,7 +434,8 @@ export class Domain {
     const challenge = mapChallenge(challengeRow)
     const previous = this.listImplementations(userId, sessionId)
     const targetCount = pickDeckSize()
-    const drafts: Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { origin: Candidate['origin'] }> = []
+    const tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
+    const drafts: Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { origin: Candidate['origin']; tasteMatch?: TasteMatch }> = []
 
     if (roundIndex === 0 && challenge.kind === 'code' && challenge.sourceCode) {
       drafts.push({
@@ -459,6 +463,7 @@ export class Domain {
           roundIndex,
           prompt: round.prompt,
           targetCount,
+          tasteContext: tasteContext.promptBlock,
           previous: previous.map((c) => ({
             id: c.id,
             title: c.title,
@@ -476,7 +481,9 @@ export class Domain {
         throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Grok generation failed')
       }
     } else {
-      const { templates, usedImproved } = fixtureCandidates(challenge.scenario, roundIndex > 0, targetCount)
+      const { templates, usedImproved } = fixtureCandidates(challenge.scenario, roundIndex > 0, targetCount, (tpl) =>
+        this.memory.scoreCandidate(tpl, tasteContext, challenge.language).score,
+      )
       for (const tpl of templates) {
         const { parentKey, ...rest } = tpl
         const parentId = parentKey ? previous.find((c) => c.mockKey === parentKey)?.id : undefined
@@ -489,6 +496,10 @@ export class Domain {
       }
     }
 
+    for (const draft of drafts) {
+      draft.tasteMatch = this.memory.scoreCandidate(draft, tasteContext, challenge.language)
+    }
+
     const raced = this.existingGeneration(userId, sessionId, roundIndex)
     if (raced) return raced
 
@@ -497,6 +508,7 @@ export class Domain {
     try {
       for (const draft of drafts) {
         const implId = this.insertImplementation(sessionId, roundIndex, draft)
+        if (draft.tasteMatch) this.saveTasteMatch(implId, draft.tasteMatch)
         created.push(this.getImplementation(userId, implId))
       }
       this.run(`UPDATE rounds SET status = 'swiping' WHERE session_id = ? AND idx = ?`, sessionId, roundIndex)
@@ -506,8 +518,25 @@ export class Domain {
       this.db.exec('ROLLBACK')
       throw err
     }
-    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source, targetCount })
-    return { candidates: created, fixture: source === 'fixture', source }
+    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source, targetCount, tasteMatches: created.map((c) => c.tasteMatch?.score ?? null) })
+    return { candidates: created, fixture: source === 'fixture', source, tasteContext: { matchedMemoryCount: tasteContext.matchedMemoryCount, backendMode: tasteContext.backendMode, preferredTraits: tasteContext.preferredTraits, avoidedTraits: tasteContext.avoidedTraits } }
+  }
+
+  private saveTasteMatch(implementationId: string, match: TasteMatch) {
+    this.run(
+      `INSERT INTO implementation_taste_matches (implementation_id, score, reason, matched_memory_count) VALUES (?, ?, ?, ?)
+       ON CONFLICT(implementation_id) DO UPDATE SET score = excluded.score, reason = excluded.reason, matched_memory_count = excluded.matched_memory_count`,
+      implementationId,
+      match.score,
+      match.reason,
+      match.matchedMemoryCount,
+    )
+  }
+
+  private tasteMatchFor(implementationId: string): TasteMatch | undefined {
+    const row = this.one('SELECT * FROM implementation_taste_matches WHERE implementation_id = ?', implementationId)
+    if (!row) return undefined
+    return { score: Number(row.score), reason: String(row.reason), matchedMemoryCount: Number(row.matched_memory_count) }
   }
 
   listImplementations(userId: string, sessionId: string) {
@@ -542,7 +571,8 @@ export class Domain {
 
   private withLatestValidation(candidate: Candidate): Candidate {
     const latestValidation = this.latestValidation(candidate.id)
-    return latestValidation ? { ...candidate, latestValidation } : candidate
+    const tasteMatch = this.tasteMatchFor(candidate.id)
+    return { ...candidate, ...(latestValidation ? { latestValidation } : {}), ...(tasteMatch ? { tasteMatch } : {}) }
   }
 
   listValidations(userId: string, implementationId: string) {
@@ -584,7 +614,9 @@ export class Domain {
       verdict: validation.verdict,
       mode: validation.mode,
     })
-    return { validation, implementation: this.getImplementation(userId, implementationId), report }
+    const candidate = this.getImplementation(userId, implementationId)
+    await this.memory.ingestValidation(userId, candidate, validation.verdict, challenge.language ? String(challenge.language) : candidate.codeLang)
+    return { validation, implementation: candidate, report }
   }
 
   private reportFromExecution(implementationId: string, validation: ExecutionValidation): ValidationReport {
@@ -673,7 +705,7 @@ export class Domain {
     return { implementation: this.getImplementation(userId, implementationId), versions: this.listVersions(userId, implementationId) }
   }
 
-  decide(userId: string, sessionId: string, roundIndex: number, implementationId: string, decision: Decision) {
+  async decide(userId: string, sessionId: string, roundIndex: number, implementationId: string, decision: Decision) {
     this.requireSession(userId, sessionId)
     const impl = this.requireImplementation(userId, implementationId)
     if (String(impl.session_id) !== sessionId || Number(impl.round_idx) !== roundIndex) throw badRequest('Implementation does not belong to this round')
@@ -711,6 +743,9 @@ export class Domain {
       this.run('UPDATE coding_sessions SET updated_at = ? WHERE id = ?', t, sessionId)
     }
     this.activity(userId, 'decision.recorded', sessionId, { implementationId, decision })
+    const candidate = this.getImplementation(userId, implementationId)
+    const challenge = this.requireChallenge(userId, String(this.requireSession(userId, sessionId).challenge_id))
+    await this.memory.ingestSwipe(userId, candidate, decision, challenge.language ? String(challenge.language) : null)
     return this.getSession(userId, sessionId)
   }
 
@@ -887,12 +922,13 @@ export class Domain {
     }
   }
 
-  resetUserData(userId: string) {
+  async resetUserData(userId: string) {
     this.run('DELETE FROM coding_sessions WHERE user_id = ?', userId)
     this.run('DELETE FROM challenges WHERE user_id = ?', userId)
     this.run('DELETE FROM saved_implementations WHERE user_id = ?', userId)
     this.run('DELETE FROM achievements WHERE user_id = ?', userId)
     this.run('DELETE FROM activity_events WHERE user_id = ?', userId)
+    await this.memory.reset(userId)
     this.activity(userId, 'account.data_reset', null)
     return this.bootstrap(userId)
   }

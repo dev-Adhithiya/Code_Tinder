@@ -55,6 +55,7 @@ export default function CandidateDetail() {
               <Chip tone="violet">{c.family}</Chip>
               {decision && <DecisionBadge decision={decision} size="sm" />}
               {latest ? <OutcomeBadge outcome={latest.verdict} size="sm" /> : report && <OutcomeBadge outcome={report.outcome} size="sm" />}
+              {c.tasteMatch && c.tasteMatch.matchedMemoryCount > 0 && <Chip tone="mint">Taste {c.tasteMatch.score}</Chip>}
             </div>
             <h2 className="text-2xl font-black tracking-tight">{c.title}</h2>
             <p className="mt-1 text-ink-soft">{c.summary}</p>

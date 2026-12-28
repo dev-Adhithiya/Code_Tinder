@@ -130,6 +130,9 @@ export default function Swipe({ session }: { session: Session }) {
                 {current.origin === 'fixture' && <Chip tone="sun">Fixture</Chip>}
                 {current.origin === 'generated' && <Chip tone="violet">Grok</Chip>}
                 {current.origin === 'user' && <Chip tone="mint">Submitted</Chip>}
+                {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
+                  <Chip tone={current.tasteMatch.score >= 60 ? 'mint' : 'lav'}>Taste {current.tasteMatch.score}</Chip>
+                )}
                 {current.latestValidation && <OutcomeBadge outcome={current.latestValidation.verdict} size="sm" />}
                 {current.parentId && (
                   <Chip tone="mint" icon="branch">
@@ -139,6 +142,9 @@ export default function Swipe({ session }: { session: Session }) {
               </div>
               <h2 className="text-2xl font-black tracking-tight sm:text-[28px]">{current.title}</h2>
               <p className="mt-1 text-ink-soft">{current.summary}</p>
+              {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
+                <p className="mt-1 text-xs font-bold text-ink-faint">{current.tasteMatch.reason}</p>
+              )}
             </div>
             <button
               onClick={() => dispatch({ type: 'DETAIL', id: current.id })}

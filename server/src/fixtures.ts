@@ -18,7 +18,7 @@ export function scenarioFor(challenge: Pick<Challenge, 'kind' | 'description' | 
   return matchProjectScenario(challenge.description)
 }
 
-export function fixtureCandidates(scenario: ScenarioKey, improving: boolean, size = 6) {
+export function fixtureCandidates(scenario: ScenarioKey, improving: boolean, size = 6, rank?: (tpl: CandidateTemplate) => number) {
   const set = SCENARIOS[scenario]
   const pool = improving ? [...(set.improved ?? []), ...set.initial] : set.initial
   const seen = new Set<string>()
@@ -27,7 +27,8 @@ export function fixtureCandidates(scenario: ScenarioKey, improving: boolean, siz
     seen.add(tpl.mockKey)
     return true
   })
-  const templates = takeDeck(unique, size)
+  const ordered = rank ? [...unique].sort((a, b) => rank(b) - rank(a) || a.mockKey.localeCompare(b.mockKey)) : unique
+  const templates = rank ? ordered.slice(0, size) : takeDeck(unique, size)
   return { templates, usedImproved: Boolean(improving && templates.some((tpl) => tpl.parentKey)) }
 }
 
