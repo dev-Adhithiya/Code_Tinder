@@ -90,11 +90,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ version }),
     }),
-  ship: (sessionId: string, candidateId: string, shipment: unknown) =>
-    request<import('../lib/types').Session>(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment }) }),
+  ship: (sessionId: string, candidateId: string, shipment: unknown, provider?: string) =>
+    request<import('../lib/types').Session>(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment, provider }) }),
   repos: () => request<{ connections: Array<RepoConnectionView | null> }>('/api/repos'),
   repo: (provider: string) => request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`),
   saveRepoToken: (provider: string, body: { token?: string; clearToken?: boolean }) =>
+    request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`, { method: 'PUT', body: JSON.stringify(body) }),
+  saveRepoConnection: (provider: string, body: { repo: string; token?: string }) =>
     request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`, { method: 'PUT', body: JSON.stringify(body) }),
   connectRepo: (provider: string, body: { repo: string; token?: string }) =>
     request<{ connection: RepoConnectionView | null; repo: ConnectedRepoView }>(`/api/repos/${provider}/connect`, { method: 'POST', body: JSON.stringify(body) }),

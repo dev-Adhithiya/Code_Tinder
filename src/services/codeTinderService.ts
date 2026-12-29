@@ -20,7 +20,7 @@ export interface CodeTinderService {
   connectProvider(provider: Provider, repo: string, token?: string): Promise<{ account: string; fullName: string }>
   generate(req: GenerateRequest): Promise<Candidate[]>
   validate(candidate: Candidate, challenge: Challenge, onProgress: (p: ValidationProgress) => void): Promise<ValidationReport>
-  ship(session: Session, candidate: Candidate, target: Shipment['kind']): Promise<Omit<Shipment, 'at'>>
+  ship(session: Session, candidate: Candidate, target: Shipment['kind'], provider?: Provider): Promise<Shipment>
 }
 
 export const VALIDATION_STAGES = ['Sprite', 'Result']
@@ -41,15 +41,20 @@ const liveService: CodeTinderService = {
     const result = await api.connectRepo(provider, { repo, token })
     return { account: result.connection?.account || result.repo.account, fullName: result.repo.fullName }
   },
-  async ship(session, candidate, target) {
-    if (target === 'zip') downloadSource(candidate)
-    const shipped = await api.ship(session.id, candidate.id, {
-      kind: target,
-      label: target === 'zip' ? candidate.filename || 'implementation.txt' : candidate.title,
-      url: '',
-    })
-    if (!shipped.shipped) throw new Error('The server did not record the shipment')
-    return { kind: shipped.shipped.kind, label: shipped.shipped.label, url: shipped.shipped.url, branch: shipped.shipped.branch }
+  async ship(session, candidate, target, provider) {
+    if (target === 'zip') {
+      downloadSource(candidate)
+      const shipped = await api.ship(session.id, candidate.id, { kind: 'zip', label: candidate.filename || 'implementation.txt', url: '' })
+      if (!shipped.shipped) throw new Error('The download was not recorded')
+      return shipped.shipped
+    }
+    const chosen = provider ?? session.challenge.repo?.provider
+    if (!chosen) throw new Error('Choose GitHub, GitLab, or Bitbucket')
+    const shipped = await api.ship(session.id, candidate.id, { kind: target, label: chosen, url: '' }, chosen)
+    if (!shipped.shipped?.url || !/^https:\/\//.test(shipped.shipped.url)) {
+      throw new Error('The provider did not return a URL for this push')
+    }
+    return shipped.shipped
   },
   async generate({ session, roundIndex }) {
     const { candidates } = await api.generate(session.id, roundIndex)

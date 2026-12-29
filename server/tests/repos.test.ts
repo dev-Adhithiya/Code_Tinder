@@ -268,7 +268,8 @@ describe('repository provider routes', () => {
       candidateId,
       shipment: { kind: 'pr', label: 'Approach alpha', url: '' },
     })
-    expect(denied.status).toBe(401)
+    expect(denied.status).toBe(400)
+    expect(denied.data.error.message).toMatch(/GitHub access token is not saved|GitHub is not connected/)
 
     await user.put('/api/repos/github', { token: 'ghp_publish_token' })
     const shipped = await user.post(`/api/sessions/${session.data.id}/ship`, {

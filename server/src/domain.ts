@@ -12,7 +12,9 @@ import { pickDeckSize } from './deck.ts'
 import { executeSnippet } from './execution/index.ts'
 import { MemoryEngine } from './memory/engine.ts'
 import { getConnection } from './repos/store.ts'
-import { isRepoProvider, listIssues, lookupRepo, pushFile } from './repos/provider.ts'
+import { listIssues, lookupRepo } from './repos/provider.ts'
+import { pushImplementation, shipBranch } from './repos/ship.ts'
+import type { RepoProvider } from './repos/provider.ts'
 
 type Row = Record<string, unknown>
 
@@ -456,10 +458,13 @@ export class Domain {
     const challenge = mapChallenge(challengeRow)
     const previous = this.listImplementations(userId, sessionId)
     const targetCount = pickDeckSize()
-    const tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
+    const submittedOnly = roundIndex === 0 && challenge.kind === 'code' && Boolean(challenge.sourceCode)
+    if (!llmEnabled() && !submittedOnly) {
+      throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key in settings before generating implementations')
+    }
     const drafts: Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { origin: Candidate['origin']; tasteMatch?: TasteMatch }> = []
 
-    if (roundIndex === 0 && challenge.kind === 'code' && challenge.sourceCode) {
+    if (submittedOnly && challenge.sourceCode) {
       drafts.push({
         mockKey: 'user-submitted',
         title: 'Submitted code',
@@ -478,7 +483,9 @@ export class Domain {
     }
 
     let source: 'grok' | 'submitted' = 'submitted'
+    let tasteContext: Awaited<ReturnType<MemoryEngine['buildTasteContext']>> | null = null
     if (llmEnabled()) {
+      tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
       try {
         const generated = await runGrokBots({
           challenge,
@@ -502,12 +509,12 @@ export class Domain {
         if (err instanceof HttpError) throw err
         throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Grok generation failed')
       }
-    } else if (!drafts.length) {
-      throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key in settings before generating implementations')
     }
 
-    for (const draft of drafts) {
-      draft.tasteMatch = this.memory.scoreCandidate(draft, tasteContext, challenge.language)
+    if (tasteContext) {
+      for (const draft of drafts) {
+        draft.tasteMatch = this.memory.scoreCandidate(draft, tasteContext, challenge.language)
+      }
     }
 
     const raced = this.existingGeneration(userId, sessionId, roundIndex)
@@ -529,7 +536,14 @@ export class Domain {
       throw err
     }
     this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source, targetCount, tasteMatches: created.map((c) => c.tasteMatch?.score ?? null) })
-    return { candidates: created, fixture: false, source, tasteContext: { matchedMemoryCount: tasteContext.matchedMemoryCount, backendMode: tasteContext.backendMode, preferredTraits: tasteContext.preferredTraits, avoidedTraits: tasteContext.avoidedTraits } }
+    return {
+      candidates: created,
+      fixture: false,
+      source,
+      tasteContext: tasteContext
+        ? { matchedMemoryCount: tasteContext.matchedMemoryCount, backendMode: tasteContext.backendMode, preferredTraits: tasteContext.preferredTraits, avoidedTraits: tasteContext.avoidedTraits }
+        : { matchedMemoryCount: 0, backendMode: this.memory.backendMode(), preferredTraits: [], avoidedTraits: [] },
+    }
   }
 
   private saveTasteMatch(implementationId: string, match: TasteMatch) {
@@ -863,58 +877,58 @@ export class Domain {
     }))
   }
 
-  async ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
+  async shipToProvider(userId: string, sessionId: string, candidateId: string, provider: RepoProvider, kind: Shipment['kind'] = 'repo') {
     const session = this.getSession(userId, sessionId)
+    const impl = this.requireImplementation(userId, candidateId)
+    if (String(impl.session_id) !== sessionId) throw badRequest('Implementation does not belong to this session')
+    const issueNumber = session.challenge.repo?.provider === provider ? session.challenge.issue?.number : undefined
+    const suffix = candidateId.replace(/[^a-zA-Z0-9]/g, '').slice(-6) || 'code'
+    const pushed = await pushImplementation({
+      userId,
+      provider,
+      sessionNumber: session.number,
+      implementationId: candidateId,
+      title: impl.title || 'implementation',
+      filename: impl.filename || 'implementation.txt',
+      code: impl.code,
+      branch: issueNumber ? `codetinder/fix-${issueNumber}-${suffix}` : shipBranch(session.number, candidateId),
+      message: issueNumber ? `Fix #${issueNumber}: ${session.challenge.title}` : undefined,
+    })
+    return this.recordShipment(userId, sessionId, candidateId, {
+      kind: kind === 'pr' || kind === 'mr' ? kind : 'repo',
+      label: `${pushed.fullName} · ${pushed.path}`,
+      url: pushed.url,
+      branch: pushed.branch,
+      at: nowIso(),
+    })
+  }
+
+  ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
+    if (shipment.kind !== 'zip') throw badRequest('Repository shipments must be pushed through a connected provider')
+    return this.recordShipment(userId, sessionId, candidateId, {
+      kind: 'zip',
+      label: shipment.label || 'implementation.txt',
+      url: '',
+      at: shipment.at || nowIso(),
+    })
+  }
+
+  private recordShipment(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
+    this.requireSession(userId, sessionId)
     const impl = this.requireImplementation(userId, candidateId)
     if (String(impl.session_id) !== sessionId) throw badRequest('Implementation does not belong to this session')
     if (shipment.kind !== 'zip' && shipment.kind !== 'repo' && shipment.kind !== 'pr' && shipment.kind !== 'mr') {
       throw badRequest('Unsupported shipment')
     }
-
-    let recorded: Shipment = { ...shipment, at: shipment.at || nowIso() }
-    if (shipment.kind === 'zip') {
-      recorded = {
-        kind: 'zip',
-        label: shipment.label || String(impl.filename || 'implementation.txt'),
-        url: '',
-        at: recorded.at,
-      }
-    } else {
-      const repo = session.challenge.repo
-      if (!repo || !isRepoProvider(repo.provider)) throw badRequest('Connect a repository before publishing')
-      const connection = getConnection(userId, repo.provider)
-      if (!connection?.token) throw unauthorized('Save a provider token before publishing to a repository')
-      const connected = await lookupRepo(repo.provider, repo.fullName, connection.token)
-      const issueNumber = session.challenge.issue?.number
-      const branch = `codetinder/${issueNumber ? `fix-${issueNumber}` : 'export'}-${String(impl.id).slice(-6)}`
-      const path = String(impl.filename || 'implementation.txt').replace(/^\/+/, '')
-      const pushed = await pushFile({
-        provider: repo.provider,
-        fullName: connected.fullName,
-        token: connection.token,
-        branch,
-        path,
-        content: String(impl.code),
-        message: issueNumber ? `Fix #${issueNumber}: ${session.challenge.title}` : `Code Tinder export: ${session.challenge.title}`,
-        startBranch: connected.defaultBranch,
-      })
-      recorded = {
-        kind: shipment.kind,
-        label: `${connected.fullName} · ${pushed.branch}`,
-        url: pushed.url,
-        branch: pushed.branch,
-        at: nowIso(),
-      }
-    }
-
+    if (shipment.kind !== 'zip' && !/^https:\/\//.test(shipment.url)) throw badRequest('A repository push must include the provider URL')
     this.run(
       `UPDATE coding_sessions SET final_implementation_id = ?, shipped_json = ?, status = 'completed', stage = 'ship', updated_at = ? WHERE id = ?`,
       candidateId,
-      JSON.stringify(recorded),
+      JSON.stringify(shipment),
       nowIso(),
       sessionId,
     )
-    this.activity(userId, 'session.shipped', sessionId, { candidateId, simulated: false, kind: recorded.kind, url: recorded.url || null })
+    this.activity(userId, 'session.shipped', sessionId, { candidateId, simulated: false, kind: shipment.kind, url: shipment.url || null })
     return this.getSession(userId, sessionId)
   }
 
