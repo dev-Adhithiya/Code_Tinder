@@ -99,6 +99,11 @@ export const api = {
   spriteSettings: () => request<SpriteSettingsView>('/api/settings/sprite'),
   saveSpriteSettings: (body: SpriteSettingsUpdate) => request<SpriteSettingsView>('/api/settings/sprite', { method: 'PUT', body: JSON.stringify(body) }),
   testSpriteSettings: () => request<SpriteTestResult>('/api/settings/sprite/test', { method: 'POST', body: '{}' }),
+  repoConnections: () => request<{ connections: (RepoConnectionView | null)[] }>('/api/repos'),
+  connectRepo: (provider: 'github' | 'gitlab' | 'bitbucket', body: { repo: string; token?: string }) =>
+    request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}/connect`, { method: 'POST', body: JSON.stringify(body) }),
+  saveRepoToken: (provider: 'github' | 'gitlab' | 'bitbucket', body: RepoConnectionUpdate) =>
+    request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`, { method: 'PUT', body: JSON.stringify(body) }),
   memoryProfile: () => request<import('../lib/types').TasteProfile>('/api/memory/profile'),
   memoryEntries: () => request<{ entries: import('../lib/types').TasteMemoryEntry[]; profile: import('../lib/types').TasteProfile }>('/api/memory/entries'),
   ingestPr: (body: { title: string; description?: string; diff?: string; code?: string; language?: string; tags?: string[] }) =>
@@ -216,6 +221,23 @@ export interface SpriteTestResult {
   mode: 'sprite-remote'
   verdict: string
   summary: string
+}
+
+export interface RepoConnectionView {
+  provider: 'github' | 'gitlab' | 'bitbucket'
+  account: string
+  fullName: string
+  defaultBranch: string
+  language: string
+  url: string
+  hasToken: boolean
+  tokenPreview: string | null
+}
+
+export interface RepoConnectionUpdate {
+  url?: string
+  token?: string
+  clearToken?: boolean
 }
 
 export interface ImplementationVersion {

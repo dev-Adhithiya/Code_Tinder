@@ -14,3 +14,5 @@ Suggestions found during the Code Tinder audit. These are recorded only. Do not 
 8. **Visible LLM response format** — Chat-completions providers may reject `json_schema` and succeed with `json_object` or an untyped response. Show which real response format the provider accepted.
 9. **Profile and settings split** — Profile still contains account controls and, until the settings page lands, LLM settings. After settings owns providers and achievements, keep Profile limited to the account.
 10. **Test and health wording** — Several tests and health checks still expect `local-sandbox` or `local-vector`. Update them as part of the fallback removal so the suite describes the real provider modes.
+11. **Repository settings routes on this branch** — The settings page now calls `GET /api/repos`, `POST /api/repos/:provider/connect`, and `PUT /api/repos/:provider`. Those HTTP routes are owned by the fallback/provider agent and are not registered in this sidebar worktree yet.
+12. **Pixel cursor on touch devices** — The custom pixel cursor is drawn only for fine pointers. Touch screens keep the platform cursor.

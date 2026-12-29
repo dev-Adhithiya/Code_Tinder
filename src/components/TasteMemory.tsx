@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { api, ApiError, type PineconeSettingsView } from "../api/client";
+import { api, ApiError } from "../api/client";
 import type { TasteMemoryEntry, TasteProfile } from "../lib/types";
+import { useStore } from "../state/store";
 import PixelIcon from "./PixelIcon";
 import { Button, Chip } from "./ui";
 
 const LANGUAGES = ["typescript", "javascript", "python", "go", "java", "rust"];
 
 export default function TasteMemory({ compact = false }: { compact?: boolean }) {
+  const { go } = useStore();
   const [profile, setProfile] = useState<TasteProfile | null>(null);
   const [entries, setEntries] = useState<TasteMemoryEntry[]>([]);
   const [title, setTitle] = useState("");
@@ -17,7 +18,6 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const load = async () => {
     const data = await api.memoryEntries();
@@ -62,7 +62,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
           <Chip tone="lav">
             {profile?.memoryCount ?? 0} {(profile?.memoryCount ?? 0) === 1 ? "memory" : "memories"}
           </Chip>
-          <Button variant="soft" size="sm" icon="gear" onClick={() => setSettingsOpen(true)}>
+          <Button variant="soft" size="sm" icon="gear" onClick={() => go({ name: "settings" })}>
             Pinecone
           </Button>
         </div>
@@ -227,150 +227,6 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
         </div>
       )}
 
-      <PineconeSettings
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onSaved={() => void load()}
-      />
     </section>
-  );
-}
-
-function PineconeSettings({
-  open,
-  onClose,
-  onSaved,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [settings, setSettings] = useState<PineconeSettingsView | null>(null);
-  const [host, setHost] = useState("");
-  const [indexName, setIndexName] = useState("");
-  const [namespace, setNamespace] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [clearApiKey, setClearApiKey] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setError("");
-    void api
-      .pineconeSettings()
-      .then((next) => {
-        setSettings(next);
-        setHost(next.host);
-        setIndexName(next.indexName);
-        setNamespace(next.namespace);
-        setApiKey("");
-        setClearApiKey(false);
-      })
-      .catch((err) =>
-        setError(err instanceof ApiError ? err.message : "Could not load Pinecone settings"),
-      );
-  }, [open]);
-
-  if (!open) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/35 backdrop-blur-sm sm:items-center sm:p-6"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Pinecone settings"
-        onClick={(e) => e.stopPropagation()}
-        className="animate-rise max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[32px] bg-lav-50 p-5 sm:rounded-[32px] sm:p-7"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="font-pixel text-sm text-violet">MEMORY</div>
-            <h2 className="text-2xl font-black">Pinecone</h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              {settings?.configured
-                ? "Live Pinecone is active."
-                : "Local Vector is active until a key and host are saved."}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="pixel-corners grid h-10 w-10 place-items-center bg-white"
-            aria-label="Close Pinecone settings"
-          >
-            <PixelIcon name="x" size={12} />
-          </button>
-        </div>
-        <div className="mt-4 space-y-3">
-          <input
-            value={host}
-            onChange={(e) => setHost(e.target.value)}
-            aria-label="Pinecone host"
-            placeholder="index-host.svc.pinecone.io"
-            className="w-full rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
-          />
-          <input
-            value={indexName}
-            onChange={(e) => setIndexName(e.target.value)}
-            aria-label="Pinecone index"
-            placeholder="Index name"
-            className="w-full rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
-          />
-          <input
-            value={namespace}
-            onChange={(e) => setNamespace(e.target.value)}
-            aria-label="Pinecone namespace"
-            placeholder="Optional namespace"
-            className="w-full rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
-          />
-          <input
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            type="password"
-            autoComplete="off"
-            aria-label="Pinecone API key"
-            placeholder={
-              settings?.hasApiKey ? `Saved key ${settings.apiKeyPreview}` : "Pinecone API key"
-            }
-            className="w-full rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
-          />
-          <label className="flex items-center gap-2 text-sm font-bold text-ink-soft">
-            <input
-              type="checkbox"
-              checked={clearApiKey}
-              onChange={(e) => setClearApiKey(e.target.checked)}
-            />
-            Clear the stored API key
-          </label>
-        </div>
-        {error && <p className="mt-3 text-sm font-bold text-pink-deep">{error}</p>}
-        <div className="mt-5">
-          <Button
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError("");
-              try {
-                await api.savePineconeSettings({ host, indexName, namespace, apiKey, clearApiKey });
-                onSaved();
-                onClose();
-              } catch (err) {
-                setError(
-                  err instanceof ApiError ? err.message : "Could not save Pinecone settings",
-                );
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {busy ? "Saving…" : "Save settings"}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }
