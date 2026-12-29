@@ -59,9 +59,10 @@ export default function Generating({ session }: { session: Session }) {
         {isGenerating ? (round.kind === 'improvement' ? `Cooking better ${what}…` : `Generating ${what}…`) : 'Ready!'}
       </h2>
       {round.prompt && <p className="mt-2 max-w-md text-sm text-ink-soft">"{round.prompt}"</p>}
-      <div className="mt-8 flex gap-3">
-        {[0, 1, 2, 3].map((slot) => (
-          <div key={slot} className="pixel-corners relative grid h-20 w-20 place-items-center overflow-hidden bg-white/90 sm:h-24 sm:w-24">
+      <p className="mt-2 text-sm text-ink-soft">This session will line up 5 or 6 working alternatives.</p>
+      <div className="mt-8 flex flex-wrap justify-center gap-3">
+        {[0, 1, 2, 3, 4, 5].map((slot) => (
+          <div key={slot} className="pixel-corners relative grid h-16 w-16 place-items-center overflow-hidden bg-white/90 sm:h-20 sm:w-20">
             <div className="absolute inset-y-0 left-0 w-1/2 animate-scan bg-gradient-to-r from-transparent via-lav-200 to-transparent" />
             <div className="relative flex flex-col items-center gap-1.5">
               <PixelIcon name="code" size={20} className="text-violet" />

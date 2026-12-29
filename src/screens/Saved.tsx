@@ -65,7 +65,7 @@ export default function Saved() {
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <Chip tone="violet">{c.family}</Chip>
                   <DecisionBadge decision={round?.decisions[c.id]} size="sm" />
-                  {report ? <OutcomeBadge outcome={report.outcome} size="sm" /> : <Chip className="!py-0.5">Not validated</Chip>}
+                  {c.latestValidation ? <OutcomeBadge outcome={c.latestValidation.verdict} size="sm" /> : report ? <OutcomeBadge outcome={report.outcome} size="sm" /> : <Chip className="!py-0.5">Not validated</Chip>}
                 </div>
                 <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} maxLines={6} size="sm" className="mt-4" />
                 <div className="mt-4 flex flex-wrap items-center gap-2">

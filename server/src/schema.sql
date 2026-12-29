@@ -165,8 +165,72 @@ CREATE TABLE IF NOT EXISTS activity_events (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS llm_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  provider TEXT NOT NULL,
+  base_url TEXT NOT NULL,
+  model TEXT NOT NULL,
+  protocol TEXT NOT NULL,
+  api_key TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS execution_validations (
+  id TEXT PRIMARY KEY,
+  implementation_id TEXT NOT NULL REFERENCES implementations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  verdict TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  stdout TEXT NOT NULL DEFAULT '',
+  stderr TEXT NOT NULL DEFAULT '',
+  exit_code INTEGER,
+  duration_ms INTEGER NOT NULL,
+  summary TEXT NOT NULL,
+  language TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_challenges_user ON challenges(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON coding_sessions(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_impl_session ON implementations(session_id, round_idx);
 CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_events(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_auth_user ON auth_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_exec_val_impl ON execution_validations(implementation_id, created_at);
+
+CREATE TABLE IF NOT EXISTS taste_memories (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  source_id TEXT,
+  outcome TEXT NOT NULL,
+  polarity TEXT NOT NULL,
+  language TEXT,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  traits_json TEXT NOT NULL DEFAULT '[]',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  vector_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_taste_source ON taste_memories(user_id, source, source_id);
+CREATE INDEX IF NOT EXISTS idx_taste_user ON taste_memories(user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS implementation_taste_matches (
+  implementation_id TEXT PRIMARY KEY REFERENCES implementations(id) ON DELETE CASCADE,
+  score INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  matched_memory_count INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pinecone_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  api_key TEXT,
+  host TEXT,
+  index_name TEXT,
+  namespace TEXT,
+  updated_at TEXT NOT NULL
+);

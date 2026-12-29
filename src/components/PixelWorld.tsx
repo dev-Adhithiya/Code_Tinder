@@ -28,34 +28,120 @@ export function PixelCloud({ shape = 'a', tone = 'lav', px = 6, className = '', 
   )
 }
 
-/** Fixed background: drifting clouds, twinkling stars and a pastel cube cluster. */
-export function PixelBackdrop() {
-  const clouds = [
-    { top: '9%', shape: 'a', tone: 'lav', px: 7, dur: 95, delay: -20 },
-    { top: '34%', shape: 'b', tone: 'pink', px: 6, dur: 120, delay: -70 },
-    { top: '62%', shape: 'a', tone: 'sky', px: 5, dur: 140, delay: -40 },
-    { top: '20%', shape: 'b', tone: 'lav', px: 4, dur: 160, delay: -120 },
-  ] as const
-  const stars = [
-    { x: '14%', y: '22%', c: '#ffc93d' },
-    { x: '86%', y: '16%', c: '#b9a6ff' },
-    { x: '72%', y: '74%', c: '#7fd6ff' },
-    { x: '38%', y: '8%', c: '#ff9fbd' },
-    { x: '93%', y: '52%', c: '#ffc93d' },
-    { x: '26%', y: '58%', c: '#b9a6ff' },
-  ]
+type Weather = 'calm' | 'sparkle' | 'rainbow' | 'star' | 'drizzle'
+
+const PIXEL_CLOUDS = [
+  { top: '8%', shape: 'a' as const, tone: 'lav' as const, px: 7, dur: 92, delay: -18, layer: 'far' },
+  { top: '28%', shape: 'b' as const, tone: 'pink' as const, px: 6, dur: 118, delay: -64, layer: 'mid' },
+  { top: '58%', shape: 'a' as const, tone: 'sky' as const, px: 5, dur: 146, delay: -36, layer: 'near' },
+  { top: '18%', shape: 'b' as const, tone: 'lav' as const, px: 4, dur: 168, delay: -110, layer: 'far' },
+  { top: '72%', shape: 'a' as const, tone: 'pink' as const, px: 5, dur: 132, delay: -80, layer: 'mid' },
+]
+
+const SOFT_CLOUDS = [
+  { top: '6%', width: 280, height: 92, dur: 78, delay: -12, opacity: 0.55 },
+  { top: '22%', width: 220, height: 74, dur: 104, delay: -48, opacity: 0.42 },
+  { top: '48%', width: 320, height: 100, dur: 126, delay: -70, opacity: 0.38 },
+  { top: '68%', width: 190, height: 64, dur: 150, delay: -20, opacity: 0.34 },
+]
+
+const SPARKLES = [
+  { x: '12%', y: '18%', c: '#ffc93d' },
+  { x: '84%', y: '14%', c: '#b9a6ff' },
+  { x: '70%', y: '72%', c: '#7fd6ff' },
+  { x: '36%', y: '9%', c: '#ff9fbd' },
+  { x: '91%', y: '48%', c: '#ffc93d' },
+  { x: '24%', y: '56%', c: '#b9a6ff' },
+  { x: '54%', y: '28%', c: '#7fd6ff' },
+  { x: '8%', y: '74%', c: '#ff9fbd' },
+]
+
+function SoftCloud({ width, height, opacity }: { width: number; height: number; opacity: number }) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
-      {clouds.map((c, i) => (
-        <div key={i} className="absolute left-0 animate-drift" style={{ top: c.top, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}>
+    <div
+      className="sky-soft-cloud"
+      style={{ width, height, opacity }}
+    />
+  )
+}
+
+/** Fixed living sky: layered pastel clouds, pixel accents, and a calm weather cycle. */
+export function PixelBackdrop() {
+  const [weather, setWeather] = useState<Weather>('calm')
+  const [reduced, setReduced] = useState(false)
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setReduced(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    if (reduced) {
+      setWeather('calm')
+      return
+    }
+    const cycle: Weather[] = ['sparkle', 'rainbow', 'star', 'drizzle']
+    let i = 0
+    let hide = 0
+    const tick = window.setInterval(() => {
+      setWeather(cycle[i % cycle.length])
+      i += 1
+      window.clearTimeout(hide)
+      hide = window.setTimeout(() => setWeather('calm'), 2800)
+    }, 14000)
+    return () => {
+      window.clearInterval(tick)
+      window.clearTimeout(hide)
+    }
+  }, [reduced])
+
+  return (
+    <div className="sky-stage pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
+      <div className="sky-wash" />
+      <div className="sky-sun" />
+      {SOFT_CLOUDS.map((c, i) => (
+        <div
+          key={`soft-${i}`}
+          className={`absolute left-0 ${reduced ? '' : 'animate-drift-slow'}`}
+          style={{ top: c.top, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}
+        >
+          <SoftCloud width={c.width} height={c.height} opacity={c.opacity} />
+        </div>
+      ))}
+      {PIXEL_CLOUDS.map((c, i) => (
+        <div
+          key={`pixel-${i}`}
+          className={`absolute left-0 ${reduced ? '' : c.layer === 'far' ? 'animate-drift-slow' : 'animate-drift'}`}
+          style={{ top: c.top, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}
+        >
           <PixelCloud shape={c.shape} tone={c.tone} px={c.px} className="opacity-90" />
         </div>
       ))}
-      {stars.map((s, i) => (
-        <svg key={i} viewBox="0 0 5 5" width="16" height="16" shapeRendering="crispEdges" className="absolute animate-twinkle" style={{ left: s.x, top: s.y, animationDelay: `${i * 0.45}s` }}>
+      {SPARKLES.map((s, i) => (
+        <svg
+          key={`spark-${i}`}
+          viewBox="0 0 5 5"
+          width="14"
+          height="14"
+          shapeRendering="crispEdges"
+          className={`absolute ${reduced ? 'opacity-50' : weather === 'sparkle' ? 'animate-twinkle' : 'animate-twinkle-soft'}`}
+          style={{ left: s.x, top: s.y, animationDelay: `${i * 0.35}s` }}
+        >
           <path d="M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z" fill={s.c} />
         </svg>
       ))}
+      {weather === 'rainbow' && !reduced && <div className="sky-rainbow" />}
+      {weather === 'star' && !reduced && <div className="sky-shooting-star" />}
+      {weather === 'drizzle' && !reduced && (
+        <div className="sky-drizzle">
+          {Array.from({ length: 14 }, (_, i) => (
+            <span key={i} style={{ left: `${6 + i * 6.5}%`, animationDelay: `${(i % 5) * 0.18}s` }} />
+          ))}
+        </div>
+      )}
       <CubeCluster className="absolute -bottom-6 -left-6 hidden w-[320px] opacity-80 lg:block" />
       <CubeCluster className="absolute -right-10 -bottom-8 hidden w-[240px] -scale-x-100 opacity-60 xl:block" />
     </div>

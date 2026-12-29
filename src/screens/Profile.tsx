@@ -1,13 +1,17 @@
+import { useState } from 'react'
 import { useStore } from '../state/store'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import PixelIcon from '../components/PixelIcon'
 import Mascot from '../components/Mascot'
 import { Button, SectionTitle, toneSoft } from '../components/ui'
 import { api } from '../api/client'
+import LlmSettings from '../components/LlmSettings'
+import TasteMemory from '../components/TasteMemory'
 
 export default function Profile() {
   const { state, dispatch, reload } = useStore()
   const unlocked = ACHIEVEMENTS.filter((a) => state.achievements[a.id]).length
+  const [llmOpen, setLlmOpen] = useState(false)
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div className="soft-card flex flex-col items-center gap-5 rounded-[32px] p-6 sm:flex-row">
@@ -54,6 +58,8 @@ export default function Profile() {
         </div>
       </section>
 
+      <TasteMemory compact />
+
       <section className="soft-card rounded-[28px] p-5">
         <SectionTitle title="Settings" />
         <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/80 p-4">
@@ -76,10 +82,13 @@ export default function Profile() {
             <div className="font-black">Data mode: Live persistence</div>
             <div className="text-sm text-ink-soft">
               Account, challenges, sessions, decisions, saved implementations and versions are stored on the server.
-              Generation uses Grok bots when the server is configured. Otherwise it uses labelled fixtures. Repo access, testing and PR creation still use development fixtures.
+              Generation uses the configured LLM provider when an API key is saved. Otherwise it uses labelled fixtures. Repo access, testing and PR creation still use development fixtures.
             </div>
           </div>
           <div className="flex gap-2">
+            <Button variant="soft" icon="gear" onClick={() => setLlmOpen(true)}>
+              LLM settings
+            </Button>
             <Button
               variant="soft"
               icon="trash"
@@ -104,6 +113,7 @@ export default function Profile() {
           </div>
         </div>
       </section>
+      <LlmSettings open={llmOpen} onClose={() => setLlmOpen(false)} />
     </div>
   )
 }

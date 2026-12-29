@@ -1,10 +1,14 @@
-import { config, grokEnabled } from './config.ts'
+import { config } from './config.ts'
+import { llmEnabled, publicLlmSettings, updateLlmSettings } from './llm/settings.ts'
+import { memoryBackendMode, publicPineconeSettings, updatePineconeSettings } from './memory/settings.ts'
+import { testLlmConnection } from './grok/client.ts'
+import { executionMode } from './execution/index.ts'
 import { clearSessionCookie, parseCookies, setSessionCookie } from './cookies.ts'
 import { Domain } from './domain.ts'
 import { badRequest, tooMany, unauthorized } from './errors.ts'
 import type { Ctx, Router } from './http.ts'
 import { rateLimit } from './rateLimit.ts'
-import { asObject, DECISIONS, email, oneOf, optionalStr, str } from './validate.ts'
+import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from './validate.ts'
 import type { Decision, Shipment, ValidationReport } from '../../src/lib/types.ts'
 
 function ip(ctx: Ctx) {
@@ -16,7 +20,51 @@ function tokenOf(ctx: Ctx) {
 }
 
 export function registerRoutes(router: Router, domain: Domain) {
-  router.get('/api/health', () => ({ ok: true, phase: 3, generation: grokEnabled() ? 'grok' : 'fixture' }), false)
+  router.get('/api/health', () => {
+    let db: 'ok' | 'error' = 'ok'
+    try {
+      domain.db.prepare('SELECT 1 AS ok').get()
+    } catch {
+      db = 'error'
+    }
+    const llm = publicLlmSettings()
+    const generation = llmEnabled() ? 'grok' : 'fixture'
+    return {
+      ok: db === 'ok',
+      status: db === 'ok' ? 'ready' : 'degraded',
+      db,
+      phase: 6,
+      generation,
+      provider: llmEnabled() ? llm.provider : null,
+      model: llmEnabled() ? llm.model : null,
+      llm: {
+        mode: generation,
+        provider: llmEnabled() ? llm.provider : null,
+        model: llmEnabled() ? llm.model : null,
+      },
+      execution: executionMode(),
+      memory: memoryBackendMode(),
+    }
+  }, false)
+
+  router.get('/api/settings/llm', () => publicLlmSettings())
+
+  router.put('/api/settings/llm', (ctx) => {
+    if (!rateLimit(`llm-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    return updateLlmSettings(asObject(ctx.body ?? {}))
+  })
+
+  router.post('/api/settings/llm/test', async (ctx) => {
+    if (!rateLimit(`llm-test:${ctx.userId}`, 20, 15 * 60_000)) throw tooMany()
+    return testLlmConnection()
+  })
+
+  router.get('/api/settings/pinecone', () => publicPineconeSettings())
+
+  router.put('/api/settings/pinecone', (ctx) => {
+    if (!rateLimit(`pinecone-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    return updatePineconeSettings(asObject(ctx.body ?? {}))
+  })
 
   router.post(
     '/api/auth/register',
@@ -131,11 +179,16 @@ export function registerRoutes(router: Router, domain: Domain) {
     return domain.restoreVersion(ctx.userId!, ctx.params.id, version)
   })
   router.post('/api/implementations/:id/validate', (ctx) => domain.validateFixture(ctx.userId!, ctx.params.id))
+  router.post('/api/implementations/:id/validations', async (ctx) => {
+    if (!rateLimit(`exec:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    return domain.validateExecution(ctx.userId!, ctx.params.id)
+  })
+  router.get('/api/implementations/:id/validations', (ctx) => ({ validations: domain.listValidations(ctx.userId!, ctx.params.id) }))
   router.post('/api/implementations/:id/reports', (ctx) => {
     const impl = domain.getImplementation(ctx.userId!, ctx.params.id)
     const report = asObject(ctx.body) as unknown as ValidationReport
     if (!report.outcome || !Array.isArray(report.tests)) throw badRequest('report is invalid')
-    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, { ...report, candidateId: impl.id, simulated: true })
+    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, { ...report, candidateId: impl.id, simulated: report.simulated !== false })
   })
 
   router.get('/api/saved', (ctx) => ({ saved: domain.listSaved(ctx.userId!) }))
@@ -144,6 +197,26 @@ export function registerRoutes(router: Router, domain: Domain) {
     return { saved: domain.save(ctx.userId!, str(body.implementationId, 'implementationId'), body.via === 'details' ? 'details' : 'swipe') }
   })
   router.delete('/api/saved/:id', (ctx) => ({ saved: domain.unsave(ctx.userId!, ctx.params.id) }))
+
+  router.post('/api/memory/ingest-pr', async (ctx) => {
+    if (!rateLimit(`memory:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    const body = asObject(ctx.body ?? {})
+    const language = body.language == null || body.language === '' ? null : oneOf(body.language, 'language', LANGUAGES)
+    const memory = await domain.memory.ingestPastPr({
+      userId: ctx.userId!,
+      title: str(body.title, 'title', { min: 3, max: 160 }),
+      description: optionalStr(body.description, 'description', 8000) ?? undefined,
+      diff: optionalStr(body.diff, 'diff', 100_000) ?? undefined,
+      code: optionalStr(body.code, 'code', 100_000) ?? undefined,
+      language,
+      tags: Array.isArray(body.tags) ? body.tags.map(String).slice(0, 8) : undefined,
+    })
+    return { entry: domain.memory.publicEntry(memory), profile: domain.memory.profile(ctx.userId!) }
+  })
+  router.get('/api/memory/profile', (ctx) => domain.memory.profile(ctx.userId!))
+  router.get('/api/memory/entries', (ctx) => ({ entries: domain.memory.listEntries(ctx.userId!), profile: domain.memory.profile(ctx.userId!) }))
+  router.delete('/api/memory/entries/:id', async (ctx) => domain.memory.deleteEntry(ctx.userId!, ctx.params.id))
+  router.delete('/api/memory/reset', async (ctx) => domain.memory.reset(ctx.userId!))
 
   router.get('/api/activity', (ctx) => ({ events: domain.listActivity(ctx.userId!) }))
   router.put('/api/achievements', (ctx) => {

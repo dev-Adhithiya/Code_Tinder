@@ -23,7 +23,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ ok: boolean; phase: number; generation: 'grok' | 'fixture' }>('/api/health'),
+  health: () =>
+    request<{
+      ok: boolean
+      status?: 'ready' | 'degraded'
+      db?: 'ok' | 'error'
+      phase: number
+      generation: 'grok' | 'fixture'
+      provider: string | null
+      model: string | null
+      execution: 'sprite-remote' | 'local-sandbox'
+      memory: 'pinecone' | 'local-vector'
+    }>('/api/health'),
+  llmSettings: () => request<LlmSettingsView>('/api/settings/llm'),
+  saveLlmSettings: (body: LlmSettingsUpdate) => request<LlmSettingsView>('/api/settings/llm', { method: 'PUT', body: JSON.stringify(body) }),
+  testLlmSettings: () => request<LlmTestResult>('/api/settings/llm/test', { method: 'POST', body: '{}' }),
   me: () => request<{ user: AuthUser; preferences: Preferences }>('/api/auth/me'),
   register: (body: { email: string; password: string; name: string }) =>
     request<{ user: AuthUser }>('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
@@ -54,6 +68,13 @@ export const api = {
     request(`/api/sessions/${sessionId}/rounds/${round}/validate`, { method: 'POST', body: JSON.stringify({ ids }) }),
   validate: (implementationId: string) =>
     request<import('../lib/types').ValidationReport>(`/api/implementations/${implementationId}/validate`, { method: 'POST', body: '{}' }),
+  executeValidation: (implementationId: string) =>
+    request<{ validation: import('../lib/types').ExecutionValidation; implementation: import('../lib/types').Candidate; report: import('../lib/types').ValidationReport }>(
+      `/api/implementations/${implementationId}/validations`,
+      { method: 'POST', body: '{}' },
+    ),
+  validations: (implementationId: string) =>
+    request<{ validations: import('../lib/types').ExecutionValidation[] }>(`/api/implementations/${implementationId}/validations`),
   save: (implementationId: string, via: 'swipe' | 'details') =>
     request('/api/saved', { method: 'POST', body: JSON.stringify({ implementationId, via }) }),
   unsave: (implementationId: string) => request(`/api/saved/${implementationId}`, { method: 'DELETE' }),
@@ -73,6 +94,14 @@ export const api = {
     request(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment }) }),
   achievements: (achievements: Record<string, string>) =>
     request('/api/achievements', { method: 'PUT', body: JSON.stringify({ achievements }) }),
+  pineconeSettings: () => request<PineconeSettingsView>('/api/settings/pinecone'),
+  savePineconeSettings: (body: PineconeSettingsUpdate) => request<PineconeSettingsView>('/api/settings/pinecone', { method: 'PUT', body: JSON.stringify(body) }),
+  memoryProfile: () => request<import('../lib/types').TasteProfile>('/api/memory/profile'),
+  memoryEntries: () => request<{ entries: import('../lib/types').TasteMemoryEntry[]; profile: import('../lib/types').TasteProfile }>('/api/memory/entries'),
+  ingestPr: (body: { title: string; description?: string; diff?: string; code?: string; language?: string; tags?: string[] }) =>
+    request<{ entry: import('../lib/types').TasteMemoryEntry; profile: import('../lib/types').TasteProfile }>('/api/memory/ingest-pr', { method: 'POST', body: JSON.stringify(body) }),
+  deleteMemory: (id: string) => request<{ ok: boolean; id: string }>(`/api/memory/entries/${id}`, { method: 'DELETE' }),
+  resetMemory: () => request<{ ok: boolean; deleted: number; profile: import('../lib/types').TasteProfile }>('/api/memory/reset', { method: 'DELETE' }),
 }
 
 export interface AuthUser {
@@ -99,6 +128,69 @@ export interface Bootstrap {
   candidates: Record<string, import('../lib/types').Candidate>
   saved: import('../lib/types').SavedItem[]
   achievements: Record<string, string>
+}
+
+export type LlmProtocol = 'responses' | 'chat_completions'
+export type LlmProviderId = 'xai' | 'nvidia-nim' | 'gemini' | 'groq' | 'openrouter' | 'cloudflare' | 'zai' | 'custom'
+
+export interface LlmPresetView {
+  id: LlmProviderId
+  name: string
+  description: string
+  defaultBaseUrl: string
+  defaultModel: string
+  protocol: LlmProtocol
+  suggestedModels: string[]
+  baseUrlEditable: boolean
+  keyHint: string
+}
+
+export interface LlmSettingsView {
+  provider: LlmProviderId
+  providerName: string
+  baseUrl: string
+  model: string
+  protocol: LlmProtocol
+  hasApiKey: boolean
+  apiKeyPreview: string | null
+  source: 'runtime' | 'env'
+  presets: LlmPresetView[]
+}
+
+export interface LlmSettingsUpdate {
+  provider?: LlmProviderId
+  baseUrl?: string
+  model?: string
+  protocol?: LlmProtocol
+  apiKey?: string
+  clearApiKey?: boolean
+}
+
+export interface LlmTestResult {
+  ok: boolean
+  status: number
+  message: string
+  model?: string
+  provider?: string
+}
+
+export interface PineconeSettingsView {
+  hasApiKey: boolean
+  apiKeyPreview: string | null
+  host: string
+  indexName: string
+  namespace: string
+  source: 'runtime' | 'env'
+  backendMode: 'pinecone' | 'local-vector'
+  configured: boolean
+}
+
+export interface PineconeSettingsUpdate {
+  apiKey?: string
+  clearApiKey?: boolean
+  host?: string
+  indexName?: string
+  namespace?: string
 }
 
 export interface ImplementationVersion {

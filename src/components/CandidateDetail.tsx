@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../state/store'
 import { api, type ImplementationVersion } from '../api/client'
+import type { ExecutionValidation } from '../lib/types'
 import CodeBlock from './CodeBlock'
 import PixelIcon from './PixelIcon'
 import { Button, Chip, DecisionBadge, OutcomeBadge, SimulatedTag } from './ui'
@@ -12,6 +13,9 @@ export default function CandidateDetail() {
   const { state, dispatch, go } = useStore()
   const c = state.detailId ? state.candidates[state.detailId] : null
   const [versions, setVersions] = useState<ImplementationVersion[]>([])
+  const [validations, setValidations] = useState<ExecutionValidation[]>([])
+  const [validating, setValidating] = useState(false)
+  const [validateError, setValidateError] = useState('')
   useEffect(() => {
     if (!c) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && dispatch({ type: 'DETAIL', id: null })
@@ -24,12 +28,14 @@ export default function CandidateDetail() {
       return
     }
     void api.versions(c.id).then((res) => setVersions(res.versions)).catch(() => setVersions([]))
+    void api.validations(c.id).then((res) => setValidations(res.validations)).catch(() => setValidations([]))
   }, [c?.id, c?.code])
   if (!c) return null
   const session = state.sessions[c.sessionId]
   const round = session?.rounds[c.roundIndex]
   const decision = round?.decisions[c.id]
   const report = round?.reports[c.id]
+  const latest = validations[0] ?? c.latestValidation
   const saved = state.saved.some((s) => s.candidateId === c.id)
   const parent = c.parentId ? state.candidates[c.parentId] : null
   const close = () => dispatch({ type: 'DETAIL', id: null })
@@ -48,7 +54,8 @@ export default function CandidateDetail() {
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Chip tone="violet">{c.family}</Chip>
               {decision && <DecisionBadge decision={decision} size="sm" />}
-              {report && <OutcomeBadge outcome={report.outcome} size="sm" />}
+              {latest ? <OutcomeBadge outcome={latest.verdict} size="sm" /> : report && <OutcomeBadge outcome={report.outcome} size="sm" />}
+              {c.tasteMatch && c.tasteMatch.matchedMemoryCount > 0 && <Chip tone="mint">Taste {c.tasteMatch.score}</Chip>}
             </div>
             <h2 className="text-2xl font-black tracking-tight">{c.title}</h2>
             <p className="mt-1 text-ink-soft">{c.summary}</p>
@@ -59,7 +66,7 @@ export default function CandidateDetail() {
         </div>
 
         <PreviewFrame candidate={c} height={280} devices className="mt-5" />
-        <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} className="mt-4" />
+        <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} className="cursor-inspect mt-4" />
         <details className="mt-3 rounded-[22px] bg-white/70 p-4">
           <summary className="cursor-pointer font-black">Edit and snapshot</summary>
           <textarea
@@ -129,20 +136,66 @@ export default function CandidateDetail() {
           </div>
         </div>
 
+        <div className="mt-4 rounded-[22px] bg-white/80 p-4">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="font-black">Execution validation</span>
+            {latest && <OutcomeBadge outcome={latest.verdict} size="sm" />}
+            <Button
+              size="sm"
+              variant="soft"
+              icon="flask"
+              className="ml-auto"
+              disabled={validating}
+              onClick={async () => {
+                setValidating(true)
+                setValidateError('')
+                try {
+                  const res = await api.executeValidation(c.id)
+                  dispatch({ type: 'UPSERT_CANDIDATE', candidate: res.implementation })
+                  setValidations((prev) => [res.validation, ...prev.filter((v) => v.id !== res.validation.id)])
+                  if (session) dispatch({ type: 'REPORT', sessionId: session.id, roundIndex: c.roundIndex, report: res.report })
+                } catch (err) {
+                  setValidateError(err instanceof Error ? err.message : 'Validation failed')
+                } finally {
+                  setValidating(false)
+                }
+              }}
+            >
+              {validating ? 'Running…' : latest ? 'Run again' : 'Run validation'}
+            </Button>
+          </div>
+          {validateError && <p className="mb-2 text-sm font-bold text-pink-deep">{validateError}</p>}
+          {latest ? (
+            <div className="space-y-3">
+              <p className="text-sm text-ink-soft">{latest.summary}</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-ink-faint">
+                <span>Mode <span className="text-ink">{latest.mode}</span></span>
+                <span>Duration <span className="text-ink">{latest.durationMs} ms</span></span>
+                <span>Exit <span className="text-ink">{latest.exitCode ?? '—'}</span></span>
+                {latest.language && <span>Language <span className="text-ink">{latest.language}</span></span>}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <pre className="max-h-40 overflow-auto break-all rounded-2xl bg-code p-3 font-mono text-xs text-white whitespace-pre-wrap">{latest.stdout || 'No stdout'}</pre>
+                <pre className="max-h-40 overflow-auto break-all rounded-2xl bg-code p-3 font-mono text-xs text-white whitespace-pre-wrap">{latest.stderr || 'No stderr'}</pre>
+              </div>
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 text-sm text-ink-faint">
+              <PixelIcon name="flask" size={12} /> Run validation to execute this implementation and record SURVIVED, BROKE, or UNCLEAR.
+            </p>
+          )}
+        </div>
+
         {report ? (
           <div className="mt-4 rounded-[22px] bg-white/80 p-4">
             <div className="mb-2 flex items-center gap-2">
               <span className="font-black">Test report</span>
-              <SimulatedTag />
+              {report.simulated && <SimulatedTag />}
             </div>
             <p className="mb-3 text-sm text-ink-soft">{report.summary}</p>
             <TestTable tests={report.tests} />
           </div>
-        ) : (
-          <p className="mt-4 flex items-center gap-2 text-sm text-ink-faint">
-            <PixelIcon name="lock" size={12} /> Test results stay hidden until you test it.
-          </p>
-        )}
+        ) : null}
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <Button

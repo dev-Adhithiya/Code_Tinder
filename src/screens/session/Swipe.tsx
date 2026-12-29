@@ -5,7 +5,7 @@ import type { Candidate, Decision, Session } from '../../lib/types'
 import CodeBlock from '../../components/CodeBlock'
 import Mascot, { type Mood } from '../../components/Mascot'
 import PixelIcon from '../../components/PixelIcon'
-import { Button, Chip, DECISIONS } from '../../components/ui'
+import { Button, Chip, DECISIONS, OutcomeBadge } from '../../components/ui'
 
 const REACTIONS: Record<Decision, { msg: string; mood: Mood }> = {
   like: { msg: 'Ooh, a crush! Tests come later.', mood: 'cheer' },
@@ -93,7 +93,7 @@ export default function Swipe({ session }: { session: Session }) {
   const dragMood: Mood | null = hint === 'like' ? 'cheer' : hint === 'reject' ? 'concerned' : null
 
   return (
-    <div className="mx-auto max-w-[620px]">
+    <div className="mx-auto max-w-[620px] pb-16 lg:pb-0">
       <div className="relative">
         {cands.slice(idx + 1, idx + 3).map((c, i) => (
           <div
@@ -130,6 +130,10 @@ export default function Swipe({ session }: { session: Session }) {
                 {current.origin === 'fixture' && <Chip tone="sun">Fixture</Chip>}
                 {current.origin === 'generated' && <Chip tone="violet">Grok</Chip>}
                 {current.origin === 'user' && <Chip tone="mint">Submitted</Chip>}
+                {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
+                  <Chip tone={current.tasteMatch.score >= 60 ? 'mint' : 'lav'}>Taste {current.tasteMatch.score}</Chip>
+                )}
+                {current.latestValidation && <OutcomeBadge outcome={current.latestValidation.verdict} size="sm" />}
                 {current.parentId && (
                   <Chip tone="mint" icon="branch">
                     Improved
@@ -138,6 +142,9 @@ export default function Swipe({ session }: { session: Session }) {
               </div>
               <h2 className="text-2xl font-black tracking-tight sm:text-[28px]">{current.title}</h2>
               <p className="mt-1 text-ink-soft">{current.summary}</p>
+              {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
+                <p className="mt-1 text-xs font-bold text-ink-faint">{current.tasteMatch.reason}</p>
+              )}
             </div>
             <button
               onClick={() => dispatch({ type: 'DETAIL', id: current.id })}
@@ -159,19 +166,20 @@ export default function Swipe({ session }: { session: Session }) {
         </article>
       </div>
 
-      <div className="relative z-20 mt-7 flex items-center justify-center gap-3 sm:gap-4">
+      <div className="sticky bottom-[5.6rem] z-20 mt-5 flex items-center justify-center gap-3 rounded-full bg-white/55 px-3 py-2 backdrop-blur-md sm:gap-4 lg:static lg:bottom-auto lg:mt-7 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
         <ActionBtn d="skip" onClick={() => decide('skip')} />
         <ActionBtn d="reject" onClick={() => decide('reject')} />
         <ActionBtn d="save" onClick={() => decide('save')} />
         <ActionBtn d="like" big onClick={() => decide('like')} />
       </div>
 
-      <div className="mt-6 flex items-center justify-center gap-4">
+      <div className="mt-4 flex items-center justify-center gap-4 lg:mt-6">
         <Mascot
           size={64}
           lean={lean}
-          mood={dragMood ?? (reaction ? REACTIONS[reaction].mood : 'happy')}
-          message={reaction ? REACTIONS[reaction].msg : 'Tap me for help!'}
+          mood={dragMood ?? (reaction ? REACTIONS[reaction].mood : current.tasteMatch && current.tasteMatch.score >= 60 ? 'cheer' : 'happy')}
+          reaction={reaction ?? (hint === 'like' || hint === 'reject' || hint === 'save' || hint === 'skip' ? hint : current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && current.tasteMatch.score >= 60 ? 'taste' : null)}
+          message={reaction ? REACTIONS[reaction].msg : hint === 'like' ? 'This one looks like a match!' : hint === 'reject' ? 'Passing on this one?' : current.tasteMatch && current.tasteMatch.score >= 60 ? 'This one matches your taste!' : 'Tap me for help!'}
           topics={[
             { label: `What's ${current.title} about?`, answer: `${current.summary} ${current.difference}` },
             { label: 'What is it good at?', answer: current.strengths.join('. ') + '.', pose: 'cheer' },
@@ -215,7 +223,7 @@ function ActionBtn({ d, onClick, big }: { d: Decision; onClick: () => void; big?
       onClick={onClick}
       aria-label={`${meta.verb} (${meta.dir}, ${meta.key} key)`}
       title={`${meta.verb} · ${meta.key}`}
-      className={`btn-3d grid place-items-center rounded-full bg-gradient-to-b ${style} ${big ? 'h-20 w-20 sm:h-24 sm:w-24' : 'h-14 w-14 sm:h-16 sm:w-16'}`}
+      className={`btn-3d hover-lift grid place-items-center rounded-full bg-gradient-to-b ${style} ${big ? 'h-20 w-20 sm:h-24 sm:w-24' : 'h-14 w-14 sm:h-16 sm:w-16'}`}
     >
       <PixelIcon name={meta.icon} size={big ? 34 : 22} />
     </button>
@@ -258,9 +266,11 @@ function CardBody({ c, tab, setTab }: { c: Candidate; tab: 'preview' | 'code'; s
         ))}
       </div>
       {tab === 'preview' ? (
-        <PreviewFrame candidate={c} height={236} />
+        <PreviewFrame candidate={c} height={188} />
       ) : (
-        <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} maxLines={11} size="sm" />
+        <div className="cursor-inspect">
+          <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} maxLines={11} size="sm" />
+        </div>
       )}
     </div>
   )

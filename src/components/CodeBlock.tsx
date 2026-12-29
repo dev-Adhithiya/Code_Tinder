@@ -65,7 +65,7 @@ export default function CodeBlock({
   const adds = lang === 'diff' ? all.filter((l) => l.startsWith('+')).length : 0
   const dels = lang === 'diff' ? all.filter((l) => l.startsWith('-')).length : 0
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-code shadow-[0_14px_30px_-16px_rgba(29,26,49,0.8)] ${className}`}>
+    <div className={`cursor-inspect relative overflow-hidden rounded-2xl bg-code shadow-[0_14px_30px_-16px_rgba(29,26,49,0.8)] ${className}`}>
       {chrome && (
         <div className="flex items-center gap-1.5 border-b border-white/5 bg-code-2 px-4 py-2.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b81]" />

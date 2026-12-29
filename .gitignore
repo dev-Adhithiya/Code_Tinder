@@ -7,6 +7,9 @@ dist/
 build/
 .cache/
 .env*
+!.env.example
+llm-settings.json
+.llm-settings.json
 .vite/
 vite.config.*.timestamp-*
 *.tsbuildinfo

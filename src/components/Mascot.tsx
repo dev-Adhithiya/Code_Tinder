@@ -8,10 +8,12 @@ import laptop from '../assets/mascot/laptop.webp'
 import coffee from '../assets/mascot/coffee.webp'
 import walk from '../assets/mascot/walk.webp'
 import { useOptionalStore } from '../state/store'
+import type { Decision, Outcome } from '../lib/types'
 import PixelIcon from './PixelIcon'
 
 export type Mood = 'happy' | 'cheer' | 'concerned' | 'thinking'
 export type Pose = 'idle' | 'wave' | 'think' | 'explain' | 'cheer' | 'laptop' | 'coffee' | 'walk'
+export type MascotReaction = Decision | Outcome | 'taste'
 export interface Topic {
   label: string
   answer: string
@@ -35,6 +37,26 @@ const pickAction = (prev?: Pose) => {
   return pool[0]
 }
 const moodPose: Record<Mood, Pose> = { happy: 'idle', cheer: 'cheer', concerned: 'think', thinking: 'think' }
+const REACTION_POSE: Record<MascotReaction, Pose> = {
+  like: 'cheer',
+  reject: 'think',
+  save: 'wave',
+  skip: 'idle',
+  SURVIVED: 'cheer',
+  BROKE: 'think',
+  UNCLEAR: 'think',
+  taste: 'explain',
+}
+const REACTION_ANIM: Record<MascotReaction, string> = {
+  like: 'animate-hop',
+  reject: 'animate-wiggle',
+  save: 'animate-float',
+  skip: 'animate-bob',
+  SURVIVED: 'animate-hop',
+  BROKE: 'animate-wiggle',
+  UNCLEAR: 'animate-talk',
+  taste: 'animate-float',
+}
 
 const DEFAULT_TOPICS: Topic[] = [
   {
@@ -62,6 +84,7 @@ export default function Mascot({
   dialogSide = 'top',
   ambient = false,
   walkRange = 0,
+  reaction = null,
 }: {
   message?: string
   mood?: Mood
@@ -81,6 +104,8 @@ export default function Mascot({
   ambient?: boolean
   /** Max horizontal travel in px while walking in ambient mode. */
   walkRange?: number
+  /** Brief expressive reaction to a swipe, verdict, or taste-match highlight. */
+  reaction?: MascotReaction | null
 }) {
   const store = useOptionalStore()
   const mascotOn = store?.state.settings.mascot ?? true
@@ -204,25 +229,27 @@ export default function Mascot({
     later(() => setGesture((g) => (g === 'wave' ? null : g)), 1200)
   }
 
-  const pose: Pose = gesture ?? (open ? undefined : act?.pose) ?? poseProp ?? moodPose[mood]
+  const pose: Pose = gesture ?? (reaction ? REACTION_POSE[reaction] : undefined) ?? (open ? undefined : act?.pose) ?? poseProp ?? moodPose[mood]
   const walking = pose === 'walk'
   const list = [...(topics ?? []), ...DEFAULT_TOPICS].slice(0, 4)
   const rotY = tilt.x + lean * 18
   const anim = talking
     ? 'animate-talk'
-    : pose === 'wave'
-      ? 'animate-wave'
-      : pose === 'cheer'
-        ? 'animate-float'
-        : pose === 'walk'
-          ? 'animate-step'
-          : pose === 'laptop'
-            ? 'animate-type'
-            : pose === 'coffee'
-              ? 'animate-sip'
-              : mood === 'concerned'
-                ? 'animate-wiggle'
-                : 'animate-bob'
+    : reaction
+      ? REACTION_ANIM[reaction]
+      : pose === 'wave'
+        ? 'animate-wave'
+        : pose === 'cheer'
+          ? 'animate-float'
+          : pose === 'walk'
+            ? 'animate-step'
+            : pose === 'laptop'
+              ? 'animate-type'
+              : pose === 'coffee'
+                ? 'animate-sip'
+                : mood === 'concerned'
+                  ? 'animate-wiggle'
+                  : 'animate-breathe'
 
   const figure = (
     <div
@@ -251,9 +278,19 @@ export default function Mascot({
               alt=""
               draggable={false}
               className="absolute inset-0 h-full w-full select-none transition-opacity duration-200"
-              style={{ opacity: p === pose ? 1 : 0, filter: 'drop-shadow(0 12px 12px rgba(91,61,216,0.22))' }}
+              style={{
+                opacity: p === pose ? 1 : 0,
+                animation: p === pose ? 'mascot-glow 2.8s ease-in-out infinite' : undefined,
+                filter: reaction === 'taste' || reaction === 'SURVIVED' || reaction === 'like'
+                  ? 'drop-shadow(0 12px 12px rgba(91,61,216,0.22)) drop-shadow(0 0 14px rgba(63,207,152,0.55))'
+                  : reaction === 'BROKE' || reaction === 'reject'
+                    ? 'drop-shadow(0 12px 12px rgba(91,61,216,0.22)) drop-shadow(0 0 12px rgba(255,79,128,0.4))'
+                    : 'drop-shadow(0 12px 12px rgba(91,61,216,0.22))',
+              }}
             />
           ))}
+          <span className="mascot-antenna left-[18%] top-[8%]" aria-hidden />
+          <span className="mascot-antenna right-[18%] top-[8%]" style={{ animationDelay: '0.4s' }} aria-hidden />
           {pose === 'coffee' && <Steam />}
         </div>
         </div>

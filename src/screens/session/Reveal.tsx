@@ -6,7 +6,7 @@ import Mascot from '../../components/Mascot'
 import PixelIcon from '../../components/PixelIcon'
 import CodeBlock from '../../components/CodeBlock'
 import PreviewFrame, { hasPreview } from '../../components/Preview'
-import { Button, DecisionBadge, OutcomeBadge, SimulatedTag } from '../../components/ui'
+import { Button, DecisionBadge, OutcomeBadge } from '../../components/ui'
 
 /** Results: which options work, best pick first. */
 export default function Reveal({ session }: { session: Session }) {
@@ -39,6 +39,7 @@ export default function Reveal({ session }: { session: Session }) {
           size={96}
           greet={!!best}
           mood={best ? 'cheer' : 'thinking'}
+          reaction={best ? 'SURVIVED' : failed[0]?.outcome ?? 'UNCLEAR'}
           bubble="none"
           topics={[
             best
@@ -57,9 +58,7 @@ export default function Reveal({ session }: { session: Session }) {
             {passing.length} of {tested} tested options work. <span className="text-ink-faint">Tap Bit for advice.</span>
           </p>
         </div>
-        <div className="sm:ml-auto">
-          <SimulatedTag />
-        </div>
+        <div className="sm:ml-auto text-xs font-bold text-ink-faint">Sandbox verdicts</div>
       </div>
 
       {best && (
