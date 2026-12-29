@@ -8,6 +8,7 @@ import Saved from './screens/Saved'
 import History from './screens/History'
 import Insights from './screens/Insights'
 import Profile from './screens/Profile'
+import Settings from './screens/Settings'
 import SessionScreen from './screens/session/SessionScreen'
 import CompareView from './screens/session/CompareView'
 import Auth from './screens/Auth'
@@ -26,6 +27,7 @@ function Router() {
         {r.name === 'history' && <History />}
         {r.name === 'insights' && <Insights />}
         {r.name === 'profile' && <Profile />}
+        {r.name === 'settings' && <Settings />}
         {r.name === 'compare' && (
           <div className="mx-auto max-w-[1400px]">
             <CompareView ids={r.ids} back={r.back} />
