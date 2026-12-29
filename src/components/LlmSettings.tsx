@@ -1,66 +1,74 @@
-import { useEffect, useState } from 'react'
-import { api, ApiError, type LlmProtocol, type LlmProviderId, type LlmSettingsView } from '../api/client'
-import PixelIcon from './PixelIcon'
-import { Button } from './ui'
+import { useEffect, useState } from "react";
+import {
+  api,
+  ApiError,
+  type LlmProtocol,
+  type LlmProviderId,
+  type LlmSettingsView,
+} from "../api/client";
+import PixelIcon from "./PixelIcon";
+import { Button } from "./ui";
 
 export default function LlmSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [settings, setSettings] = useState<LlmSettingsView | null>(null)
-  const [provider, setProvider] = useState<LlmProviderId>('xai')
-  const [baseUrl, setBaseUrl] = useState('')
-  const [model, setModel] = useState('')
-  const [protocol, setProtocol] = useState<LlmProtocol>('responses')
-  const [apiKey, setApiKey] = useState('')
-  const [clearApiKey, setClearApiKey] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [settings, setSettings] = useState<LlmSettingsView | null>(null);
+  const [provider, setProvider] = useState<LlmProviderId>("xai");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [model, setModel] = useState("");
+  const [protocol, setProtocol] = useState<LlmProtocol>("responses");
+  const [apiKey, setApiKey] = useState("");
+  const [clearApiKey, setClearApiKey] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const apply = (next: LlmSettingsView) => {
-    setSettings(next)
-    setProvider(next.provider)
-    setBaseUrl(next.baseUrl)
-    setModel(next.model)
-    setProtocol(next.protocol)
-    setApiKey('')
-    setClearApiKey(false)
-  }
+    setSettings(next);
+    setProvider(next.provider);
+    setBaseUrl(next.baseUrl);
+    setModel(next.model);
+    setProtocol(next.protocol);
+    setApiKey("");
+    setClearApiKey(false);
+  };
 
   useEffect(() => {
-    if (!open) return
-    setError('')
-    setNotice('')
+    if (!open) return;
+    setError("");
+    setNotice("");
     void api
       .llmSettings()
       .then(apply)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load LLM settings'))
-  }, [open])
+      .catch((err) =>
+        setError(err instanceof ApiError ? err.message : "Could not load LLM settings"),
+      );
+  }, [open]);
 
   useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
-  if (!open) return null
+  if (!open) return null;
 
-  const preset = settings?.presets.find((item) => item.id === provider)
+  const preset = settings?.presets.find((item) => item.id === provider);
 
   const chooseProvider = (id: LlmProviderId) => {
-    const next = settings?.presets.find((item) => item.id === id)
-    setProvider(id)
-    if (!next) return
-    setBaseUrl(next.defaultBaseUrl)
-    setModel(next.defaultModel)
-    setProtocol(next.protocol)
-    setNotice('')
-    setError('')
-  }
+    const next = settings?.presets.find((item) => item.id === id);
+    setProvider(id);
+    if (!next) return;
+    setBaseUrl(next.defaultBaseUrl);
+    setModel(next.defaultModel);
+    setProtocol(next.protocol);
+    setNotice("");
+    setError("");
+  };
 
   const save = async () => {
-    setBusy(true)
-    setError('')
-    setNotice('')
+    setBusy(true);
+    setError("");
+    setNotice("");
     try {
       const next = await api.saveLlmSettings({
         provider,
@@ -69,34 +77,37 @@ export default function LlmSettings({ open, onClose }: { open: boolean; onClose:
         protocol,
         apiKey,
         clearApiKey,
-      })
-      apply(next)
-      window.dispatchEvent(new Event('ct-llm-settings'))
-      setNotice(`Saved. Active provider: ${next.providerName} · ${next.model}`)
+      });
+      apply(next);
+      window.dispatchEvent(new Event("ct-llm-settings"));
+      setNotice(`Saved. Active provider: ${next.providerName} · ${next.model}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save LLM settings')
+      setError(err instanceof ApiError ? err.message : "Could not save LLM settings");
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
-  }
+  };
 
   const test = async () => {
-    setBusy(true)
-    setError('')
-    setNotice('')
+    setBusy(true);
+    setError("");
+    setNotice("");
     try {
-      const result = await api.testLlmSettings()
-      if (result.ok) setNotice(result.message)
-      else setError(result.message)
+      const result = await api.testLlmSettings();
+      if (result.ok) setNotice(result.message);
+      else setError(result.message);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not test the provider')
+      setError(err instanceof ApiError ? err.message : "Could not test the provider");
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
-  }
+  };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/35 backdrop-blur-sm sm:items-center sm:p-6" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/35 backdrop-blur-sm sm:items-center sm:p-6"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -106,33 +117,39 @@ export default function LlmSettings({ open, onClose }: { open: boolean; onClose:
       >
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <div className="font-pixel text-sm tracking-wide text-violet">SETTINGS</div>
+            <div className="text-sm font-extrabold tracking-wide text-violet">SETTINGS</div>
             <h2 className="text-2xl font-black tracking-tight">LLM provider and model</h2>
             <p className="mt-1 text-sm text-ink-soft">
               {settings
-                ? `Active: ${settings.providerName} · ${settings.model} · ${settings.protocol === 'responses' ? 'responses' : 'chat/completions'}`
-                : 'Loading current provider…'}
+                ? `Active: ${settings.providerName} · ${settings.model} · ${settings.protocol === "responses" ? "responses" : "chat/completions"}`
+                : "Loading current provider…"}
             </p>
           </div>
-          <button onClick={onClose} className="pixel-corners grid h-10 w-10 place-items-center bg-white" aria-label="Close settings">
+          <button
+            onClick={onClose}
+            className="grid h-10 w-10 place-items-center rounded-full bg-white"
+            aria-label="Close settings"
+          >
             <PixelIcon name="x" size={12} />
           </button>
         </div>
 
         <div className="mt-5 grid gap-2 sm:grid-cols-2">
           {(settings?.presets ?? []).map((item) => {
-            const on = item.id === provider
+            const on = item.id === provider;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => chooseProvider(item.id)}
-                className={`rounded-2xl p-3 text-left transition ${on ? 'btn-3d bg-gradient-to-b from-[#8f74ff] to-violet text-white [--btn-edge:#4a2fc2]' : 'bg-white/80 text-ink hover:bg-white'}`}
+                className={`rounded-2xl p-3 text-left transition ${on ? "bg-[#6d4dff] text-white" : "bg-white/80 text-ink hover:bg-white"}`}
               >
                 <div className="font-black">{item.name}</div>
-                <div className={`mt-1 text-xs ${on ? 'text-white/80' : 'text-ink-soft'}`}>{item.description}</div>
+                <div className={`mt-1 text-xs ${on ? "text-white/80" : "text-ink-soft"}`}>
+                  {item.description}
+                </div>
               </button>
-            )
+            );
           })}
         </div>
 
@@ -168,7 +185,7 @@ export default function LlmSettings({ open, onClose }: { open: boolean; onClose:
                   key={item}
                   type="button"
                   onClick={() => setModel(item)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${model === item ? 'bg-violet text-white' : 'bg-white text-ink-soft'}`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${model === item ? "bg-violet text-white" : "bg-white text-ink-soft"}`}
                 >
                   {item}
                 </button>
@@ -178,14 +195,14 @@ export default function LlmSettings({ open, onClose }: { open: boolean; onClose:
           <fieldset>
             <legend className="mb-1 text-sm font-extrabold">Protocol</legend>
             <div className="flex flex-wrap gap-2">
-              {(['chat_completions', 'responses'] as LlmProtocol[]).map((item) => (
+              {(["chat_completions", "responses"] as LlmProtocol[]).map((item) => (
                 <button
                   key={item}
                   type="button"
                   onClick={() => setProtocol(item)}
-                  className={`rounded-2xl px-3 py-2 text-sm font-extrabold ${protocol === item ? 'bg-violet text-white' : 'bg-white text-ink-soft'}`}
+                  className={`rounded-2xl px-3 py-2 text-sm font-extrabold ${protocol === item ? "bg-violet text-white" : "bg-white text-ink-soft"}`}
                 >
-                  {item === 'responses' ? 'responses' : 'chat/completions'}
+                  {item === "responses" ? "responses" : "chat/completions"}
                 </button>
               ))}
             </div>
@@ -198,13 +215,24 @@ export default function LlmSettings({ open, onClose }: { open: boolean; onClose:
               type="password"
               autoComplete="off"
               aria-label="API key"
-              placeholder={settings?.hasApiKey ? `Saved key ${settings.apiKeyPreview}` : preset?.keyHint || 'API key'}
+              placeholder={
+                settings?.hasApiKey
+                  ? `Saved key ${settings.apiKeyPreview}`
+                  : preset?.keyHint || "API key"
+              }
               className="w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
             />
-            <span className="mt-1 block text-xs text-ink-soft">Leave blank to keep the current key. Keys stay on the server and are never shown in full.</span>
+            <span className="mt-1 block text-xs text-ink-soft">
+              Leave blank to keep the current key. Keys stay on the server and are never shown in
+              full.
+            </span>
           </label>
           <label className="flex items-center gap-2 text-sm font-bold text-ink-soft">
-            <input type="checkbox" checked={clearApiKey} onChange={(e) => setClearApiKey(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={clearApiKey}
+              onChange={(e) => setClearApiKey(e.target.checked)}
+            />
             Clear the stored API key
           </label>
         </div>
@@ -214,7 +242,7 @@ export default function LlmSettings({ open, onClose }: { open: boolean; onClose:
 
         <div className="mt-5 flex flex-wrap gap-2">
           <Button disabled={busy || !baseUrl || !model} onClick={() => void save()}>
-            {busy ? 'Working…' : 'Save settings'}
+            {busy ? "Working…" : "Save settings"}
           </Button>
           <Button variant="soft" disabled={busy} onClick={() => void test()}>
             Test connection
@@ -222,5 +250,5 @@ export default function LlmSettings({ open, onClose }: { open: boolean; onClose:
         </div>
       </div>
     </div>
-  )
+  );
 }

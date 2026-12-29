@@ -1,36 +1,41 @@
-import { useEffect, useState } from 'react'
-import { api, ApiError, type SpriteSettingsView } from '../api/client'
-import PixelIcon from './PixelIcon'
-import { Button } from './ui'
+import { useEffect, useState } from "react";
+import { api, ApiError, type SpriteSettingsView } from "../api/client";
+import PixelIcon from "./PixelIcon";
+import { Button } from "./ui";
 
 export default function SpriteSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [settings, setSettings] = useState<SpriteSettingsView | null>(null)
-  const [apiUrl, setApiUrl] = useState('')
-  const [apiKey, setApiKey] = useState('')
-  const [clearApiKey, setClearApiKey] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [settings, setSettings] = useState<SpriteSettingsView | null>(null);
+  const [apiUrl, setApiUrl] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [clearApiKey, setClearApiKey] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!open) return
-    setError('')
-    setNotice('')
+    if (!open) return;
+    setError("");
+    setNotice("");
     void api
       .spriteSettings()
       .then((next) => {
-        setSettings(next)
-        setApiUrl(next.apiUrl)
-        setApiKey('')
-        setClearApiKey(false)
+        setSettings(next);
+        setApiUrl(next.apiUrl);
+        setApiKey("");
+        setClearApiKey(false);
       })
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load Sprite settings'))
-  }, [open])
+      .catch((err) =>
+        setError(err instanceof ApiError ? err.message : "Could not load Sprite settings"),
+      );
+  }, [open]);
 
-  if (!open) return null
+  if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/35 backdrop-blur-sm sm:items-center sm:p-6" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/35 backdrop-blur-sm sm:items-center sm:p-6"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -40,13 +45,19 @@ export default function SpriteSettings({ open, onClose }: { open: boolean; onClo
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="font-pixel text-sm text-violet">EXECUTION</div>
+            <div className="text-sm font-extrabold tracking-wide text-violet">EXECUTION</div>
             <h2 className="text-2xl font-black">Sprite</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              {settings?.configured ? 'Live Sprite execution is active.' : 'Save a Sprite URL before running validation.'}
+              {settings?.configured
+                ? "Live Sprite execution is active."
+                : "Save a Sprite URL before running validation."}
             </p>
           </div>
-          <button onClick={onClose} className="pixel-corners grid h-10 w-10 place-items-center bg-white" aria-label="Close Sprite settings">
+          <button
+            onClick={onClose}
+            className="grid h-10 w-10 place-items-center rounded-full bg-white"
+            aria-label="Close Sprite settings"
+          >
             <PixelIcon name="x" size={12} />
           </button>
         </div>
@@ -64,11 +75,19 @@ export default function SpriteSettings({ open, onClose }: { open: boolean; onClo
             type="password"
             autoComplete="off"
             aria-label="Sprite API key"
-            placeholder={settings?.hasApiKey ? `Saved key ${settings.apiKeyPreview}` : 'Optional Sprite API key'}
+            placeholder={
+              settings?.hasApiKey
+                ? `Saved key ${settings.apiKeyPreview}`
+                : "Optional Sprite API key"
+            }
             className="w-full rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
           />
           <label className="flex items-center gap-2 text-sm font-bold text-ink-soft">
-            <input type="checkbox" checked={clearApiKey} onChange={(e) => setClearApiKey(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={clearApiKey}
+              onChange={(e) => setClearApiKey(e.target.checked)}
+            />
             Clear the stored API key
           </label>
         </div>
@@ -78,38 +97,46 @@ export default function SpriteSettings({ open, onClose }: { open: boolean; onClo
           <Button
             disabled={busy}
             onClick={async () => {
-              setBusy(true)
-              setError('')
-              setNotice('')
+              setBusy(true);
+              setError("");
+              setNotice("");
               try {
-                const next = await api.saveSpriteSettings({ apiUrl, apiKey, clearApiKey })
-                setSettings(next)
-                setApiKey('')
-                setClearApiKey(false)
-                setNotice(next.configured ? 'Sprite settings saved.' : 'Sprite URL cleared. Validation stays unavailable until a URL is saved.')
+                const next = await api.saveSpriteSettings({ apiUrl, apiKey, clearApiKey });
+                setSettings(next);
+                setApiKey("");
+                setClearApiKey(false);
+                setNotice(
+                  next.configured
+                    ? "Sprite settings saved."
+                    : "Sprite URL cleared. Validation stays unavailable until a URL is saved.",
+                );
               } catch (err) {
-                setError(err instanceof ApiError ? err.message : 'Could not save Sprite settings')
+                setError(err instanceof ApiError ? err.message : "Could not save Sprite settings");
               } finally {
-                setBusy(false)
+                setBusy(false);
               }
             }}
           >
-            {busy ? 'Saving…' : 'Save settings'}
+            {busy ? "Saving…" : "Save settings"}
           </Button>
           <Button
             variant="soft"
             disabled={busy}
             onClick={async () => {
-              setBusy(true)
-              setError('')
-              setNotice('')
+              setBusy(true);
+              setError("");
+              setNotice("");
               try {
-                const result = await api.testSpriteSettings()
-                setNotice(result.ok ? `Sprite responded with ${result.verdict}.` : `Sprite responded with ${result.verdict}.`)
+                const result = await api.testSpriteSettings();
+                setNotice(
+                  result.ok
+                    ? `Sprite responded with ${result.verdict}.`
+                    : `Sprite responded with ${result.verdict}.`,
+                );
               } catch (err) {
-                setError(err instanceof ApiError ? err.message : 'Sprite connection failed')
+                setError(err instanceof ApiError ? err.message : "Sprite connection failed");
               } finally {
-                setBusy(false)
+                setBusy(false);
               }
             }}
           >
@@ -118,5 +145,5 @@ export default function SpriteSettings({ open, onClose }: { open: boolean; onClo
         </div>
       </div>
     </div>
-  )
+  );
 }

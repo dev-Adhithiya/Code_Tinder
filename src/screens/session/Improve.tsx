@@ -1,29 +1,34 @@
-import { useState } from 'react'
-import { latestRound, useStore } from '../../state/store'
-import type { Session } from '../../lib/types'
-import { api } from '../../api/client'
-import Mascot from '../../components/Mascot'
-import { Button, GenerationTag, OutcomeBadge } from '../../components/ui'
+import { useState } from "react";
+import { latestRound, useStore } from "../../state/store";
+import type { Session } from "../../lib/types";
+import { api } from "../../api/client";
+import RefMascot from "../../components/RefMascot";
+import { Button, GenerationTag, OutcomeBadge } from "../../components/ui";
 
 export default function Improve({ session }: { session: Session }) {
-  const { state, dispatch } = useStore()
-  const round = latestRound(session)
-  const problems = round.selectedIds.map((id) => ({ c: state.candidates[id], r: round.reports[id] })).filter((x) => x.c && x.r && x.r.outcome !== 'SURVIVED')
-  const hints = problems.map((p) => p.r.improvementHint).filter(Boolean) as string[]
-  const what = session.challenge.kind === 'pr' ? 'fixes' : 'starters'
-  const [prompt, setPrompt] = useState(hints[0] ?? '')
+  const { state, dispatch } = useStore();
+  const round = latestRound(session);
+  const problems = round.selectedIds
+    .map((id) => ({ c: state.candidates[id], r: round.reports[id] }))
+    .filter((x) => x.c && x.r && x.r.outcome !== "SURVIVED");
+  const hints = problems.map((p) => p.r.improvementHint).filter(Boolean) as string[];
+  const what = session.challenge.kind === "pr" ? "fixes" : "starters";
+  const [prompt, setPrompt] = useState(hints[0] ?? "");
 
   return (
     <div className="mx-auto max-w-2xl">
       <div className="flex items-center gap-4">
-        <Mascot size={84} pose="think" message="Want a few more options?" />
+        <RefMascot size={84} pose="think" message="Want a few more options?" />
       </div>
       <h2 className="mt-5 text-2xl font-black">Get more {what}</h2>
 
       {problems.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {problems.map(({ c, r }) => (
-            <span key={c.id} className="flex items-center gap-2 rounded-xl bg-white/70 px-3 py-1.5 text-sm font-bold">
+            <span
+              key={c.id}
+              className="flex items-center gap-2 rounded-xl bg-white/70 px-3 py-1.5 text-sm font-bold"
+            >
               <OutcomeBadge outcome={r.outcome} size="sm" /> {c.title}
             </span>
           ))}
@@ -41,7 +46,11 @@ export default function Improve({ session }: { session: Session }) {
       {hints.length > 1 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {hints.map((h) => (
-            <button key={h} onClick={() => setPrompt(h)} className="rounded-full bg-mint-soft px-3 py-1.5 text-left text-xs font-bold text-mint-deep">
+            <button
+              key={h}
+              onClick={() => setPrompt(h)}
+              className="rounded-full bg-mint-soft px-3 py-1.5 text-left text-xs font-bold text-mint-deep"
+            >
               {h}
             </button>
           ))}
@@ -54,14 +63,22 @@ export default function Improve({ session }: { session: Session }) {
           icon="loop"
           disabled={prompt.trim().length < 6}
           onClick={async () => {
-            const next = await api.improve(session.id, prompt.trim())
-            dispatch({ type: 'START_IMPROVEMENT', sessionId: session.id, prompt: prompt.trim(), session: next })
+            const next = await api.improve(session.id, prompt.trim());
+            dispatch({
+              type: "START_IMPROVEMENT",
+              sessionId: session.id,
+              prompt: prompt.trim(),
+              session: next,
+            });
           }}
         >
           Generate round {round.index + 2}
         </Button>
-        <GenerationTag grok="Grok bots will write the next round" missing="Add an LLM API key to generate the next round" />
+        <GenerationTag
+          grok="Grok bots will write the next round"
+          missing="Add an LLM API key to generate the next round"
+        />
       </div>
     </div>
-  )
+  );
 }

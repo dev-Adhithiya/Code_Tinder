@@ -1,33 +1,65 @@
-import { useState } from 'react'
-import { useStore } from '../../state/store'
-import type { Candidate, Route, Session } from '../../lib/types'
-import CodeBlock from '../../components/CodeBlock'
-import PixelIcon from '../../components/PixelIcon'
-import { Button, Chip, DecisionBadge, EmptyState, OutcomeBadge, SimulatedTag } from '../../components/ui'
+import { useState } from "react";
+import { useStore } from "../../state/store";
+import type { Candidate, Route, Session } from "../../lib/types";
+import CodeBlock from "../../components/CodeBlock";
+import PixelIcon from "../../components/PixelIcon";
+import {
+  Button,
+  Chip,
+  DecisionBadge,
+  EmptyState,
+  OutcomeBadge,
+  SimulatedTag,
+} from "../../components/ui";
 
 /** Side-by-side comparison. Shows validation outcomes only when a report actually exists. */
-export default function CompareView({ ids, session, back }: { ids?: string[]; session?: Session; back?: Route }) {
-  const { state, go, dispatch } = useStore()
+export default function CompareView({
+  ids,
+  session,
+  back,
+}: {
+  ids?: string[];
+  session?: Session;
+  back?: Route;
+}) {
+  const { state, go, dispatch } = useStore();
   const pool: Candidate[] = session
-    ? session.rounds.flatMap((r) => r.candidateIds.map((id) => state.candidates[id])).filter(Boolean)
-    : (ids ?? []).map((id) => state.candidates[id]).filter(Boolean)
+    ? session.rounds
+        .flatMap((r) => r.candidateIds.map((id) => state.candidates[id]))
+        .filter(Boolean)
+    : (ids ?? []).map((id) => state.candidates[id]).filter(Boolean);
   const [selected, setSelected] = useState<string[]>(() => {
-    const base = (ids ?? []).filter((id) => state.candidates[id])
-    if (base.length >= 2 || !session) return base.slice(0, 3)
-    const r = session.rounds[session.rounds.length - 1]
-    const extra = r.candidateIds.filter((id) => !base.includes(id) && r.decisions[id] === 'like')
-    return [...base, ...extra, ...r.candidateIds.filter((id) => !base.includes(id) && !extra.includes(id))].slice(0, 2)
-  })
-  const list = selected.map((id) => state.candidates[id]).filter(Boolean)
-  const toggle = (id: string) => setSelected((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id].slice(-3)))
+    const base = (ids ?? []).filter((id) => state.candidates[id]);
+    if (base.length >= 2 || !session) return base.slice(0, 3);
+    const r = session.rounds[session.rounds.length - 1];
+    const extra = r.candidateIds.filter((id) => !base.includes(id) && r.decisions[id] === "like");
+    return [
+      ...base,
+      ...extra,
+      ...r.candidateIds.filter((id) => !base.includes(id) && !extra.includes(id)),
+    ].slice(0, 2);
+  });
+  const list = selected.map((id) => state.candidates[id]).filter(Boolean);
+  const toggle = (id: string) =>
+    setSelected((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id].slice(-3)));
   const info = (c: Candidate) => {
-    const s = state.sessions[c.sessionId]
-    const r = s?.rounds[c.roundIndex]
-    return { decision: r?.decisions[c.id], report: r?.reports[c.id], validated: r?.status === 'validated', round: r }
-  }
-  const anyReport = list.some((c) => info(c).report)
-  const returnTo = () => (session ? go({ name: 'session', sessionId: session.id, stage: 'review' }) : back ? go(back) : go({ name: 'saved' }))
-  const cols = list.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
+    const s = state.sessions[c.sessionId];
+    const r = s?.rounds[c.roundIndex];
+    return {
+      decision: r?.decisions[c.id],
+      report: r?.reports[c.id],
+      validated: r?.status === "validated",
+      round: r,
+    };
+  };
+  const anyReport = list.some((c) => info(c).report);
+  const returnTo = () =>
+    session
+      ? go({ name: "session", sessionId: session.id, stage: "review" })
+      : back
+        ? go(back)
+        : go({ name: "saved" });
+  const cols = list.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2";
 
   return (
     <div className="space-y-5">
@@ -38,7 +70,6 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
         </Button>
         <div className="flex-1">
           <h2 className="text-xl font-black">Compare</h2>
-
         </div>
         {!anyReport && (
           <Chip tone="violet" icon="lock">
@@ -48,30 +79,37 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
       </div>
 
       {pool.length > 0 && (
-        <div className="scrollbar-soft flex gap-2 overflow-x-auto pb-1" aria-label="Choose candidates to compare">
+        <div
+          className="scrollbar-soft flex gap-2 overflow-x-auto pb-1"
+          aria-label="Choose candidates to compare"
+        >
           {pool.map((c) => {
-            const on = selected.includes(c.id)
+            const on = selected.includes(c.id);
             return (
               <button
                 key={c.id}
                 onClick={() => toggle(c.id)}
                 aria-pressed={on}
-                className={`flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-extrabold transition ${on ? 'bg-violet text-white' : 'bg-white/70 text-ink-soft hover:bg-white'}`}
+                className={`flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-extrabold transition ${on ? "bg-violet text-white" : "bg-white/70 text-ink-soft hover:bg-white"}`}
               >
-                <span className="font-pixel text-xs opacity-70">R{c.roundIndex + 1}</span>
+                <span className="text-xs font-extrabold opacity-70">R{c.roundIndex + 1}</span>
                 {c.title}
               </button>
-            )
+            );
           })}
         </div>
       )}
 
       {list.length < 2 ? (
-        <EmptyState icon="compare" title="Pick at least two" body="Choose two or three implementations above to compare them side by side." />
+        <EmptyState
+          icon="compare"
+          title="Pick at least two"
+          body="Choose two or three implementations above to compare them side by side."
+        />
       ) : (
         <div className={`grid gap-4 ${cols}`}>
           {list.map((c) => {
-            const { decision, report, round } = info(c)
+            const { decision, report, round } = info(c);
             return (
               <div key={c.id} className="soft-card flex min-w-0 flex-col rounded-[28px] p-5">
                 <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -83,7 +121,11 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
 
                 <dl className="mt-4 flex flex-wrap gap-2 text-sm">
                   {c.stats.map((st) => (
-                    <Row key={st.label} label={st.label} value={<span className="font-mono font-semibold">{st.value}</span>} />
+                    <Row
+                      key={st.label}
+                      label={st.label}
+                      value={<span className="font-mono font-semibold">{st.value}</span>}
+                    />
                   ))}
                 </dl>
 
@@ -121,7 +163,7 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
                       <OutcomeBadge outcome={report.outcome} />
                       <p className="mt-1.5 text-sm">{report.summary}</p>
                     </div>
-                  ) : round?.status === 'validated' ? (
+                  ) : round?.status === "validated" ? (
                     <p className="text-sm text-ink-soft">Not selected for validation.</p>
                   ) : (
                     <p className="flex items-center gap-2 text-sm text-ink-soft">
@@ -130,17 +172,29 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
                   )}
                 </div>
 
-                <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} size="sm" className="mt-4" />
-                <Button variant="ghost" size="sm" icon="eye" className="mt-3 self-start" onClick={() => dispatch({ type: 'DETAIL', id: c.id })}>
+                <CodeBlock
+                  code={c.code}
+                  lang={c.codeLang}
+                  filename={c.filename}
+                  size="sm"
+                  className="mt-4"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="eye"
+                  className="mt-3 self-start"
+                  onClick={() => dispatch({ type: "DETAIL", id: c.id })}
+                >
                   Full details
                 </Button>
               </div>
-            )
+            );
           })}
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -149,5 +203,5 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
       <dt className="text-xs font-bold text-ink-soft">{label}</dt>
       <dd>{value}</dd>
     </div>
-  )
+  );
 }

@@ -106,62 +106,62 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
       </div>
 
       <p className="mt-3 text-xs text-ink-faint">
-        {profile?.swipeCount ?? 0} swipe {(profile?.swipeCount ?? 0) === 1 ? "memory" : "memories"} · {profile?.prCount ?? 0} past{" "}
-        {(profile?.prCount ?? 0) === 1 ? "PR" : "PRs"}
+        {profile?.swipeCount ?? 0} swipe {(profile?.swipeCount ?? 0) === 1 ? "memory" : "memories"}{" "}
+        · {profile?.prCount ?? 0} past {(profile?.prCount ?? 0) === 1 ? "PR" : "PRs"}
         {profile?.languages.length ? ` · ${profile.languages.join(", ")}` : ""}
       </p>
 
       {!compact && (
-      <form
-        className="mt-5 space-y-3 rounded-[22px] bg-white/80 p-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ingest();
-        }}
-      >
-        <div className="font-black">Add Past PR / Code Taste</div>
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          aria-label="Past PR title"
-          placeholder="PR title"
-          className="w-full rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
-        />
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          aria-label="Past PR description"
-          placeholder="What the change did, and the style you want remembered"
-          rows={2}
-          className="w-full resize-none rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
-        />
-        <textarea
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          aria-label="Past PR diff or code"
-          placeholder="Paste a diff or code sample"
-          rows={compact ? 3 : 5}
-          className="cursor-inspect w-full resize-none rounded-2xl bg-white px-3 py-2.5 font-mono text-sm outline-none focus:ring-2 focus:ring-violet"
-        />
-        <div className="flex flex-wrap gap-2">
-          {LANGUAGES.map((lang) => (
-            <button
-              key={lang}
-              type="button"
-              onClick={() => setLanguage(lang)}
-              className={`pixel-corners px-3 py-1.5 text-xs font-extrabold ${language === lang ? "bg-violet text-white" : "bg-lav-100 text-ink-soft"}`}
-            >
-              {lang}
-            </button>
-          ))}
-        </div>
-        <Button
-          type="submit"
-          disabled={busy || title.trim().length < 3 || `${description}${code}`.trim().length < 8}
+        <form
+          className="mt-5 space-y-3 rounded-[22px] bg-white/80 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void ingest();
+          }}
         >
-          {busy ? "Saving…" : "Save to taste memory"}
-        </Button>
-      </form>
+          <div className="font-black">Add Past PR / Code Taste</div>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            aria-label="Past PR title"
+            placeholder="PR title"
+            className="w-full rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
+          />
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            aria-label="Past PR description"
+            placeholder="What the change did, and the style you want remembered"
+            rows={2}
+            className="w-full resize-none rounded-2xl bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-violet"
+          />
+          <textarea
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            aria-label="Past PR diff or code"
+            placeholder="Paste a diff or code sample"
+            rows={compact ? 3 : 5}
+            className="cursor-inspect w-full resize-none rounded-2xl bg-white px-3 py-2.5 font-mono text-sm outline-none focus:ring-2 focus:ring-violet"
+          />
+          <div className="flex flex-wrap gap-2">
+            {LANGUAGES.map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => setLanguage(lang)}
+                className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${language === lang ? "bg-[#7b5cf5] text-white" : "bg-white/80 text-[#6d6794]"}`}
+              >
+                {lang}
+              </button>
+            ))}
+          </div>
+          <Button
+            type="submit"
+            disabled={busy || title.trim().length < 3 || `${description}${code}`.trim().length < 8}
+          >
+            {busy ? "Saving…" : "Save to taste memory"}
+          </Button>
+        </form>
       )}
 
       {error && <p className="mt-3 text-sm font-bold text-pink-deep">{error}</p>}
@@ -226,7 +226,6 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
           )}
         </div>
       )}
-
     </section>
   );
 }
