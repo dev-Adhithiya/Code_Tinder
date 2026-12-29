@@ -87,10 +87,13 @@ function Sidebar() {
 
   return (
     <aside
-      className={`sticky top-0 z-20 hidden h-screen shrink-0 flex-col border-r-2 border-lav-200 bg-white py-6 shadow-[8px_0_24px_-16px_rgba(91,61,216,0.45)] lg:flex ${
-        collapsed ? 'w-[76px] px-2' : 'w-[220px] px-4'
-      }`}
+      className={`sticky top-0 z-20 hidden h-screen shrink-0 flex-col lg:flex ${collapsed ? 'w-[108px] px-3 py-4' : 'w-[248px] px-4 py-4'}`}
     >
+      <div
+        className={`flex min-h-[calc(100vh-2rem)] w-full flex-col rounded-[28px] border border-white/80 bg-white/90 py-5 shadow-[0_18px_40px_-24px_rgba(91,61,216,0.45)] backdrop-blur-md ${
+          collapsed ? 'px-2' : 'px-3'
+        }`}
+      >
       <div className={`mb-6 flex items-center ${collapsed ? 'flex-col gap-3' : 'justify-between gap-2'}`}>
         <button onClick={() => go({ name: 'home' })} className={collapsed ? '' : 'px-2 text-left'} aria-label="Code Tinder home">
           {collapsed ? <PixelHeart px={2.6} /> : <Logo />}
@@ -98,14 +101,14 @@ function Sidebar() {
         <button
           type="button"
           onClick={toggle}
-          className="grid h-10 w-10 place-items-center rounded-2xl bg-lav-100 text-ink-soft hover:text-violet"
+          className="grid h-8 w-8 place-items-center rounded-full bg-lav-50 text-ink-soft hover:text-violet"
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!collapsed}
         >
           <PixelIcon name="chevron" size={12} flip={!collapsed} />
         </button>
       </div>
-      <nav className="flex flex-col gap-1" aria-label="Main">
+      <nav className="flex w-full flex-col gap-1" aria-label="Main">
         {NAV.map((n) => {
           const on = current === n.name
           return (
@@ -114,9 +117,10 @@ function Sidebar() {
               onClick={() => go({ name: n.name } as Route)}
               aria-current={on ? 'page' : undefined}
               title={n.label}
+              aria-label={n.label}
               className={`hover-lift flex h-11 items-center rounded-2xl text-[15px] font-extrabold transition ${
-                collapsed ? 'justify-center px-0' : 'gap-3 px-4'
-              } ${on ? 'btn-3d bg-gradient-to-b from-[#8f74ff] to-violet text-white [--btn-edge:#4a2fc2]' : 'text-ink-soft hover:bg-lav-50 hover:text-ink'}`}
+                collapsed ? 'w-full justify-center px-0' : 'gap-3 px-4'
+              } ${on ? 'bg-violet text-white shadow-[0_10px_18px_-10px_rgba(90,61,216,0.9)]' : 'text-ink-soft hover:bg-lav-50 hover:text-ink'}`}
             >
               <PixelIcon name={n.icon} size={17} />
               {!collapsed && n.label}
@@ -124,14 +128,14 @@ function Sidebar() {
           )
         })}
       </nav>
-      <div className="mt-auto flex flex-col gap-2">
+      <div className="mt-auto flex w-full flex-col gap-2">
         {active && (
           <button
             onClick={() => go({ name: 'session', sessionId: active.id, stage: defaultStage(active) })}
-            className={`flex w-full items-center rounded-2xl bg-lav-50 text-left transition hover:-translate-y-0.5 ${collapsed ? 'justify-center p-2' : 'gap-3 p-3'}`}
+            className={`flex w-full items-center rounded-2xl bg-[#f7f4ff] text-left transition hover:-translate-y-0.5 ${collapsed ? 'justify-center p-2' : 'gap-3 p-3'}`}
             title={`${active.status === 'paused' ? 'Paused' : 'Resume'} #${active.number}`}
           >
-            <span className="pixel-corners grid h-9 w-9 place-items-center bg-sun-soft text-sun-deep">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-sun-soft text-sun-deep">
               <PixelIcon name={active.challenge.kind === 'pr' ? 'pr' : 'folder'} size={15} />
             </span>
             {!collapsed && (
@@ -148,13 +152,15 @@ function Sidebar() {
           onClick={() => go({ name: 'settings' })}
           aria-current={settingsOn ? 'page' : undefined}
           title="Settings"
+          aria-label="Settings"
           className={`hover-lift flex h-11 items-center rounded-2xl text-[15px] font-extrabold transition ${
-            collapsed ? 'justify-center px-0' : 'gap-3 px-4'
-          } ${settingsOn ? 'btn-3d bg-gradient-to-b from-[#8f74ff] to-violet text-white [--btn-edge:#4a2fc2]' : 'text-ink-soft hover:bg-lav-50 hover:text-ink'}`}
+            collapsed ? 'w-full justify-center px-0' : 'gap-3 px-4'
+          } ${settingsOn ? 'bg-violet text-white shadow-[0_10px_18px_-10px_rgba(90,61,216,0.9)]' : 'text-ink-soft hover:bg-lav-50 hover:text-ink'}`}
         >
           <PixelIcon name="gear" size={17} />
           {!collapsed && 'Settings'}
         </button>
+      </div>
       </div>
     </aside>
   )
@@ -170,14 +176,14 @@ function TopBar() {
       </button>
       <div className="ml-auto flex items-center gap-2">
         <span
-          className={`pixel-corners hidden items-center gap-1.5 px-3 py-1.5 font-pixel text-xs sm:flex ${generation.mode === 'grok' ? 'bg-lav-100 text-violet-deep' : 'bg-sun-soft text-sun-deep'}`}
+          className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold sm:flex ${generation.mode === 'grok' ? 'bg-white/80 text-violet-deep' : 'bg-[#fff4d2] text-sun-deep'}`}
           title={generation.mode === 'grok' ? 'Implementations are generated by the configured LLM.' : 'No LLM API key is configured. Project generation needs a key. Pasted code can still be stored.'}
         >
           <PixelIcon name={generation.mode === 'grok' ? 'sparkle' : 'flask'} size={10} /> {generation.mode === 'grok' ? generation.label : 'LLM REQUIRED'}
         </span>
         <button
           onClick={() => go({ name: 'profile' })}
-          className="pixel-corners grid h-10 w-10 place-items-center bg-gradient-to-br from-peach to-pink font-pixel text-lg text-white"
+          className="grid h-10 w-10 place-items-center rounded-2xl bg-violet font-pixel text-lg text-white shadow-[0_8px_16px_-8px_rgba(90,61,216,0.9)]"
           aria-label="Profile"
         >
           {state.settings.name.slice(0, 1)}

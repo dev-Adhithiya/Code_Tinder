@@ -119,22 +119,6 @@ export function PixelSun({ px = 6, className = '' }: { px?: number; className?: 
 
 type Weather = 'calm' | 'sparkle' | 'rainbow' | 'star' | 'drizzle'
 
-const PIXEL_CLOUDS = [
-  { top: '8%', shape: 'a' as const, tone: 'lav' as const, px: 6, dur: 92, delay: -18, layer: 'far' },
-  { top: '26%', shape: 'c' as const, tone: 'pink' as const, px: 5, dur: 118, delay: -64, layer: 'mid' },
-  { top: '54%', shape: 'b' as const, tone: 'sky' as const, px: 5, dur: 146, delay: -36, layer: 'near' },
-  { top: '16%', shape: 'b' as const, tone: 'lav' as const, px: 4, dur: 168, delay: -110, layer: 'far' },
-  { top: '70%', shape: 'a' as const, tone: 'pink' as const, px: 5, dur: 132, delay: -80, layer: 'mid' },
-  { top: '40%', shape: 'c' as const, tone: 'sky' as const, px: 4, dur: 154, delay: -22, layer: 'far' },
-]
-
-const CORNER_CLOUDS = [
-  { className: 'absolute -top-4 -left-8', shape: 'c' as const, tone: 'lav' as const, px: 7 },
-  { className: 'absolute -top-6 -right-10', shape: 'a' as const, tone: 'sky' as const, px: 6 },
-  { className: 'absolute -bottom-3 -left-10', shape: 'a' as const, tone: 'pink' as const, px: 8 },
-  { className: 'absolute -right-8 -bottom-4', shape: 'c' as const, tone: 'lav' as const, px: 7 },
-]
-
 const SPARKLES = [
   { x: '12%', y: '18%', c: '#ffc93d' },
   { x: '84%', y: '14%', c: '#b9a6ff' },
@@ -146,7 +130,56 @@ const SPARKLES = [
   { x: '8%', y: '74%', c: '#ff9fbd' },
 ]
 
-/** Fixed living sky: solid pixel sun, drifting pixel clouds, and corner clouds. */
+function SoftCloud({ className = '', width = 180 }: { className?: string; width?: number }) {
+  return (
+    <svg viewBox="0 0 180 78" width={width} height={width * 0.43} className={className} aria-hidden>
+      <ellipse cx="48" cy="48" rx="34" ry="22" fill="#ffffff" />
+      <ellipse cx="86" cy="36" rx="40" ry="28" fill="#ffffff" />
+      <ellipse cx="128" cy="48" rx="36" ry="22" fill="#f7f2ff" />
+      <ellipse cx="78" cy="56" rx="58" ry="16" fill="#ffffff" />
+      <ellipse cx="92" cy="30" rx="22" ry="14" fill="#ffffff" opacity="0.9" />
+    </svg>
+  )
+}
+
+function SoftSun({ compact = false }: { compact?: boolean }) {
+  const size = compact ? 64 : 132
+  return (
+    <svg viewBox="0 0 132 132" width={size} height={size} aria-hidden>
+      <defs>
+        <radialGradient id="sun-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fff4c4" />
+          <stop offset="55%" stopColor="#ffd56a" />
+          <stop offset="100%" stopColor="#ffc14d" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="sun-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffe7a0" />
+          <stop offset="100%" stopColor="#ffc93d" />
+        </linearGradient>
+        <clipPath id="sun-clip">
+          <circle cx="66" cy="66" r="40" />
+        </clipPath>
+      </defs>
+      <circle cx="66" cy="66" r="62" fill="url(#sun-glow)" opacity="0.85" />
+      <circle cx="66" cy="66" r="40" fill="url(#sun-body)" />
+      <g clipPath="url(#sun-clip)" opacity="0.35">
+        <rect x="20" y="52" width="92" height="4" fill="#fff6d2" />
+        <rect x="20" y="64" width="92" height="3" fill="#fff6d2" />
+        <rect x="20" y="74" width="92" height="3" fill="#f0b12a" />
+      </g>
+    </svg>
+  )
+}
+
+const SOFT_CLOUDS = [
+  { top: '4%', width: 150, dur: 96, delay: -20, layer: 'far' as const },
+  { top: '38%', width: 132, dur: 120, delay: -64, layer: 'mid' as const },
+  { top: '52%', width: 150, dur: 140, delay: -30, layer: 'near' as const },
+  { top: '8%', width: 110, dur: 160, delay: -100, layer: 'far' as const },
+  { top: '68%', width: 190, dur: 128, delay: -70, layer: 'mid' as const },
+]
+
+/** Fixed living sky: glowing sun, soft clouds, and a cloud bank along the bottom. */
 export function PixelBackdrop() {
   const [weather, setWeather] = useState<Weather>('calm')
   const [reduced, setReduced] = useState(false)
@@ -192,15 +225,15 @@ export function PixelBackdrop() {
     <div className="sky-stage pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
       <div className="sky-wash" />
       <div className="sky-sun">
-        <PixelSun px={compact ? 3 : 6} />
+        <SoftSun compact={compact} />
       </div>
-      {PIXEL_CLOUDS.map((c, i) => (
+      {SOFT_CLOUDS.map((c, i) => (
         <div
-          key={`pixel-${i}`}
+          key={`soft-${i}`}
           className={`absolute left-0 ${reduced ? '' : c.layer === 'far' ? 'animate-drift-slow' : 'animate-drift'}`}
           style={{ top: c.top, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}
         >
-          <PixelCloud shape={c.shape} tone={c.tone} px={c.px} />
+          <SoftCloud width={compact ? Math.round(c.width * 0.7) : c.width} />
         </div>
       ))}
       {SPARKLES.map((s, i) => (
@@ -225,9 +258,15 @@ export function PixelBackdrop() {
           ))}
         </div>
       )}
-      {CORNER_CLOUDS.map((cloud) => (
-        <PixelCloud key={cloud.className} shape={cloud.shape} tone={cloud.tone} px={cloud.px} className={cloud.className} />
-      ))}
+      <SoftCloud className="absolute -top-2 left-2 opacity-90" width={compact ? 120 : 190} />
+      <SoftCloud className="absolute top-8 -right-6 opacity-80" width={compact ? 110 : 170} />
+      <div className="absolute inset-x-0 bottom-0 h-44">
+        <SoftCloud className="absolute -bottom-4 -left-10" width={compact ? 200 : 340} />
+        <SoftCloud className="absolute -bottom-8 left-[16%]" width={compact ? 180 : 320} />
+        <SoftCloud className="absolute -bottom-3 left-[38%]" width={compact ? 190 : 340} />
+        <SoftCloud className="absolute -bottom-8 right-[10%]" width={compact ? 180 : 330} />
+        <SoftCloud className="absolute -right-12 -bottom-4" width={compact ? 170 : 300} />
+      </div>
     </div>
   )
 }
