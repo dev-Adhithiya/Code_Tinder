@@ -89,7 +89,7 @@ export const defaultHomeData: HomeData = {
     {
       id: "explore",
       title: "Explore code",
-      body: "Paste existing code. Run it on Sprite. Alternatives need an LLM API key.",
+      body: "Paste existing code. Run it on\nSprite. Alternatives need an LLM\nAPI key.",
       action: "Paste code",
       tone: "amber",
       art: card3,

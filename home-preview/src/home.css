@@ -51,6 +51,7 @@
   background-color: #cfc8f8;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
 }
 
 .stage {
@@ -73,6 +74,8 @@
   width: 1586px;
   height: 992px;
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%);
 }
 
 .cloud,
@@ -87,6 +90,12 @@
 .cloud-left { left: 268px; top: 240px; width: 283px; height: 145px; animation: drift-b 18s ease-in-out infinite; }
 .cloud-right { left: 1095px; top: 285px; width: 491px; height: 122px; animation: drift-a 17s ease-in-out infinite; }
 .cloud-bottom { left: 268px; top: 867px; width: 1318px; height: 125px; animation: drift-a 20s ease-in-out infinite; }
+.cloud-ur,
+.cloud-right,
+.cloud-bottom {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent 100%);
+}
 
 .mascot-wrap {
   position: absolute;
@@ -446,7 +455,10 @@
 .card:nth-child(2) h2 { letter-spacing: 0.2px; }
 .card:nth-child(3) h2 { letter-spacing: 0; margin-left: -4px; }
 .card:nth-child(2) p { width: 268px; }
-.card:nth-child(3) p { width: 248px; }
+.card:nth-child(3) p {
+  width: 268px;
+  white-space: pre-line;
+}
 
 .card-btn {
   position: absolute;
