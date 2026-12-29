@@ -1,44 +1,62 @@
+import { useEffect, useState } from 'react'
 import { useStore, defaultStage, latestRound, timeAgo } from '../state/store'
-import Mascot from '../components/Mascot'
-import PixelIcon from '../components/PixelIcon'
+import HomeMascot from '../components/HomeMascot'
+import HomeReference from '../components/HomeReference'
 import WorkflowCards from '../components/WorkflowCards'
 import { OutcomeBadge, ProviderBadge } from '../components/ui'
+import PixelIcon from '../components/PixelIcon'
 
-export default function Home() {
+export default function Home({ exact = false, onCollapse }: { exact?: boolean; onCollapse?: () => void }) {
   const { state, go, dispatch } = useStore()
+  const [desktop, setDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)')
+    const sync = () => setDesktop(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('code-tinder:sidebar-collapsed') === '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    const sync = () => {
+      try {
+        setCollapsed(localStorage.getItem('code-tinder:sidebar-collapsed') === '1')
+      } catch {
+        setCollapsed(false)
+      }
+    }
+    window.addEventListener('ct-collapse-sidebar', sync)
+    window.addEventListener('ct-sidebar', sync)
+    return () => {
+      window.removeEventListener('ct-collapse-sidebar', sync)
+      window.removeEventListener('ct-sidebar', sync)
+    }
+  }, [])
+  if (exact && desktop && !collapsed && onCollapse) return <HomeReference onCollapse={onCollapse} />
   const sessions = state.sessionOrder.map((id) => state.sessions[id]).filter(Boolean)
   const active = sessions.find((s) => s.status === 'active' || s.status === 'paused')
   const recent = sessions.filter((s) => s !== active).slice(0, 3)
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <section className="flex flex-col items-center gap-2 pt-0 text-center sm:flex-row sm:items-center sm:gap-5 sm:text-left">
-        <div className="relative w-[220px] shrink-0 pb-2 sm:w-[250px] sm:pb-3">
-          <svg viewBox="0 0 280 120" className="absolute bottom-1 left-1/2 z-0 h-[88px] w-[230px] -translate-x-1/2 sm:h-[108px] sm:w-[280px]" aria-hidden>
-            <ellipse cx="62" cy="78" rx="50" ry="28" fill="#ffffff" />
-            <ellipse cx="128" cy="58" rx="68" ry="42" fill="#ffffff" />
-            <ellipse cx="204" cy="76" rx="54" ry="30" fill="#f7f3ff" />
-            <ellipse cx="140" cy="92" rx="108" ry="22" fill="#ffffff" />
-            <ellipse cx="104" cy="48" rx="30" ry="20" fill="#ffffff" />
-            <ellipse cx="168" cy="44" rx="26" ry="17" fill="#ffffff" />
-          </svg>
-          <div className="relative z-10 mx-auto w-[176px] sm:w-[196px]">
-            <Mascot size={176} pose="laptop" bubble="none" dialogSide="right" className="sm:hidden" />
-            <div className="hidden sm:block">
-              <Mascot size={196} pose="laptop" bubble="none" dialogSide="right" />
-            </div>
-          </div>
-        </div>
-        <div className="pb-4">
-          <div className="font-pixel text-sm tracking-wide text-violet">
+    <div className="mx-auto flex w-full max-w-[980px] flex-col gap-4 lg:gap-5">
+      <section className="flex flex-col items-center gap-1 pt-1 text-center sm:flex-row sm:items-center sm:gap-3 sm:text-left">
+        <HomeMascot className="h-[168px] w-[190px] shrink-0 sm:h-[188px] sm:w-[214px]" />
+        <div className="min-w-0 pb-1">
+          <div className="font-pixel text-[13px] tracking-[0.08em] text-[#7b5cf5]">
             HEY THERE!<span className="hey-caret">_</span>
           </div>
-          <h1 className="mt-1 text-[42px] leading-[0.98] font-black tracking-tight text-[#24224f] sm:text-[56px]">
+          <h1 className="mt-1 text-[34px] leading-[0.96] font-black tracking-tight text-[#1d1848] sm:text-[42px] lg:text-[46px]">
             What are we
             <br />
-            <span className="text-violet">shipping</span> today?
+            <span className="text-[#8b4de0]">shipping</span> today?
           </h1>
-          <p className="mt-3 text-[15px] text-ink-soft">Get several solutions, swipe your favourites, ship the one that works.</p>
+          <p className="mt-2 text-[13px] font-semibold text-[#6d6794] sm:text-[14px]">Get several solutions, swipe your favourites, ship the one that works.</p>
         </div>
       </section>
 
@@ -50,21 +68,26 @@ export default function Home() {
             if (active.status === 'paused') dispatch({ type: 'RESUME', sessionId: active.id })
             go({ name: 'session', sessionId: active.id, stage: defaultStage(active) })
           }}
-          className="flex w-full items-center gap-4 rounded-[22px] border border-white/80 bg-white/80 p-3.5 text-left shadow-[0_16px_30px_-22px_rgba(91,61,216,0.4)] backdrop-blur-md transition hover:-translate-y-0.5"
+          className="flex w-full items-center gap-3 rounded-[22px] border border-white/80 bg-white/90 px-4 py-3 text-left shadow-[0_14px_28px_-20px_rgba(91,61,216,0.45)] backdrop-blur-md transition hover:-translate-y-0.5"
         >
           {active.challenge.repo ? (
             <ProviderBadge provider={active.challenge.repo.provider} size={40} />
           ) : (
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-lav-100 text-violet">
-              <PixelIcon name="folder" size={18} />
+            <span className="grid h-10 w-10 place-items-center rounded-[12px] bg-[#f3eeff] text-[#7b5cf5]">
+              <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+                <path d="M4 8.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V10a1.5 1.5 0 0 0-1.5-1.5H12L10 6.5H5.5A1.5 1.5 0 0 0 4 8.5Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+              </svg>
             </span>
           )}
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-extrabold text-ink-faint">CONTINUE · ROUND {latestRound(active).index + 1}</span>
-            <span className="block truncate font-black">{active.challenge.title}</span>
+            <span className="block text-[11px] font-extrabold tracking-wide text-[#9a93c0]">CONTINUE · ROUND {latestRound(active).index + 1}</span>
+            <span className="block truncate text-[15px] font-black text-[#1d1848]">{active.challenge.title}</span>
           </span>
-          <span className="flex items-center gap-2 rounded-xl bg-violet px-4 py-2 text-sm font-extrabold text-white">
-            Resume <PixelIcon name="play" size={9} />
+          <span className="flex items-center gap-1.5 rounded-full bg-[#6d4dff] px-4 py-2 text-[13px] font-extrabold text-white">
+            Resume
+            <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
+              <path d="M3 2.2v7.6L10 6 3 2.2Z" fill="currentColor" />
+            </svg>
           </span>
         </button>
       )}

@@ -145,29 +145,28 @@ function SoftCloud({ className = '', width = 180 }: { className?: string; width?
 function SoftSun({ compact = false }: { compact?: boolean }) {
   const size = compact ? 52 : 168
   return (
-    <svg viewBox="0 0 132 132" width={size} height={size} aria-hidden>
+    <svg viewBox="0 0 168 168" width={size} height={size} aria-hidden>
       <defs>
         <radialGradient id="sun-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#fff4c4" />
-          <stop offset="55%" stopColor="#ffd56a" />
-          <stop offset="100%" stopColor="#ffc14d" stopOpacity="0" />
+          <stop offset="0%" stopColor="#fff8d8" />
+          <stop offset="62%" stopColor="#ffe7a8" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#ffd98a" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="sun-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fff1b8" />
-          <stop offset="48%" stopColor="#ffd978" />
-          <stop offset="100%" stopColor="#ffc44a" />
+          <stop offset="0%" stopColor="#fffbe8" />
+          <stop offset="55%" stopColor="#fff3c4" />
+          <stop offset="100%" stopColor="#ffe7a0" />
         </linearGradient>
         <clipPath id="sun-clip">
-          <circle cx="66" cy="66" r="42" />
+          <circle cx="84" cy="84" r="52" />
         </clipPath>
       </defs>
-      <circle cx="66" cy="66" r="64" fill="url(#sun-glow)" opacity="0.95" />
-      <circle cx="66" cy="66" r="42" fill="url(#sun-body)" />
+      <circle cx="84" cy="84" r="80" fill="url(#sun-glow)" />
+      <circle cx="84" cy="84" r="52" fill="url(#sun-body)" />
       <g clipPath="url(#sun-clip)">
-        <rect x="18" y="46" width="96" height="5" fill="#fff8dc" opacity="0.55" />
-        <rect x="18" y="58" width="96" height="4" fill="#fff3c0" opacity="0.4" />
-        <rect x="18" y="70" width="96" height="4" fill="#f0b12a" opacity="0.28" />
-        <rect x="18" y="80" width="96" height="3" fill="#efaa28" opacity="0.22" />
+        <rect x="24" y="78" width="120" height="3" fill="#fff" opacity="0.7" />
+        <rect x="24" y="88" width="120" height="3" fill="#fff6d2" opacity="0.85" />
+        <rect x="24" y="98" width="120" height="2.5" fill="#f3d48a" opacity="0.45" />
       </g>
     </svg>
   )
@@ -181,19 +180,9 @@ const SOFT_CLOUDS = [
   { top: '68%', width: 190, dur: 128, delay: -70, layer: 'mid' as const },
 ]
 
-/** Fixed living sky: glowing sun, soft clouds, and a cloud bank along the bottom. */
+/** Fixed sky matched to the home reference: pale sun, soft clouds, and a cloud bank. */
 export function PixelBackdrop() {
-  const [weather, setWeather] = useState<Weather>('calm')
-  const [reduced, setReduced] = useState(false)
   const [compact, setCompact] = useState(false)
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => setReduced(media.matches)
-    sync()
-    media.addEventListener('change', sync)
-    return () => media.removeEventListener('change', sync)
-  }, [])
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1023px)')
@@ -203,72 +192,31 @@ export function PixelBackdrop() {
     return () => media.removeEventListener('change', sync)
   }, [])
 
-  useEffect(() => {
-    if (reduced) {
-      setWeather('calm')
-      return
-    }
-    const cycle: Weather[] = ['sparkle', 'rainbow', 'star', 'drizzle']
-    let i = 0
-    let hide = 0
-    const tick = window.setInterval(() => {
-      setWeather(cycle[i % cycle.length])
-      i += 1
-      window.clearTimeout(hide)
-      hide = window.setTimeout(() => setWeather('calm'), 2800)
-    }, 14000)
-    return () => {
-      window.clearInterval(tick)
-      window.clearTimeout(hide)
-    }
-  }, [reduced])
-
   return (
     <div className="sky-stage pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
       <div className="sky-wash" />
       <div className="sky-sun">
         <SoftSun compact={compact} />
       </div>
-      {SOFT_CLOUDS.filter((c) => !compact || c.top === '4%' || c.top === '8%' || c.top === '68%').map((c, i) => (
-        <div
-          key={`soft-${i}`}
-          className={`absolute left-0 ${reduced ? '' : c.layer === 'far' ? 'animate-drift-slow' : 'animate-drift'}`}
-          style={{ top: c.top, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}
-        >
-          <SoftCloud width={compact ? Math.round(c.width * 0.7) : c.width} />
-        </div>
+      <SoftCloud className="absolute top-[7%] left-[46%] opacity-95" width={compact ? 90 : 150} />
+      <SoftCloud className="absolute top-[18%] left-[16%] opacity-90" width={compact ? 100 : 170} />
+      <SoftCloud className="absolute top-[22%] right-[1%] z-[1]" width={compact ? 130 : 230} />
+      <SoftCloud className="absolute top-[34%] right-[8%] opacity-90" width={compact ? 80 : 140} />
+      {[
+        ['18%', '12%'],
+        ['72%', '8%'],
+        ['88%', '16%'],
+        ['62%', '28%'],
+        ['40%', '6%'],
+      ].map(([left, top]) => (
+        <span key={`${left}-${top}`} className="absolute h-1.5 w-1.5 rounded-full bg-white/80" style={{ left, top }} />
       ))}
-      {SPARKLES.map((s, i) => (
-        <svg
-          key={`spark-${i}`}
-          viewBox="0 0 5 5"
-          width="14"
-          height="14"
-          shapeRendering="crispEdges"
-          className={`absolute ${reduced ? 'opacity-50' : weather === 'sparkle' ? 'animate-twinkle' : 'animate-twinkle-soft'}`}
-          style={{ left: s.x, top: s.y, animationDelay: `${i * 0.35}s` }}
-        >
-          <path d="M2 0h1v2h2v1h-2v2h-1v-2h-2v-1h2z" fill={s.c} />
-        </svg>
-      ))}
-      {weather === 'rainbow' && !reduced && <div className="sky-rainbow" />}
-      {weather === 'star' && !reduced && <div className="sky-shooting-star" />}
-      {weather === 'drizzle' && !reduced && (
-        <div className="sky-drizzle">
-          {Array.from({ length: 14 }, (_, i) => (
-            <span key={i} style={{ left: `${6 + i * 6.5}%`, animationDelay: `${(i % 5) * 0.18}s` }} />
-          ))}
-        </div>
-      )}
-      <SoftCloud className="absolute top-3 left-[8%] opacity-95" width={compact ? 120 : 180} />
-      <SoftCloud className="absolute top-[18%] right-[2%] z-[1]" width={compact ? 120 : 210} />
-      <SoftCloud className="absolute top-[28%] right-[10%] opacity-90" width={compact ? 90 : 150} />
-      <div className="absolute inset-x-0 bottom-0 h-52">
-        <SoftCloud className="absolute -bottom-2 -left-12" width={compact ? 220 : 380} />
-        <SoftCloud className="absolute -bottom-8 left-[14%]" width={compact ? 200 : 360} />
-        <SoftCloud className="absolute bottom-0 left-[36%]" width={compact ? 210 : 390} />
-        <SoftCloud className="absolute -bottom-6 right-[8%]" width={compact ? 200 : 370} />
-        <SoftCloud className="absolute -right-14 -bottom-2" width={compact ? 190 : 340} />
+      <div className="absolute inset-x-0 bottom-0 h-40">
+        <SoftCloud className="absolute -bottom-3 -left-10" width={compact ? 200 : 320} />
+        <SoftCloud className="absolute -bottom-8 left-[18%]" width={compact ? 190 : 300} />
+        <SoftCloud className="absolute -bottom-2 left-[40%]" width={compact ? 200 : 330} />
+        <SoftCloud className="absolute -bottom-7 right-[12%]" width={compact ? 190 : 310} />
+        <SoftCloud className="absolute -right-12 -bottom-3" width={compact ? 180 : 280} />
       </div>
     </div>
   )
