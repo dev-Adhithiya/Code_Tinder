@@ -38,7 +38,7 @@
 }
 
 .home-exact .stage {
-  --s: min(calc(100vw / 1586px), calc(100vh / 992px));
+  --s: calc(min(calc(100vw / 1586px), calc(100vh / 992px)) * 0.88);
   position: absolute;
   left: 50%;
   top: 50%;
