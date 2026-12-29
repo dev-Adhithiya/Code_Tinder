@@ -1,5 +1,4 @@
 import PixelIcon from './PixelIcon'
-import { ProviderBadge } from './ui'
 import type { Workflow } from '../lib/types'
 
 export default function WorkflowCards({ onPick }: { onPick: (w: Workflow) => void }) {
@@ -14,7 +13,7 @@ export default function WorkflowCards({ onPick }: { onPick: (w: Workflow) => voi
           <PixelIcon name="folder" size={26} />
         </span>
         <h3 className="mt-5 text-2xl font-black">New project</h3>
-        <p className="mt-1 max-w-[260px] text-white/85">Describe an idea. Swipe through starter projects. Export the winner.</p>
+        <p className="mt-1 max-w-[260px] text-white/85">Describe an idea. Generation needs an LLM API key.</p>
         <span className="mt-6 inline-flex items-center gap-2 font-pixel text-sm">
           START BUILDING <PixelIcon name="chevron" size={10} className="transition group-hover:translate-x-1" />
         </span>
@@ -28,16 +27,9 @@ export default function WorkflowCards({ onPick }: { onPick: (w: Workflow) => voi
           <PixelIcon name="pr" size={26} />
         </span>
         <h3 className="mt-5 text-2xl font-black">Fix an issue</h3>
-        <p className="mt-1 max-w-[260px] text-white/85">Import a repo, pick an issue, swipe through fixes, open a PR / MR.</p>
-        <span className="mt-6 flex items-center gap-3">
-          <span className="inline-flex items-center gap-2 font-pixel text-sm">
-            OPEN A PR <PixelIcon name="chevron" size={10} className="transition group-hover:translate-x-1" />
-          </span>
-          <span className="ml-auto flex gap-1.5">
-            <ProviderBadge provider="github" size={24} />
-            <ProviderBadge provider="gitlab" size={24} />
-            <ProviderBadge provider="bitbucket" size={24} />
-          </span>
+        <p className="mt-1 max-w-[260px] text-white/85">Load a repository, pick an issue, and open a pull request.</p>
+        <span className="mt-6 inline-flex items-center gap-2 font-pixel text-sm">
+          OPEN A PR <PixelIcon name="chevron" size={10} className="transition group-hover:translate-x-1" />
         </span>
       </button>
       <button
@@ -49,7 +41,7 @@ export default function WorkflowCards({ onPick }: { onPick: (w: Workflow) => voi
           <PixelIcon name="code" size={26} />
         </span>
         <h3 className="mt-5 text-2xl font-black">Explore code</h3>
-        <p className="mt-1 max-w-[260px] text-white/90">Paste existing code. Keep your original. Swipe alternative implementations beside it.</p>
+        <p className="mt-1 max-w-[260px] text-white/90">Paste existing code. Run it in the sandbox. Alternatives need an LLM API key.</p>
         <span className="mt-6 inline-flex items-center gap-2 font-pixel text-sm">
           PASTE CODE <PixelIcon name="chevron" size={10} className="transition group-hover:translate-x-1" />
         </span>

@@ -243,3 +243,10 @@ CREATE TABLE IF NOT EXISTS pinecone_settings (
   namespace TEXT,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS sprite_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  api_url TEXT,
+  api_key TEXT,
+  updated_at TEXT NOT NULL
+);

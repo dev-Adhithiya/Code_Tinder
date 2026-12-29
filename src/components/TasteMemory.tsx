@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, ApiError, type PineconeSettingsView } from "../api/client";
 import type { TasteMemoryEntry, TasteProfile } from "../lib/types";
 import PixelIcon from "./PixelIcon";
@@ -273,7 +274,7 @@ function PineconeSettings({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/35 backdrop-blur-sm sm:items-center sm:p-6"
       onClick={onClose}
@@ -283,7 +284,7 @@ function PineconeSettings({
         aria-modal="true"
         aria-label="Pinecone settings"
         onClick={(e) => e.stopPropagation()}
-        className="animate-rise w-full max-w-lg rounded-t-[32px] bg-lav-50 p-5 sm:rounded-[32px] sm:p-7"
+        className="animate-rise max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[32px] bg-lav-50 p-5 sm:rounded-[32px] sm:p-7"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -369,6 +370,7 @@ function PineconeSettings({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

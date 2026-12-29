@@ -107,7 +107,7 @@ export function OutcomeBadge({ outcome, size = 'md' }: { outcome: Outcome; size?
 
 export function useGenerationMode() {
   const [mode, setMode] = useState<'grok' | 'unconfigured'>('unconfigured')
-  const [label, setLabel] = useState('LLM')
+  const [label, setLabel] = useState('LLM REQUIRED')
   const [error, setError] = useState('')
   useEffect(() => {
     const load = () => {
@@ -116,7 +116,7 @@ export function useGenerationMode() {
         .then((h) => {
           setError('')
           setMode(h.generation)
-          setLabel(h.generation === 'grok' ? (h.provider ? h.provider.replace('-', ' ').toUpperCase() : 'LLM') : 'NO LLM KEY')
+          setLabel(h.generation === 'grok' ? (h.provider ? h.provider.replace('-', ' ').toUpperCase() : 'GROK BOTS') : 'LLM REQUIRED')
         })
         .catch((err) => {
           setMode('unconfigured')
@@ -134,7 +134,21 @@ export function useGenerationMode() {
 export function GenerationTag({ ready, missing }: { ready: string; missing: string }) {
   const { mode, error } = useGenerationMode()
   if (error) return <span className="text-sm font-bold text-pink-deep">{error}</span>
-  return <span className={`text-sm font-bold ${mode === 'grok' ? 'text-violet' : 'text-sun-deep'}`}>{mode === 'grok' ? ready : missing}</span>
+  if (mode === 'grok') {
+    return <span className="text-sm font-bold text-violet">{ready}</span>
+  }
+  return <SimulatedTag label={missing} />
+}
+
+export function SimulatedTag({ label = 'Unavailable' }: { label?: string }) {
+  return (
+    <span
+      title={label}
+      className="inline-flex items-center gap-1 rounded-md border border-dashed border-sun-deep/40 bg-sun-soft/70 px-1.5 py-0.5 font-pixel text-[11px] tracking-wide text-sun-deep"
+    >
+      <PixelIcon name="flask" size={9} /> {label}
+    </span>
+  )
 }
 
 export function SectionTitle({ eyebrow, title, action, className = '' }: { eyebrow?: string; title: ReactNode; action?: ReactNode; className?: string }) {

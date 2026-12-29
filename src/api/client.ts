@@ -118,6 +118,9 @@ export const api = {
     request('/api/achievements', { method: 'PUT', body: JSON.stringify({ achievements }) }),
   pineconeSettings: () => request<PineconeSettingsView>('/api/settings/pinecone'),
   savePineconeSettings: (body: PineconeSettingsUpdate) => request<PineconeSettingsView>('/api/settings/pinecone', { method: 'PUT', body: JSON.stringify(body) }),
+  spriteSettings: () => request<SpriteSettingsView>('/api/settings/sprite'),
+  saveSpriteSettings: (body: SpriteSettingsUpdate) => request<SpriteSettingsView>('/api/settings/sprite', { method: 'PUT', body: JSON.stringify(body) }),
+  testSpriteSettings: () => request<SpriteTestResult>('/api/settings/sprite/test', { method: 'POST', body: '{}' }),
   memoryProfile: () => request<import('../lib/types').TasteProfile>('/api/memory/profile'),
   memoryEntries: () => request<{ entries: import('../lib/types').TasteMemoryEntry[]; profile: import('../lib/types').TasteProfile }>('/api/memory/entries'),
   ingestPr: (body: { title: string; description?: string; diff?: string; code?: string; language?: string; tags?: string[] }) =>
@@ -213,6 +216,28 @@ export interface PineconeSettingsUpdate {
   host?: string
   indexName?: string
   namespace?: string
+}
+
+export interface SpriteSettingsView {
+  apiUrl: string
+  hasApiKey: boolean
+  apiKeyPreview: string | null
+  source: 'runtime' | 'env'
+  configured: boolean
+  mode: 'sprite-remote' | 'local-sandbox'
+}
+
+export interface SpriteSettingsUpdate {
+  apiUrl?: string
+  apiKey?: string
+  clearApiKey?: boolean
+}
+
+export interface SpriteTestResult {
+  ok: boolean
+  mode: 'sprite-remote'
+  verdict: string
+  summary: string
 }
 
 export interface ImplementationVersion {
