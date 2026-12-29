@@ -106,7 +106,7 @@ function Sidebar() {
         </button>
       </div>
       <nav className="flex flex-col gap-1" aria-label="Main">
-        {SIDEBAR_NAV.map((n) => {
+        {NAV.map((n) => {
           const on = current === n.name
           return (
             <button

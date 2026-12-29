@@ -184,33 +184,6 @@ export function registerRoutes(router: Router, domain: Domain) {
     const ids = Array.isArray(body.ids) ? body.ids.map(String) : []
     return domain.startValidation(ctx.userId!, ctx.params.id, Number(ctx.params.round), ids)
   })
-  router.get('/api/repos', (ctx) => ({ connections: listConnections(ctx.userId!) }))
-
-  router.put('/api/repos/:provider', async (ctx) => {
-    if (!rateLimit(`repos:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
-    const provider = requireRepoProvider(ctx.params.provider)
-    const body = asObject(ctx.body ?? {})
-    const token = optionalStr(body.token, 'token', 500)
-    const repo = optionalStr(body.repo, 'repo', 300)
-    const current = getConnection(ctx.userId!, provider)
-    const nextToken = token || (body.clearToken === true ? null : current?.token || null)
-    const nextRepo = repo || current?.fullName || ''
-    if (!nextRepo) throw badRequest(`${providerLabel(provider)} repository is required`)
-    const looked = await lookupRepo(provider, nextRepo, nextToken)
-    return {
-      connection: saveConnection(ctx.userId!, {
-        provider,
-        account: looked.account,
-        fullName: looked.fullName,
-        defaultBranch: looked.defaultBranch,
-        language: looked.language,
-        url: looked.url,
-        token: nextToken,
-        keepToken: nextToken == null,
-      }),
-    }
-  })
-
   router.post('/api/sessions/:id/ship', async (ctx) => {
     if (!rateLimit(`ship:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany()
     const body = asObject(ctx.body)

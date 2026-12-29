@@ -61,6 +61,7 @@ export default function RepoConnections({
     try {
       const result = await api.connectRepo(provider, { repo: repo.trim(), token: token.trim() || undefined })
       setToken('')
+      if (!result.connection?.fullName) throw new Error('The provider did not return a saved connection')
       setNotice(`Connected ${result.connection.fullName}`)
       await load(provider)
     } catch (err) {

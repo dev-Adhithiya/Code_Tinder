@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
 import { saveConnection } from '../src/repos/store.ts'
+import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
 
 let server: Server
 let base: string
 const originalFetch = globalThis.fetch
 
 beforeEach(async () => {
+  enablePineconeEnv()
+  resetPineconeSettingsForTests()
+  resetProviderMocks()
+  installProviderFetch(originalFetch)
   const started = await startTestServer()
   server = started.server
   base = started.base
@@ -15,6 +20,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   globalThis.fetch = originalFetch
+  resetPineconeSettingsForTests()
+  resetProviderMocks()
   await stopTestServer(server)
 })
 
@@ -48,6 +55,8 @@ function mockProviderFetch(handler: (url: string, init?: RequestInit) => Respons
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     if (url.startsWith(base) || url.startsWith('http://127.0.0.1')) return originalFetch(input, init)
+    const pinecone = await handleProviderRequest(input, init)
+    if (pinecone) return pinecone
     calls.push({
       url,
       method: String(init?.method || 'GET').toUpperCase(),

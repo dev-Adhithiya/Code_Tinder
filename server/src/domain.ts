@@ -12,7 +12,7 @@ import { pickDeckSize } from './deck.ts'
 import { executeSnippet } from './execution/index.ts'
 import { MemoryEngine } from './memory/engine.ts'
 import { getConnection } from './repos/store.ts'
-import { listIssues, lookupRepo } from './repos/provider.ts'
+import { isRepoProvider, listIssues, lookupRepo } from './repos/provider.ts'
 import { pushImplementation, shipBranch } from './repos/ship.ts'
 import type { RepoProvider } from './repos/provider.ts'
 
@@ -459,9 +459,7 @@ export class Domain {
     const previous = this.listImplementations(userId, sessionId)
     const targetCount = pickDeckSize()
     const submittedOnly = roundIndex === 0 && challenge.kind === 'code' && Boolean(challenge.sourceCode)
-    if (!llmEnabled() && !submittedOnly) {
-      throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key in settings before generating implementations')
-    }
+    const tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
     const drafts: Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { origin: Candidate['origin']; tasteMatch?: TasteMatch }> = []
 
     if (submittedOnly && challenge.sourceCode) {
@@ -483,9 +481,7 @@ export class Domain {
     }
 
     let source: 'grok' | 'submitted' = 'submitted'
-    let tasteContext: Awaited<ReturnType<MemoryEngine['buildTasteContext']>> | null = null
     if (llmEnabled()) {
-      tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
       try {
         const generated = await runGrokBots({
           challenge,
@@ -509,12 +505,12 @@ export class Domain {
         if (err instanceof HttpError) throw err
         throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Grok generation failed')
       }
+    } else if (!drafts.length) {
+      throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key in settings before generating implementations')
     }
 
-    if (tasteContext) {
-      for (const draft of drafts) {
-        draft.tasteMatch = this.memory.scoreCandidate(draft, tasteContext, challenge.language)
-      }
+    for (const draft of drafts) {
+      draft.tasteMatch = this.memory.scoreCandidate(draft, tasteContext, challenge.language)
     }
 
     const raced = this.existingGeneration(userId, sessionId, roundIndex)
@@ -888,9 +884,9 @@ export class Domain {
       provider,
       sessionNumber: session.number,
       implementationId: candidateId,
-      title: impl.title || 'implementation',
-      filename: impl.filename || 'implementation.txt',
-      code: impl.code,
+      title: String(impl.title || 'implementation'),
+      filename: String(impl.filename || 'implementation.txt'),
+      code: String(impl.code),
       branch: issueNumber ? `codetinder/fix-${issueNumber}-${suffix}` : shipBranch(session.number, candidateId),
       message: issueNumber ? `Fix #${issueNumber}: ${session.challenge.title}` : undefined,
     })

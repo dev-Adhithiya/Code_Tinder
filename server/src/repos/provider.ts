@@ -116,8 +116,9 @@ export function parseRepoRef(provider: RepoProvider, raw: string) {
     if (parts.length !== 2) throw badRequest('Use owner/repository or a full repository URL')
     return { owner: parts[0], name: parts[1], fullName: `${parts[0]}/${parts[1]}` }
   }
-  if (parts.length < 2) throw badRequest('Use group/project or a full GitLab URL')
-  return { owner: parts.slice(0, -1).join('/'), name: parts[parts.length - 1], fullName: parts.join('/') }
+  const gitlabParts = parts[0] === '-' ? [] : parts.includes('-') ? parts.slice(0, parts.indexOf('-')) : parts
+  if (gitlabParts.length < 2) throw badRequest('Use group/project or a full GitLab URL')
+  return { owner: gitlabParts.slice(0, -1).join('/'), name: gitlabParts[gitlabParts.length - 1], fullName: gitlabParts.join('/') }
 }
 
 function githubHeaders(token?: string | null) {
