@@ -40,6 +40,19 @@ function providerError(status: number, message: string) {
   return new HttpError(502, 'PROVIDER_ERROR', message)
 }
 
+function providerDetail(data: unknown, label: string) {
+  if (data && typeof data === 'object') {
+    const record = data as { message?: unknown; error?: unknown }
+    if (typeof record.message === 'string' && record.message.trim()) return record.message
+    if (typeof record.error === 'string' && record.error.trim()) return record.error
+    if (record.error && typeof record.error === 'object' && 'message' in record.error) {
+      const nested = (record.error as { message?: unknown; detail?: unknown }).message
+      if (typeof nested === 'string' && nested.trim()) return nested
+    }
+  }
+  return `${label} request failed`
+}
+
 async function providerFetch(url: string, init: RequestInit, label: string) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 15000)
@@ -55,8 +68,7 @@ async function providerFetch(url: string, init: RequestInit, label: string) {
       }
     }
     if (!res.ok) {
-      const detail = data && typeof data === 'object' && 'message' in data ? String((data as { message: unknown }).message) : `${label} request failed`
-      throw providerError(res.status, `${label}: ${detail}`)
+      throw providerError(res.status, `${label}: ${providerDetail(data, label)}`)
     }
     return data
   } catch (err) {

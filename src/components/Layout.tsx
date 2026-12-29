@@ -241,9 +241,9 @@ export default function Layout({ children }: { children: ReactNode }) {
     <div className="relative flex min-h-screen">
       <PixelBackdrop />
       <Sidebar />
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main className="flex-1 px-4 pb-28 sm:px-6 lg:px-8 lg:pb-10">{children}</main>
+        <main className="flex-1 px-4 pb-36 sm:px-6 lg:px-8 lg:pb-10">{children}</main>
       </div>
       <BottomNav />
       <Toasts />

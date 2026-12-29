@@ -280,9 +280,15 @@
   }
   .sky-sun {
     position: absolute;
-    top: 7%;
-    right: 12%;
+    top: 20%;
+    right: 3%;
     animation: breathe 7s ease-in-out infinite;
+  }
+  @media (max-width: 1023px) {
+    .sky-sun {
+      top: 4.75rem;
+      right: 0.6rem;
+    }
   }
   html[data-pixel-cursor='on'],
   html[data-pixel-cursor='on'] * {

@@ -132,12 +132,12 @@ function PineconeCard() {
         <Field label="Index">
           <input value={indexName} onChange={(e) => setIndexName(e.target.value)} aria-label="Pinecone index" placeholder="Index name" className={inputClass} />
         </Field>
-        <Field label="Environment / host" hint="Saved as the Pinecone host used by the existing settings API.">
+        <Field label="Environment / host" hint="Paste the index host from the Pinecone console. A region name alone is not a host.">
           <input
             value={host}
             onChange={(e) => setHost(e.target.value)}
             aria-label="Pinecone environment or host"
-            placeholder="us-east-1 or index-host.svc.pinecone.io"
+            placeholder="index-host.svc.pinecone.io"
             className={inputClass}
           />
         </Field>

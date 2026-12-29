@@ -150,10 +150,19 @@ const SPARKLES = [
 export function PixelBackdrop() {
   const [weather, setWeather] = useState<Weather>('calm')
   const [reduced, setReduced] = useState(false)
+  const [compact, setCompact] = useState(false)
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     const sync = () => setReduced(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1023px)')
+    const sync = () => setCompact(media.matches)
     sync()
     media.addEventListener('change', sync)
     return () => media.removeEventListener('change', sync)
@@ -183,7 +192,7 @@ export function PixelBackdrop() {
     <div className="sky-stage pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
       <div className="sky-wash" />
       <div className="sky-sun">
-        <PixelSun px={6} />
+        <PixelSun px={compact ? 3 : 6} />
       </div>
       {PIXEL_CLOUDS.map((c, i) => (
         <div

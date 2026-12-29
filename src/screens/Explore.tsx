@@ -175,9 +175,15 @@ function PrWizard() {
       setToken('')
       const reported = connected.repo.language.toLowerCase()
       if ((LANGUAGES as string[]).includes(reported)) setLanguage(reported as Language)
-      const listed = await api.repoIssues(provider, connected.repo.fullName)
-      setIssues(listed.issues)
-      setIssue(listed.issues[0] ?? null)
+      try {
+        const listed = await api.repoIssues(provider, connected.repo.fullName)
+        setIssues(listed.issues)
+        setIssue(listed.issues[0] ?? null)
+      } catch (err) {
+        setIssues([])
+        setIssue(null)
+        setError(err instanceof ApiError ? err.message : 'Could not load issues for that repository')
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not connect that repository')
     } finally {

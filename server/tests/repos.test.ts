@@ -136,6 +136,41 @@ describe('repository provider routes', () => {
     expect(bitbucket.data.error.message).toMatch(/Bitbucket/)
   })
 
+  it('surfaces the Bitbucket issues deprecation message instead of a generic failure', async () => {
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      if (url.includes('api.bitbucket.org') && url.includes('/issues')) {
+        return new Response(
+          JSON.stringify({
+            type: 'error',
+            error: { message: 'CHANGE-3071 - Functionality has been deprecated', detail: 'Please read the changelog entry for more details.' },
+          }),
+          { status: 410, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (url.includes('api.bitbucket.org/2.0/repositories/team/app')) {
+        return new Response(
+          JSON.stringify({
+            full_name: 'team/app',
+            workspace: { slug: 'team' },
+            mainbranch: { name: 'main' },
+            language: 'javascript',
+            is_private: false,
+            links: { html: { href: 'https://bitbucket.org/team/app' } },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      return originalFetch(input, init)
+    }
+
+    const user = new Client(base)
+    await register(user, 'bitbucket-gone@example.com')
+    const bitbucket = await user.get('/api/repos/bitbucket/issues?repo=team/app')
+    expect(bitbucket.status).toBe(502)
+    expect(bitbucket.data.error.message).toBe('Bitbucket: CHANGE-3071 - Functionality has been deprecated')
+  })
+
   it('reads GitLab language from the provider and refuses a malformed issue list', async () => {
     globalThis.fetch = async (input, init) => {
       const url = String(input)

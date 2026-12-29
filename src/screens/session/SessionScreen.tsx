@@ -45,7 +45,7 @@ function Stepper({ session, stage }: { session: Session; stage: Stage }) {
                 aria-current={on ? 'step' : undefined}
                 title={s.label}
                 className={`pixel-corners flex h-9 items-center gap-2 px-3 text-sm font-extrabold transition ${
-                  on ? 'bg-ink text-white' : done ? 'bg-mint-soft text-mint-deep' : reachable ? 'bg-white/70 text-ink-soft hover:bg-white' : 'bg-white/30 text-ink-faint/60'
+                  on ? 'bg-ink text-white' : done ? 'bg-mint-soft text-mint-deep' : reachable ? 'bg-white text-ink-soft hover:bg-white' : 'bg-white text-ink-faint'
                 }`}
               >
                 <PixelIcon name={done ? 'check' : s.icon} size={12} />
@@ -106,7 +106,7 @@ export default function SessionScreen({ sessionId, stage: requested, compare, pi
               dispatch({ type: session.status === 'paused' ? 'RESUME' : 'PAUSE', sessionId })
               if (session.status !== 'paused') go({ name: 'history' })
             }}
-            className="pixel-corners grid h-9 w-9 place-items-center bg-white/70 text-ink-soft hover:text-ink"
+            className="pixel-corners grid h-9 w-9 place-items-center bg-white text-ink-soft hover:text-ink"
             title={session.status === 'paused' ? 'Resume session' : 'Pause session'}
             aria-label={session.status === 'paused' ? 'Resume session' : 'Pause session'}
           >
@@ -115,7 +115,7 @@ export default function SessionScreen({ sessionId, stage: requested, compare, pi
         )}
         <button
           onClick={() => go({ name: 'session', sessionId, stage: 'versions' })}
-          className={`pixel-corners grid h-9 w-9 place-items-center ${stage === 'versions' ? 'bg-violet text-white' : 'bg-white/70 text-ink-soft hover:text-ink'}`}
+          className={`pixel-corners grid h-9 w-9 place-items-center ${stage === 'versions' ? 'bg-violet text-white' : 'bg-white text-ink-soft hover:text-ink'}`}
           title="Version history"
           aria-label="Version history"
         >
