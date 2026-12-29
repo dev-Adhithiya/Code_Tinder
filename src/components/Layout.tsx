@@ -20,12 +20,39 @@ function activeNav(route: Route): Route['name'] | null {
   return route.name
 }
 
-export function Logo({ compact = false }: { compact?: boolean }) {
-  const size = compact ? 32 : 42
+// Pixel heart sampled from the brand logo: o = outline, h = highlight, p = pink, s = shade.
+const HEART = [
+  '..ooo...ooo..',
+  '.ohhpo.opppo.',
+  'ohhpppopppppo',
+  'ohpppppppppso',
+  'opppppppppsso',
+  '.oppppppppso.',
+  '..opppppsso..',
+  '...oppppso...',
+  '....oppso....',
+  '.....oso.....',
+  '......o......',
+]
+const HEART_FILL: Record<string, string> = { o: '#8e1f45', h: '#ffa8c0', p: '#ff4f80', s: '#d92d62' }
+
+export function PixelHeart({ px = 3.4, className = '' }: { px?: number; className?: string }) {
   return (
-    <div className="group flex items-center gap-2.5">
-      <img src="/favicon.png" alt="" width={size} height={size} className="shrink-0 rounded-xl transition-transform group-hover:scale-105" />
-      <div className={`whitespace-nowrap font-logo font-bold leading-none tracking-tight text-[#24224f] ${compact ? 'text-[18px]' : 'text-[20px]'}`}>Code Tinder</div>
+    <svg width={13 * px} height={11 * px} viewBox="0 0 13 11" shapeRendering="crispEdges" aria-hidden className={className}>
+      {HEART.flatMap((row, y) => [...row].map((c, x) => (c === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width="1.02" height="1.02" fill={HEART_FILL[c]} />)))}
+    </svg>
+  )
+}
+
+export function Logo({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="group flex items-center gap-3">
+      <PixelHeart px={compact ? 2.6 : 3.6} className="transition-transform group-hover:scale-110 group-hover:animate-heartbeat" />
+      <div className={`font-logo font-bold leading-[0.92] tracking-tight text-[#24224f] ${compact ? 'text-[19px]' : 'text-[26px]'}`}>
+        Code
+        <br />
+        Tinder
+      </div>
     </div>
   )
 }
@@ -35,7 +62,7 @@ function Sidebar() {
   const current = activeNav(state.route)
   const active = state.sessionOrder.map((id) => state.sessions[id]).find((s) => s?.status === 'active' || s?.status === 'paused')
   return (
-    <aside className="sticky top-0 z-10 hidden h-screen w-[236px] shrink-0 flex-col px-4 py-6 lg:flex">
+    <aside className="sticky top-0 z-10 hidden h-screen w-[220px] shrink-0 flex-col px-4 py-6 lg:flex">
       <button onClick={() => go({ name: 'home' })} className="mb-10 px-2 text-left" aria-label="Code Tinder home">
         <Logo />
       </button>
@@ -80,7 +107,7 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   const recent = Object.values(state.achievements).filter((d) => Date.now() - new Date(d).getTime() < 3600000).length
   const generation = useGenerationMode()
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 bg-white/92 px-4 py-3 backdrop-blur-md sm:px-6 lg:px-8 lg:py-5">
+    <header className="sticky top-0 z-30 flex items-center gap-3 bg-white/55 px-4 py-3 backdrop-blur-md sm:px-6 lg:bg-transparent lg:px-8 lg:py-5 lg:backdrop-blur-none">
       <button onClick={() => go({ name: 'home' })} className="lg:hidden" aria-label="Home">
         <Logo compact />
       </button>
