@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useStore } from '../state/store'
 import { matchProjectScenario } from '../services/codeTinderService'
-import type { Challenge, Language, Workflow } from '../lib/types'
-import { api } from '../api/client'
-import { Button, GenerationTag } from '../components/ui'
+import type { Challenge, Language, Provider, Workflow } from '../lib/types'
+import { api, type RepoConnectionView, type RepoIssueView } from '../api/client'
+import { Button, GenerationTag, ProviderBadge } from '../components/ui'
 import PixelIcon from '../components/PixelIcon'
 import WorkflowCards from '../components/WorkflowCards'
 import { MascotScene } from '../components/PixelWorld'
+import RepoConnections from '../components/RepoConnections'
+import { languageFromRepo } from '../lib/repoLanguage'
 
 export default function Explore({ workflow }: { workflow?: Workflow }) {
   const { go } = useStore()
@@ -32,7 +34,7 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
             ? [{ label: 'What should I write?', answer: 'Just describe it like you would to a friend: what it is and who it is for. One sentence is plenty.' }]
             : workflow === 'code'
               ? [{ label: 'What should I paste?', answer: 'Paste the code you want to explore. I will store it and line up alternative implementations beside it.' }]
-              : [{ label: 'Can I import a repo?', answer: 'Repository connection is not available yet. Paste code or describe a project instead.' }]
+              : [{ label: 'Can I import a repo?', answer: 'Paste a GitHub, GitLab, or Bitbucket URL. Public repositories can be read without a token.' }]
         }
       />
       {workflow === 'project' ? <ProjectForm /> : workflow === 'code' ? <CodeForm /> : <PrWizard />}
@@ -140,12 +142,89 @@ function ProjectForm() {
 }
 
 function PrWizard() {
+  const create = useCreate()
+  const [provider, setProvider] = useState<Provider>('github')
+  const [connection, setConnection] = useState<RepoConnectionView | null>(null)
+  const [issues, setIssues] = useState<RepoIssueView[]>([])
+  const [busy, setBusy] = useState<number | null>(null)
+  const [error, setError] = useState('')
+
+  const start = async (issue: RepoIssueView) => {
+    if (!connection || busy != null) return
+    const language = languageFromRepo(connection.language)
+    if (!language) {
+      setError(`This repository language (${connection.language}) is not one of the languages Code Tinder can run.`)
+      return
+    }
+    setBusy(issue.number)
+    setError('')
+    try {
+      await create({
+        kind: 'pr',
+        title: issue.title.slice(0, 80),
+        description: (issue.body || issue.title).slice(0, 8000),
+        language,
+        repo: {
+          provider: connection.provider,
+          fullName: connection.fullName,
+          defaultBranch: connection.defaultBranch,
+          language: connection.language,
+        },
+        issue: { number: issue.number, title: issue.title, body: issue.body, labels: issue.labels },
+        examples: [],
+        scenario: 'landing',
+        matchesScenario: false,
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start a session from that issue')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <div className="soft-card rounded-[32px] p-6 sm:p-8">
-      <h1 className="text-2xl font-black">Repository connection is not available</h1>
-      <p className="mt-3 text-ink-soft">
-        GitHub, GitLab, and Bitbucket are not connected, so issue import and pull request creation cannot run. Paste code or describe a project to test the live session flow.
-      </p>
+      <div className="flex items-center gap-3">
+        <span className="pixel-corners grid h-11 w-11 place-items-center bg-gradient-to-br from-[#3fcf98] to-[#5fb4f2] text-white">
+          <PixelIcon name="pr" size={20} />
+        </span>
+        <h1 className="text-2xl font-black">Connect a repository</h1>
+      </div>
+      <p className="mt-3 text-ink-soft">Paste a GitHub, GitLab, or Bitbucket repository URL. Code Tinder looks the repository up on the provider, stores the connection, and lists open issues.</p>
+      <div className="mt-5">
+        <RepoConnections
+          onIssues={(nextProvider, nextConnection, nextIssues) => {
+            setProvider(nextProvider)
+            setConnection(nextConnection.fullName ? nextConnection : null)
+            setIssues(nextIssues)
+          }}
+        />
+      </div>
+      {connection?.fullName && issues.length > 0 ? (
+        <div className="mt-6">
+          <h2 className="font-black">Start from an issue</h2>
+          <div className="mt-3 space-y-2">
+            {issues.map((issue) => (
+              <button
+                key={`${provider}-${issue.number}`}
+                onClick={() => void start(issue)}
+                disabled={busy != null}
+                className="flex w-full items-center gap-3 rounded-2xl bg-white/80 px-4 py-3 text-left hover:bg-white"
+              >
+                <ProviderBadge provider={provider} size={22} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-extrabold">
+                    #{issue.number} {issue.title}
+                  </span>
+                  <span className="block truncate text-xs text-ink-faint">{connection.fullName}</span>
+                </span>
+                <span className="text-xs font-black text-violet">{busy === issue.number ? 'Starting…' : 'Use issue'}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {error ? <p className="mt-3 text-sm font-bold text-pink-deep">{error}</p> : null}
     </div>
   )
 }

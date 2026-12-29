@@ -27,10 +27,10 @@ export default function WorkflowCards({ onPick }: { onPick: (w: Workflow) => voi
           <PixelIcon name="pr" size={26} />
         </span>
         <h3 className="mt-5 text-2xl font-black">Fix an issue</h3>
-        <p className="mt-1 max-w-[260px] text-white/85">Repository connection is not available yet.</p>
+        <p className="mt-1 max-w-[260px] text-white/85">Paste a GitHub, GitLab, or Bitbucket URL and import a real issue.</p>
         <span className="mt-6 flex items-center gap-3">
           <span className="inline-flex items-center gap-2 font-pixel text-sm">
-            NOT AVAILABLE <PixelIcon name="chevron" size={10} className="transition group-hover:translate-x-1" />
+            CONNECT REPO <PixelIcon name="chevron" size={10} className="transition group-hover:translate-x-1" />
           </span>
         </span>
       </button>

@@ -105,6 +105,20 @@ export const api = {
     request<{ entry: import('../lib/types').TasteMemoryEntry; profile: import('../lib/types').TasteProfile }>('/api/memory/ingest-pr', { method: 'POST', body: JSON.stringify(body) }),
   deleteMemory: (id: string) => request<{ ok: boolean; id: string }>(`/api/memory/entries/${id}`, { method: 'DELETE' }),
   resetMemory: () => request<{ ok: boolean; deleted: number; profile: import('../lib/types').TasteProfile }>('/api/memory/reset', { method: 'DELETE' }),
+  repoConnections: () => request<{ connections: (RepoConnectionView | null)[] }>('/api/repos'),
+  connectRepo: (provider: import('../lib/types').Provider, body: { repo: string; token?: string }) =>
+    request<{ connection: RepoConnectionView; repo: RepoConnectionView }>(`/api/repos/${provider}/connect`, { method: 'POST', body: JSON.stringify(body) }),
+  saveRepoToken: (provider: import('../lib/types').Provider, body: { token?: string; clear?: boolean }) =>
+    request<{ connection: RepoConnectionView }>(`/api/repos/${provider}/token`, { method: 'PUT', body: JSON.stringify(body) }),
+  repoIssues: (provider: import('../lib/types').Provider) =>
+    request<{ connection: RepoConnectionView; issues: RepoIssueView[] }>(`/api/repos/${provider}/issues`),
+  pushRepoFile: (provider: import('../lib/types').Provider, body: { path: string; content: string; message: string; branch?: string }) =>
+    request<{ push: { provider: string; fullName: string; branch: string; url: string; path: string } }>(`/api/repos/${provider}/push`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  disconnectRepo: (provider: import('../lib/types').Provider) =>
+    request<{ connection: null; connections: (RepoConnectionView | null)[] }>(`/api/repos/${provider}`, { method: 'DELETE' }),
 }
 
 export interface AuthUser {
@@ -216,6 +230,25 @@ export interface SpriteTestResult {
   mode: 'sprite-remote'
   verdict: string
   summary: string
+}
+
+export interface RepoConnectionView {
+  provider: import('./../lib/types').Provider
+  account: string
+  fullName: string
+  defaultBranch: string
+  language: string
+  url: string
+  hasToken: boolean
+  tokenPreview: string | null
+}
+
+export interface RepoIssueView {
+  number: number
+  title: string
+  body: string
+  labels: string[]
+  url: string
 }
 
 export interface ImplementationVersion {

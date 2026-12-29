@@ -7,6 +7,7 @@ import { Button, SectionTitle, toneSoft } from '../components/ui'
 import { api } from '../api/client'
 import LlmSettings from '../components/LlmSettings'
 import TasteMemory from '../components/TasteMemory'
+import RepoConnections from '../components/RepoConnections'
 
 export default function Profile() {
   const { state, dispatch, reload } = useStore()
@@ -61,6 +62,12 @@ export default function Profile() {
       <TasteMemory compact />
 
       <section className="soft-card rounded-[28px] p-5">
+        <SectionTitle title="Repositories" />
+        <p className="mb-4 text-sm text-ink-soft">Connect a public repository by URL. Add a provider token when you need private reads or pushes.</p>
+        <RepoConnections />
+      </section>
+
+      <section className="soft-card rounded-[28px] p-5">
         <SectionTitle title="Settings" />
         <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/80 p-4">
           <div>
@@ -82,7 +89,7 @@ export default function Profile() {
             <div className="font-black">Data mode: Live persistence</div>
             <div className="text-sm text-ink-soft">
               Account, challenges, sessions, decisions, saved implementations and versions are stored on the server.
-              Generation uses the configured LLM provider when an API key is saved. Pasted code is stored and executed in the sandbox. Repository connection and pull request publishing are unavailable.
+              Generation uses the configured LLM provider when an API key is saved. Pasted code is stored and executed in the sandbox. GitHub, GitLab, and Bitbucket repositories can be connected from New or from the repository panel below.
             </div>
           </div>
           <div className="flex gap-2">

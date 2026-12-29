@@ -43,8 +43,11 @@ function downloadSource(candidate: Candidate) {
 
 const liveService: CodeTinderService = {
   mode: 'live',
-  async connectProvider() {
-    throw new Error('Repository connection is not available. GitHub, GitLab, and Bitbucket are not connected.')
+  async connectProvider(provider) {
+    const listed = await api.repoConnections()
+    const connection = listed.connections.find((item) => item?.provider === provider && item.fullName)
+    if (!connection) throw new Error(`Connect a ${provider} repository before using this provider.`)
+    return { account: connection.account }
   },
   async ship(_session, candidate, target) {
     if (target !== 'zip') throw new Error('Pull request and repository publishing are not connected.')

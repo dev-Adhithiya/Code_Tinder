@@ -40,6 +40,18 @@ function providerError(status: number, message: string) {
   return new HttpError(502, 'PROVIDER_ERROR', message)
 }
 
+function providerDetail(data: unknown, fallback: string) {
+  if (!data || typeof data !== 'object') return fallback
+  const obj = data as { message?: unknown; error?: unknown }
+  if (typeof obj.message === 'string' && obj.message.trim()) return obj.message
+  if (typeof obj.error === 'string' && obj.error.trim()) return obj.error
+  if (obj.error && typeof obj.error === 'object' && 'message' in obj.error) {
+    const nested = String((obj.error as { message: unknown }).message || '').trim()
+    if (nested) return nested
+  }
+  return fallback
+}
+
 async function providerFetch(url: string, init: RequestInit, label: string) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 15000)
@@ -55,8 +67,7 @@ async function providerFetch(url: string, init: RequestInit, label: string) {
       }
     }
     if (!res.ok) {
-      const detail = data && typeof data === 'object' && 'message' in data ? String((data as { message: unknown }).message) : `${label} request failed`
-      throw providerError(res.status, `${label}: ${detail}`)
+      throw providerError(res.status, `${label}: ${providerDetail(data, `${label} request failed`)}`)
     }
     return data
   } catch (err) {
@@ -88,11 +99,12 @@ export function parseRepoRef(provider: RepoProvider, raw: string) {
   }
   const parts = path.split('/').filter(Boolean)
   if (provider === 'github' || provider === 'bitbucket') {
-    if (parts.length !== 2) throw badRequest('Use owner/repository or a full repository URL')
+    if (parts.length < 2) throw badRequest('Use owner/repository or a full repository URL')
     return { owner: parts[0], name: parts[1], fullName: `${parts[0]}/${parts[1]}` }
   }
-  if (parts.length < 2) throw badRequest('Use group/project or a full GitLab URL')
-  return { owner: parts.slice(0, -1).join('/'), name: parts[parts.length - 1], fullName: parts.join('/') }
+  const gitlabParts = parts[0] === '-' ? [] : parts.includes('-') ? parts.slice(0, parts.indexOf('-')) : parts
+  if (gitlabParts.length < 2) throw badRequest('Use group/project or a full GitLab URL')
+  return { owner: gitlabParts.slice(0, -1).join('/'), name: gitlabParts[gitlabParts.length - 1], fullName: gitlabParts.join('/') }
 }
 
 function githubHeaders(token?: string | null) {
@@ -119,97 +131,119 @@ function bitbucketHeaders(token?: string | null) {
   return headers
 }
 
+function requiredField(value: unknown, label: string) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (!text) throw new HttpError(502, 'PROVIDER_ERROR', `${label} was missing from the provider response`)
+  return text
+}
+
+function topLanguage(weights: Record<string, unknown>) {
+  const ranked = Object.entries(weights)
+    .map(([name, weight]) => [name, Number(weight)] as const)
+    .filter((entry) => entry[0] && Number.isFinite(entry[1]))
+    .sort((a, b) => b[1] - a[1])
+  return ranked[0]?.[0] || null
+}
+
 export async function lookupRepo(provider: RepoProvider, repo: string, token?: string | null): Promise<ConnectedRepo> {
   const ref = parseRepoRef(provider, repo)
   if (provider === 'github') {
     const data = (await providerFetch(`https://api.github.com/repos/${ref.owner}/${ref.name}`, { headers: githubHeaders(token) }, 'GitHub')) as Record<string, unknown>
-    const owner = data.owner && typeof data.owner === 'object' ? String((data.owner as { login?: string }).login || ref.owner) : ref.owner
+    const owner = data.owner && typeof data.owner === 'object' ? requiredField((data.owner as { login?: string }).login, 'GitHub owner') : requiredField(ref.owner, 'GitHub owner')
+    let language = typeof data.language === 'string' && data.language.trim() ? data.language.trim() : null
+    if (!language) {
+      const languages = (await providerFetch(`https://api.github.com/repos/${ref.owner}/${ref.name}/languages`, { headers: githubHeaders(token) }, 'GitHub')) as Record<string, unknown>
+      language = topLanguage(languages)
+    }
     return {
       provider,
       account: owner,
-      fullName: String(data.full_name || ref.fullName),
-      defaultBranch: String(data.default_branch || 'main'),
-      language: String(data.language || 'Unknown'),
-      url: String(data.html_url || `https://github.com/${ref.fullName}`),
+      fullName: requiredField(data.full_name, 'GitHub full name'),
+      defaultBranch: requiredField(data.default_branch, 'GitHub default branch'),
+      language: language || 'Unknown',
+      url: requiredField(data.html_url, 'GitHub URL'),
       private: Boolean(data.private),
     }
   }
   if (provider === 'gitlab') {
     const data = (await providerFetch(`https://gitlab.com/api/v4/projects/${encodeURIComponent(ref.fullName)}`, { headers: gitlabHeaders(token) }, 'GitLab')) as Record<string, unknown>
-    const namespace = data.namespace && typeof data.namespace === 'object' ? String((data.namespace as { full_path?: string }).full_path || ref.owner) : ref.owner
+    const namespace = data.namespace && typeof data.namespace === 'object' ? requiredField((data.namespace as { full_path?: string }).full_path, 'GitLab namespace') : requiredField(ref.owner, 'GitLab namespace')
+    const languages = (await providerFetch(`https://gitlab.com/api/v4/projects/${encodeURIComponent(ref.fullName)}/languages`, { headers: gitlabHeaders(token) }, 'GitLab')) as Record<string, unknown>
     return {
       provider,
       account: namespace,
-      fullName: String(data.path_with_namespace || ref.fullName),
-      defaultBranch: String(data.default_branch || 'main'),
-      language: 'Unknown',
-      url: String(data.web_url || `https://gitlab.com/${ref.fullName}`),
+      fullName: requiredField(data.path_with_namespace, 'GitLab full name'),
+      defaultBranch: requiredField(data.default_branch, 'GitLab default branch'),
+      language: topLanguage(languages) || 'Unknown',
+      url: requiredField(data.web_url, 'GitLab URL'),
       private: data.visibility !== 'public',
     }
   }
   const data = (await providerFetch(`https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}`, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as Record<string, unknown>
-  const workspace = data.workspace && typeof data.workspace === 'object' ? String((data.workspace as { slug?: string }).slug || ref.owner) : ref.owner
-  const main = data.mainbranch && typeof data.mainbranch === 'object' ? String((data.mainbranch as { name?: string }).name || 'main') : 'main'
+  const workspace = data.workspace && typeof data.workspace === 'object' ? requiredField((data.workspace as { slug?: string }).slug, 'Bitbucket workspace') : requiredField(ref.owner, 'Bitbucket workspace')
+  const main = data.mainbranch && typeof data.mainbranch === 'object' ? requiredField((data.mainbranch as { name?: string }).name, 'Bitbucket default branch') : requiredField(null, 'Bitbucket default branch')
   const links = data.links && typeof data.links === 'object' ? (data.links as { html?: { href?: string } }) : null
   return {
     provider,
     account: workspace,
-    fullName: String(data.full_name || ref.fullName),
+    fullName: requiredField(data.full_name, 'Bitbucket full name'),
     defaultBranch: main,
-    language: String(data.language || 'Unknown'),
-    url: String(links?.html?.href || `https://bitbucket.org/${ref.fullName}`),
+    language: typeof data.language === 'string' && data.language.trim() ? data.language.trim() : 'Unknown',
+    url: requiredField(links?.html?.href, 'Bitbucket URL'),
     private: Boolean(data.is_private),
   }
+}
+
+function requiredIssueNumber(value: unknown, label: string) {
+  const number = Number(value)
+  if (!Number.isInteger(number) || number < 1) throw new HttpError(502, 'PROVIDER_ERROR', `${label} was missing from the provider response`)
+  return number
 }
 
 export async function listIssues(provider: RepoProvider, fullName: string, token?: string | null): Promise<RepoIssue[]> {
   const ref = parseRepoRef(provider, fullName)
   if (provider === 'github') {
     const data = await providerFetch(`https://api.github.com/repos/${ref.owner}/${ref.name}/issues?state=open&per_page=20`, { headers: githubHeaders(token) }, 'GitHub')
-    if (!Array.isArray(data)) return []
+    if (!Array.isArray(data)) throw new HttpError(502, 'PROVIDER_ERROR', 'GitHub did not return an issue list')
     return data
       .filter((item) => item && typeof item === 'object' && !(item as { pull_request?: unknown }).pull_request)
       .map((item) => {
-        const issue = item as { number: number; title?: string; body?: string; labels?: { name?: string }[]; html_url?: string }
+        const issue = item as { number?: number; title?: string; body?: string | null; labels?: { name?: string }[]; html_url?: string }
         return {
-          number: issue.number,
-          title: String(issue.title || `Issue ${issue.number}`),
-          body: String(issue.body || issue.title || ''),
+          number: requiredIssueNumber(issue.number, 'GitHub issue number'),
+          title: requiredField(issue.title, 'GitHub issue title'),
+          body: typeof issue.body === 'string' ? issue.body : '',
           labels: (issue.labels || []).map((label) => String(label.name || '')).filter(Boolean),
-          url: String(issue.html_url || ''),
+          url: requiredField(issue.html_url, 'GitHub issue URL'),
         }
       })
   }
   if (provider === 'gitlab') {
     const data = await providerFetch(`https://gitlab.com/api/v4/projects/${encodeURIComponent(ref.fullName)}/issues?state=opened&per_page=20`, { headers: gitlabHeaders(token) }, 'GitLab')
-    if (!Array.isArray(data)) return []
+    if (!Array.isArray(data)) throw new HttpError(502, 'PROVIDER_ERROR', 'GitLab did not return an issue list')
     return data.map((item) => {
-      const issue = item as { iid: number; title?: string; description?: string; labels?: string[]; web_url?: string }
+      const issue = item as { iid?: number; title?: string; description?: string | null; labels?: string[]; web_url?: string }
       return {
-        number: issue.iid,
-        title: String(issue.title || `Issue ${issue.iid}`),
-        body: String(issue.description || issue.title || ''),
+        number: requiredIssueNumber(issue.iid, 'GitLab issue number'),
+        title: requiredField(issue.title, 'GitLab issue title'),
+        body: typeof issue.description === 'string' ? issue.description : '',
         labels: (issue.labels || []).map(String),
-        url: String(issue.web_url || ''),
+        url: requiredField(issue.web_url, 'GitLab issue URL'),
       }
     })
   }
-  try {
-    const data = (await providerFetch(`https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/issues?pagelen=20&q=${encodeURIComponent('state="new" OR state="open"')}`, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as { values?: unknown[] }
-    return (data.values || []).map((item) => {
-      const issue = item as { id: number; title?: string; content?: { raw?: string }; links?: { html?: { href?: string } } }
-      return {
-        number: issue.id,
-        title: String(issue.title || `Issue ${issue.id}`),
-        body: String(issue.content?.raw || issue.title || ''),
-        labels: [],
-        url: String(issue.links?.html?.href || ''),
-      }
-    })
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 404) return []
-    throw err
-  }
+  const data = (await providerFetch(`https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/issues?pagelen=20&q=${encodeURIComponent('state="new" OR state="open"')}`, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as { values?: unknown[] }
+  if (!Array.isArray(data.values)) throw new HttpError(502, 'PROVIDER_ERROR', 'Bitbucket did not return an issue list')
+  return data.values.map((item) => {
+    const issue = item as { id?: number; title?: string; content?: { raw?: string }; links?: { html?: { href?: string } } }
+    return {
+      number: requiredIssueNumber(issue.id, 'Bitbucket issue number'),
+      title: requiredField(issue.title, 'Bitbucket issue title'),
+      body: typeof issue.content?.raw === 'string' ? issue.content.raw : '',
+      labels: [],
+      url: requiredField(issue.links?.html?.href, 'Bitbucket issue URL'),
+    }
+  })
 }
 
 export async function pushFile(input: {
@@ -336,7 +370,7 @@ export async function createGithubRepo(token: string, name: string) {
   return {
     fullName: String(data.full_name),
     url: String(data.html_url),
-    defaultBranch: String(data.default_branch || 'main'),
+    defaultBranch: requiredField(data.default_branch, 'GitHub default branch'),
     account: String(data.owner?.login || ''),
   }
 }

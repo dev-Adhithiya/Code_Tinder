@@ -13,6 +13,7 @@ import type { Ctx, Router } from './http.ts'
 import { rateLimit } from './rateLimit.ts'
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from './validate.ts'
 import type { Decision, Shipment, ValidationReport } from '../../src/lib/types.ts'
+import { registerRepoRoutes } from './repos/routes.ts'
 
 function ip(ctx: Ctx) {
   return String(ctx.req.socket.remoteAddress || 'unknown')
@@ -242,4 +243,6 @@ export function registerRoutes(router: Router, domain: Domain) {
     const achievements = body.achievements && typeof body.achievements === 'object' ? (body.achievements as Record<string, string>) : {}
     return { achievements: domain.setAchievements(ctx.userId!, achievements) }
   })
+
+  registerRepoRoutes(router, domain)
 }
