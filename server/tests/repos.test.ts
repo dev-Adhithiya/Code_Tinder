@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, handleProviderRequest, startTestServer, stopTestServer } from './helpers.ts'
 
 let server: Server
 let base: string
@@ -134,5 +134,155 @@ describe('repository provider routes', () => {
     const bitbucket = await user.get('/api/repos/bitbucket/issues?repo=team/app')
     expect(bitbucket.status).toBe(502)
     expect(bitbucket.data.error.message).toMatch(/Bitbucket/)
+  })
+
+  it('reads GitLab language from the provider and refuses a malformed issue list', async () => {
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      if (url.includes('gitlab.com/api/v4/projects/') && url.endsWith('/languages')) {
+        return new Response(JSON.stringify({ TypeScript: 81.2, Ruby: 18.8 }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      if (url.includes('gitlab.com/api/v4/projects/')) {
+        return new Response(
+          JSON.stringify({
+            path_with_namespace: 'group/project',
+            default_branch: 'main',
+            web_url: 'https://gitlab.com/group/project',
+            visibility: 'public',
+            namespace: { full_path: 'group' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (url.includes('api.github.com') && url.includes('/issues')) {
+        return new Response(JSON.stringify({ message: 'unexpected payload' }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      if (url.includes('api.github.com')) {
+        return new Response(JSON.stringify(githubRepo(false)), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return originalFetch(input, init)
+    }
+
+    const user = new Client(base)
+    await register(user, 'gitlab-language@example.com')
+    const gitlab = await user.post('/api/repos/gitlab/lookup', { repo: 'group/project' })
+    expect(gitlab.status).toBe(200)
+    expect(gitlab.data.repo.language).toBe('TypeScript')
+
+    const malformed = await user.get('/api/repos/github/issues?repo=octocat/hello')
+    expect(malformed.status).toBe(502)
+    expect(malformed.data.error.message).toMatch(/issues response was not a list/)
+  })
+
+  it('requires a saved token to publish and pushes the selected file to GitHub', async () => {
+    const pushed: Array<{ url: string; method: string }> = []
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      const method = String(init?.method || 'GET').toUpperCase()
+      if (!url.includes('api.github.com')) return originalFetch(input, init)
+      pushed.push({ url, method })
+      if (url.includes('/issues')) {
+        return new Response(JSON.stringify([{ number: 7, title: 'Broken cart', body: 'NaN total', labels: [{ name: 'bug' }], html_url: 'https://github.com/octocat/hello/issues/7' }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/contents/') && method === 'GET') {
+        return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404, headers: { 'content-type': 'application/json' } })
+      }
+      if (url.includes('/git/ref/heads/') && url.includes('codetinder')) {
+        return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404, headers: { 'content-type': 'application/json' } })
+      }
+      if (url.includes('/git/ref/heads/')) {
+        return new Response(JSON.stringify({ object: { sha: 'abc123' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      if (url.endsWith('/git/refs') && method === 'POST') {
+        return new Response(JSON.stringify({ ref: 'refs/heads/codetinder/fix-7' }), { status: 201, headers: { 'content-type': 'application/json' } })
+      }
+      if (url.includes('/contents/') && method === 'PUT') {
+        return new Response(JSON.stringify({ content: { html_url: 'https://github.com/octocat/hello/blob/codetinder/fix-7/alpha.ts' } }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify(githubRepo(false)), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+
+    const user = new Client(base)
+    await register(user, 'ship-repo@example.com')
+    const connected = await user.post('/api/repos/github/connect', { repo: 'octocat/hello' })
+    expect(connected.status).toBe(200)
+
+    process.env.XAI_API_KEY = 'test-key'
+    process.env.DECK_SIZE = '5'
+    process.env.PINECONE_API_KEY = 'pc-test-key'
+    process.env.PINECONE_HOST = 'taste-index.svc.pinecone.io'
+    const githubFetch = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      const handled = await handleProviderRequest(input, init)
+      if (handled) return handled
+      const url = String(input)
+      if (url.includes('/responses')) {
+        const body = JSON.parse(String(init?.body || '{}')) as { text?: { format?: { name?: string } } }
+        if (body.text?.format?.name === 'approach_plan') {
+          return new Response(
+            JSON.stringify({
+              output_text: JSON.stringify({
+                approaches: ['alpha', 'beta', 'gamma', 'delta', 'epsilon'].map((key) => ({
+                  key,
+                  title: `Approach ${key}`,
+                  family: key,
+                  summary: `${key} summary`,
+                  difference: `${key} is different`,
+                  filename: `${key}.ts`,
+                  tags: [key],
+                })),
+              }),
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+        return new Response(JSON.stringify({ output_text: JSON.stringify({ code: 'export function generated() { return true }\n', strengths: ['Clear'], tradeoffs: ['Short'], stats: [{ label: 'Lines', value: '1' }] }) }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return githubFetch(input, init)
+    }
+
+    const challenge = await user.post('/api/challenges', {
+      kind: 'pr',
+      title: 'Broken cart',
+      description: 'NaN total',
+      language: 'typescript',
+      repo: { provider: 'github', fullName: 'octocat/hello', defaultBranch: 'main', language: 'TypeScript' },
+      issue: { number: 7, title: 'Broken cart', body: 'NaN total', labels: ['bug'] },
+    })
+    expect(challenge.status).toBe(200)
+    const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
+    const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
+    expect(generated.status).toBe(200)
+    const candidateId = generated.data.candidates[0].id as string
+
+    const denied = await user.post(`/api/sessions/${session.data.id}/ship`, {
+      candidateId,
+      shipment: { kind: 'pr', label: 'Approach alpha', url: '' },
+    })
+    expect(denied.status).toBe(401)
+
+    await user.put('/api/repos/github', { token: 'ghp_publish_token' })
+    const shipped = await user.post(`/api/sessions/${session.data.id}/ship`, {
+      candidateId,
+      shipment: { kind: 'pr', label: 'Approach alpha', url: '' },
+    })
+    expect(shipped.status).toBe(200)
+    expect(shipped.data.shipped.url).toBe('https://github.com/octocat/hello/blob/codetinder/fix-7/alpha.ts')
+    expect(shipped.data.shipped.branch).toMatch(/^codetinder\/fix-7-/)
+    expect(pushed.some((item) => item.method === 'PUT' && item.url.includes('/contents/'))).toBe(true)
+    expect(JSON.stringify(shipped.data)).not.toContain('ghp_publish_token')
+    delete process.env.XAI_API_KEY
+    delete process.env.DECK_SIZE
+    delete process.env.PINECONE_API_KEY
+    delete process.env.PINECONE_HOST
   })
 })

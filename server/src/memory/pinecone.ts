@@ -115,7 +115,8 @@ export async function pineconeQuery(
     },
     opts,
   )) as { matches?: PineconeMatch[] };
-  return Array.isArray(data.matches) ? data.matches : [];
+  if (!Array.isArray(data.matches)) throw new Error("Pinecone query response was missing matches");
+  return data.matches;
 }
 
 export async function pineconeDelete(ids: string[], opts?: PineconeClientOptions) {

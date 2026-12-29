@@ -296,21 +296,23 @@ export class MemoryEngine {
   }
 
   async deleteEntry(userId: string, memoryId: string) {
-    const deleted = this.local.delete(userId, memoryId);
-    if (!deleted) throw notFound("Memory not found");
-    await this.syncDelete([deleted.id]);
-    return { ok: true, id: deleted.id };
+    const existing = this.local.get(userId, memoryId);
+    if (!existing) throw notFound("Memory not found");
+    await this.syncDelete([existing.id]);
+    this.local.delete(userId, memoryId);
+    return { ok: true, id: existing.id };
   }
 
   async reset(userId: string) {
-    const existing = this.local.clear(userId);
-    if (pineconeConfigured()) {
-      try {
-        await pineconeDeleteUser(userId, this.pineconeOpts());
-      } catch (err) {
-        throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
-      }
+    this.requirePinecone();
+    const existing = this.local.listAll(userId);
+    try {
+      await pineconeDeleteUser(userId, this.pineconeOpts());
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
     }
+    this.local.clear(userId);
     return { ok: true, deleted: existing.length, profile: this.profile(userId) };
   }
 

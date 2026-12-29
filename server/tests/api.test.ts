@@ -237,5 +237,9 @@ describe('phase 2 journey', () => {
     const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
     expect(generated.status).toBe(503)
     expect(generated.data.error.code).toBe('PINECONE_NOT_CONFIGURED')
+
+    const reset = await user.delete('/api/memory/reset')
+    expect(reset.status).toBe(503)
+    expect(reset.data.error.code).toBe('PINECONE_NOT_CONFIGURED')
   })
 })

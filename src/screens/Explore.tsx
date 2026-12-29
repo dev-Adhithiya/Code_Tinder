@@ -145,6 +145,7 @@ function PrWizard() {
   const [repo, setRepo] = useState<ConnectedRepoView | null>(null)
   const [issues, setIssues] = useState<RepoIssueView[]>([])
   const [issue, setIssue] = useState<RepoIssueView | null>(null)
+  const [language, setLanguage] = useState<Language>('typescript')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -172,6 +173,8 @@ function PrWizard() {
       setConnection(connected.connection)
       setRepo(connected.repo)
       setToken('')
+      const reported = connected.repo.language.toLowerCase()
+      if ((LANGUAGES as string[]).includes(reported)) setLanguage(reported as Language)
       const listed = await api.repoIssues(provider, connected.repo.fullName)
       setIssues(listed.issues)
       setIssue(listed.issues[0] ?? null)
@@ -191,7 +194,7 @@ function PrWizard() {
         kind: 'pr',
         title: issue.title.slice(0, 80),
         description: issue.body || issue.title,
-        language: (['python', 'typescript', 'javascript', 'go', 'java', 'rust'].includes(repo.language.toLowerCase()) ? repo.language.toLowerCase() : 'typescript') as Language,
+        language,
         examples: [],
         repo: { provider, fullName: repo.fullName, defaultBranch: repo.defaultBranch, language: repo.language },
         issue: { number: issue.number, title: issue.title, body: issue.body, labels: issue.labels },
@@ -265,6 +268,20 @@ function PrWizard() {
         </div>
       )}
       {repo && issues.length === 0 && !error && <p className="mt-4 text-sm font-bold text-ink-soft">This repository returned no open issues.</p>}
+      {repo && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {LANGUAGES.map((lang) => (
+            <button
+              key={lang}
+              onClick={() => setLanguage(lang)}
+              aria-pressed={language === lang}
+              className={`pixel-corners px-3.5 py-2 text-sm font-extrabold ${language === lang ? 'bg-ink text-white' : 'bg-white/70 text-ink-soft'}`}
+            >
+              {lang}
+            </button>
+          ))}
+        </div>
+      )}
       {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <Button size="lg" icon="sparkle" disabled={!repo || !issue || busy} onClick={start}>

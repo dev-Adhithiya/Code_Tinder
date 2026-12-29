@@ -23,9 +23,7 @@ export interface CodeTinderService {
   ship(session: Session, candidate: Candidate, target: Shipment['kind']): Promise<Omit<Shipment, 'at'>>
 }
 
-export const VALIDATION_STAGES = ['Sprite', 'Existing tests', 'Edge cases', 'Execute', 'Quality', 'Seal']
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+export const VALIDATION_STAGES = ['Sprite', 'Result']
 
 function downloadSource(candidate: Candidate) {
   const blob = new Blob([candidate.code], { type: 'text/plain;charset=utf-8' })
@@ -58,18 +56,7 @@ const liveService: CodeTinderService = {
     return candidates
   },
   async validate(candidate, _challenge, onProgress) {
-    const logs = [
-      'checking Sprite',
-      'detecting language',
-      'preparing remote run',
-      'executing the snippet',
-      'classifying verdict',
-      'sealing report',
-    ]
-    for (let i = 0; i < VALIDATION_STAGES.length; i++) {
-      onProgress({ stage: i, log: logs[i] })
-      await wait(i === 3 ? 200 : 80)
-    }
+    onProgress({ stage: 0, log: 'Sending the snippet to Sprite' })
     const result = await api.executeValidation(candidate.id)
     onProgress({ stage: VALIDATION_STAGES.length, log: `${result.validation.verdict} in ${result.validation.durationMs}ms` })
     return result.report
