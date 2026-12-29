@@ -6,6 +6,7 @@ import { service } from '../services/codeTinderService'
 import { useGenerationMode } from './ui'
 import { ClickSparks, PixelBackdrop } from './PixelWorld'
 import LlmSettings from './LlmSettings'
+import SpriteSettings from './SpriteSettings'
 
 const NAV: { name: Route['name']; label: string; icon: IconName }[] = [
   { name: 'home', label: 'Home', icon: 'home' },
@@ -103,7 +104,7 @@ function Sidebar() {
   )
 }
 
-function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
+function TopBar({ onOpenSettings, onOpenSprite }: { onOpenSettings: () => void; onOpenSprite: () => void }) {
   const { state, go } = useStore()
   const recent = Object.values(state.achievements).filter((d) => Date.now() - new Date(d).getTime() < 3600000).length
   const generation = useGenerationMode()
@@ -119,6 +120,13 @@ function TopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
         >
           <PixelIcon name={generation.mode === 'grok' ? 'sparkle' : 'flask'} size={10} /> {generation.mode === 'grok' ? generation.label : 'LLM REQUIRED'}
         </span>
+        <button
+          onClick={onOpenSprite}
+          className="grid h-10 w-10 place-items-center rounded-full bg-white/70 text-ink-soft hover:text-violet"
+          aria-label="Sprite settings"
+        >
+          <PixelIcon name="loop" size={17} />
+        </button>
         <button
           onClick={onOpenSettings}
           className="grid h-10 w-10 place-items-center rounded-full bg-white/70 text-ink-soft hover:text-violet"
@@ -201,18 +209,20 @@ function Toasts() {
 
 export default function Layout({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [spriteOpen, setSpriteOpen] = useState(false)
   return (
     <div className="relative flex min-h-screen">
       <PixelBackdrop />
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <TopBar onOpenSettings={() => setSettingsOpen(true)} />
+        <TopBar onOpenSettings={() => setSettingsOpen(true)} onOpenSprite={() => setSpriteOpen(true)} />
         <main className="flex-1 px-4 pb-28 sm:px-6 lg:px-8 lg:pb-10">{children}</main>
       </div>
       <BottomNav />
       <Toasts />
       <ClickSparks />
       <LlmSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SpriteSettings open={spriteOpen} onClose={() => setSpriteOpen(false)} />
     </div>
   )
 }

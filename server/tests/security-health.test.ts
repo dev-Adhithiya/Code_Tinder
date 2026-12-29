@@ -128,6 +128,8 @@ describe('authorization boundaries and masked secrets', () => {
       ['PUT', '/api/settings/llm'],
       ['GET', '/api/settings/pinecone'],
       ['PUT', '/api/settings/pinecone'],
+      ['GET', '/api/settings/sprite'],
+      ['PUT', '/api/settings/sprite'],
     ]
     for (const [method, path] of paths) {
       const res = await anon.req(path, { method, body: method === 'GET' ? undefined : JSON.stringify({}) })
