@@ -125,17 +125,25 @@ export class MemoryEngine {
     });
   }
 
+  private requirePinecone() {
+    if (!pineconeConfigured()) {
+      throw new HttpError(503, "PINECONE_NOT_CONFIGURED", "Add a Pinecone API key, index, and environment before using taste memory");
+    }
+  }
+
   private async syncUpsert(memory: TasteMemory) {
-    if (!pineconeConfigured()) return;
+    this.requirePinecone();
     try {
       await pineconeUpsert(memory, this.pineconeOpts());
     } catch (err) {
+      if (err instanceof HttpError) throw err;
       throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone upsert failed");
     }
   }
 
   private async syncDelete(ids: string[]) {
-    if (!pineconeConfigured() || !ids.length) return;
+    this.requirePinecone();
+    if (!ids.length) return;
     try {
       await pineconeDelete(ids, this.pineconeOpts());
     } catch (err) {
@@ -156,6 +164,7 @@ export class MemoryEngine {
     family?: string;
     metadata?: Record<string, unknown>;
   }) {
+    this.requirePinecone();
     const text = [input.title, input.summary, input.body, ...(input.tags || [])]
       .filter(Boolean)
       .join("\n");
@@ -294,13 +303,12 @@ export class MemoryEngine {
   }
 
   async reset(userId: string) {
+    this.requirePinecone();
     const existing = this.local.clear(userId);
-    if (pineconeConfigured()) {
-      try {
-        await pineconeDeleteUser(userId, this.pineconeOpts());
-      } catch (err) {
-        throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
-      }
+    try {
+      await pineconeDeleteUser(userId, this.pineconeOpts());
+    } catch (err) {
+      throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
     }
     return { ok: true, deleted: existing.length, profile: this.profile(userId) };
   }
@@ -319,27 +327,25 @@ export class MemoryEngine {
       language,
     });
     const vector = this.embedFromSignals(text, signals, language);
-    if (pineconeConfigured()) {
-      try {
-        const polarities = polarity ? (Array.isArray(polarity) ? polarity : [polarity]) : undefined;
-        const matches = await pineconeQuery(
-          { vector, userId, language, topK, polarity: polarities },
-          this.pineconeOpts(),
-        );
-        const hits: MemoryQueryHit[] = [];
-        for (const match of matches) {
-          const memory = this.local.get(userId, match.id);
-          if (!memory) continue;
-          if (memory.userId !== userId) continue;
-          hits.push({ memory, cosine: match.score, score: match.score });
-        }
-        return hits;
-      } catch (err) {
-        if (err instanceof HttpError) throw err;
-        throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone query failed");
+    this.requirePinecone();
+    try {
+      const polarities = polarity ? (Array.isArray(polarity) ? polarity : [polarity]) : undefined;
+      const matches = await pineconeQuery(
+        { vector, userId, language, topK, polarity: polarities },
+        this.pineconeOpts(),
+      );
+      const hits: MemoryQueryHit[] = [];
+      for (const match of matches) {
+        const memory = this.local.get(userId, match.id);
+        if (!memory) continue;
+        if (memory.userId !== userId) continue;
+        hits.push({ memory, cosine: match.score, score: match.score });
       }
+      return hits;
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone query failed");
     }
-    return this.local.query({ userId, text, language, topK, polarity, vector });
   }
 
   async buildTasteContext(

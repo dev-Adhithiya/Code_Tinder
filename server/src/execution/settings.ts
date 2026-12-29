@@ -15,7 +15,7 @@ export interface PublicSpriteSettings {
   apiKeyPreview: string | null
   source: 'runtime' | 'env'
   configured: boolean
-  mode: 'sprite-remote' | 'local-sandbox'
+  mode: 'sprite-remote' | 'unconfigured'
 }
 
 export interface SpriteSettingsUpdate {
@@ -104,7 +104,7 @@ export function publicSpriteSettings(): PublicSpriteSettings {
     apiKeyPreview: maskApiKey(active.apiKey),
     source: active.source,
     configured,
-    mode: configured ? 'sprite-remote' : 'local-sandbox',
+    mode: configured ? 'sprite-remote' : 'unconfigured',
   }
 }
 

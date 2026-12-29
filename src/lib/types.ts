@@ -81,7 +81,7 @@ export interface TasteMatch {
   matchedMemoryCount: number
 }
 
-export type MemoryBackendMode = 'pinecone' | 'local-vector'
+export type MemoryBackendMode = 'pinecone' | 'unconfigured'
 
 export interface TasteProfile {
   preferredTraits: string[]
@@ -107,7 +107,7 @@ export interface TasteMemoryEntry {
   updatedAt: string
 }
 
-export type ExecutionMode = 'sprite-remote' | 'local-sandbox'
+export type ExecutionMode = 'sprite-remote'
 
 export interface ExecutionValidation {
   id: string
@@ -227,5 +227,6 @@ export type Route =
   | { name: 'history' }
   | { name: 'insights' }
   | { name: 'profile' }
+  | { name: 'settings' }
   | { name: 'compare'; ids: string[]; back: Route }
   | { name: 'session'; sessionId: string; stage?: Stage; compare?: string[]; pick?: string }

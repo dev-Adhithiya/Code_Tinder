@@ -139,7 +139,7 @@ export function pineconeConfigured() {
 }
 
 export function memoryBackendMode(): MemoryBackendMode {
-  return pineconeConfigured() ? "pinecone" : "local-vector";
+  return pineconeConfigured() ? "pinecone" : "unconfigured";
 }
 
 export function publicPineconeSettings(): PublicPineconeSettings {

@@ -7,6 +7,7 @@ import { errorBody, json, readBody, requireJsonContentType, Router } from './htt
 import { bindLlmSettings } from './llm/settings.ts'
 import { bindPineconeSettings } from './memory/settings.ts'
 import { bindSpriteSettings } from './execution/settings.ts'
+import { bindRepoConnections } from './repos/store.ts'
 import { registerRoutes } from './routes.ts'
 import { applySecurityHeaders } from './security.ts'
 
@@ -14,6 +15,7 @@ export function createApp(db: Db) {
   bindLlmSettings(db)
   bindPineconeSettings(db)
   bindSpriteSettings(db)
+  bindRepoConnections(db)
   const domain = new Domain(db)
   const router = new Router()
   registerRoutes(router, domain)

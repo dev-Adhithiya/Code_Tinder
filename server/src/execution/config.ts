@@ -24,6 +24,6 @@ export function executionOutputLimit() {
   return Math.min(200_000, Math.max(256, Math.floor(raw)))
 }
 
-export function executionMode(): 'sprite-remote' | 'local-sandbox' {
-  return spriteRemoteEnabled() ? 'sprite-remote' : 'local-sandbox'
+export function executionMode(): 'sprite-remote' | 'unconfigured' {
+  return spriteRemoteEnabled() ? 'sprite-remote' : 'unconfigured'
 }

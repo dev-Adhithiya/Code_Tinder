@@ -241,3 +241,16 @@ CREATE TABLE IF NOT EXISTS sprite_settings (
   api_key TEXT,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS repo_connections (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  account TEXT,
+  full_name TEXT,
+  default_branch TEXT,
+  language TEXT,
+  url TEXT,
+  token TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, provider)
+);

@@ -32,8 +32,8 @@ export const api = {
       generation: 'grok' | 'unconfigured'
       provider: string | null
       model: string | null
-      execution: 'sprite-remote' | 'local-sandbox'
-      memory: 'pinecone' | 'local-vector'
+      execution: 'sprite-remote' | 'unconfigured'
+      memory: 'pinecone' | 'unconfigured'
     }>('/api/health'),
   llmSettings: () => request<LlmSettingsView>('/api/settings/llm'),
   saveLlmSettings: (body: LlmSettingsUpdate) => request<LlmSettingsView>('/api/settings/llm', { method: 'PUT', body: JSON.stringify(body) }),
@@ -184,7 +184,7 @@ export interface PineconeSettingsView {
   indexName: string
   namespace: string
   source: 'runtime' | 'env'
-  backendMode: 'pinecone' | 'local-vector'
+  backendMode: 'pinecone' | 'unconfigured'
   configured: boolean
 }
 
@@ -202,7 +202,7 @@ export interface SpriteSettingsView {
   apiKeyPreview: string | null
   source: 'runtime' | 'env'
   configured: boolean
-  mode: 'sprite-remote' | 'local-sandbox'
+  mode: 'sprite-remote' | 'unconfigured'
 }
 
 export interface SpriteSettingsUpdate {

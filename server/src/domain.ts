@@ -2,7 +2,12 @@ import type { Candidate, Challenge, Decision, ExecutionValidation, SavedItem, Se
 import { hashPassword, hashToken, newToken, verifyPassword } from './crypto.ts'
 import type { Db } from './db.ts'
 import { badRequest, conflict, HttpError, notFound, unauthorized } from './errors.ts'
-import { scenarioFor } from './fixtures.ts'
+import type { ScenarioKey } from '../../src/lib/types.ts'
+
+function scenarioFor(challenge: { scenario?: ScenarioKey }): { scenario: ScenarioKey; matches: boolean } {
+  const scenario = challenge.scenario && ['landing', 'cartNaN', 'dashboard', 'discount', 'paginate'].includes(challenge.scenario) ? challenge.scenario : 'landing'
+  return { scenario, matches: Boolean(challenge.scenario) }
+}
 import { id, nowIso } from './ids.ts'
 import { mapCandidate, mapChallenge, mapRound, mapSaved, mapSession } from './mappers.ts'
 import { config } from './config.ts'
@@ -204,10 +209,7 @@ export class Domain {
     if (description.length < 6) throw badRequest('description is too short')
     if (kind === 'code' && String(input.sourceCode ?? '').trim().length < 8) throw badRequest('sourceCode is required when submitting existing code')
     const matched = scenarioFor({
-      kind,
-      description,
-      scenario: (input.scenario as Challenge['scenario']) || 'landing',
-      issue: input.issue as Challenge['issue'],
+      scenario: input.scenario as Challenge['scenario'] | undefined,
     })
     const title = String(input.title ?? '').trim() || description.slice(0, 80)
     const t = nowIso()
@@ -578,6 +580,7 @@ export class Domain {
         language: challenge.language ? String(challenge.language) : undefined,
       })
     } catch (err) {
+      if (err instanceof HttpError) throw err
       throw new HttpError(502, 'EXECUTION_ERROR', err instanceof Error ? err.message : 'Execution failed')
     }
     const validationId = id('val')
@@ -629,7 +632,7 @@ export class Domain {
         },
       ],
       summary: validation.summary,
-      environment: validation.mode === 'sprite-remote' ? 'Sprite remote execution' : 'Local sandbox execution',
+      environment: 'Sprite remote execution',
       simulated: false,
       finishedAt: validation.createdAt,
     }
@@ -800,7 +803,7 @@ export class Domain {
   }
 
   validateFixture() {
-    throw new HttpError(410, 'GONE', 'Fixture validation is removed. Run the sandbox instead.')
+    throw new HttpError(410, 'GONE', 'Fixture validation is removed. Run Sprite validation instead.')
   }
 
   save(userId: string, implementationId: string, via: SavedItem['via']) {
@@ -842,7 +845,10 @@ export class Domain {
   ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
     this.requireSession(userId, sessionId)
     this.requireImplementation(userId, candidateId)
-    if (shipment.kind !== 'zip') throw badRequest('Pull request and repository publishing are not connected')
+    if (shipment.kind !== 'zip' && shipment.kind !== 'repo' && shipment.kind !== 'pr' && shipment.kind !== 'mr') {
+      throw badRequest('Unsupported shipment')
+    }
+    if (shipment.kind !== 'zip' && !shipment.url) throw badRequest('A repository push must include the resulting URL')
     this.run(
       `UPDATE coding_sessions SET final_implementation_id = ?, shipped_json = ?, status = 'completed', stage = 'ship', updated_at = ? WHERE id = ?`,
       candidateId,
@@ -919,6 +925,7 @@ export class Domain {
     this.run('DELETE FROM saved_implementations WHERE user_id = ?', userId)
     this.run('DELETE FROM achievements WHERE user_id = ?', userId)
     this.run('DELETE FROM activity_events WHERE user_id = ?', userId)
+    this.run('DELETE FROM repo_connections WHERE user_id = ?', userId)
     await this.memory.reset(userId)
     this.activity(userId, 'account.data_reset', null)
     return this.bootstrap(userId)

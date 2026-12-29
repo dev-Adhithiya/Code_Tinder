@@ -2,7 +2,7 @@ import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from '
 import { api } from '../api/client'
 import PixelIcon, { type IconName } from './PixelIcon'
 import type { Decision, Outcome, Provider } from '../lib/types'
-import { PROVIDERS } from '../mock/repos'
+import { PROVIDERS } from '../lib/providers'
 
 type Tone = 'violet' | 'mint' | 'pink' | 'sky' | 'sun' | 'peach' | 'ink' | 'lav'
 

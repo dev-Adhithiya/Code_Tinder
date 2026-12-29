@@ -1,6 +1,6 @@
 export const VECTOR_DIM = 256;
 
-export type MemoryBackendMode = "pinecone" | "local-vector";
+export type MemoryBackendMode = "pinecone" | "unconfigured";
 export type MemorySource = "swipe" | "validation" | "pr";
 export type MemoryPolarity = "positive" | "negative" | "neutral";
 export type SwipeOutcome = "like" | "reject" | "save" | "skip";

@@ -1,6 +1,6 @@
 import type { Outcome } from '../../../src/lib/types.ts'
 
-export type ExecutionMode = 'sprite-remote' | 'local-sandbox'
+export type ExecutionMode = 'sprite-remote'
 export type Verdict = Outcome
 
 export interface ExecutionRequest {
