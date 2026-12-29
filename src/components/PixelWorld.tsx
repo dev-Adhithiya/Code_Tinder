@@ -143,7 +143,7 @@ function SoftCloud({ className = '', width = 180 }: { className?: string; width?
 }
 
 function SoftSun({ compact = false }: { compact?: boolean }) {
-  const size = compact ? 64 : 132
+  const size = compact ? 52 : 168
   return (
     <svg viewBox="0 0 132 132" width={size} height={size} aria-hidden>
       <defs>
@@ -153,19 +153,21 @@ function SoftSun({ compact = false }: { compact?: boolean }) {
           <stop offset="100%" stopColor="#ffc14d" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="sun-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffe7a0" />
-          <stop offset="100%" stopColor="#ffc93d" />
+          <stop offset="0%" stopColor="#fff1b8" />
+          <stop offset="48%" stopColor="#ffd978" />
+          <stop offset="100%" stopColor="#ffc44a" />
         </linearGradient>
         <clipPath id="sun-clip">
-          <circle cx="66" cy="66" r="40" />
+          <circle cx="66" cy="66" r="42" />
         </clipPath>
       </defs>
-      <circle cx="66" cy="66" r="62" fill="url(#sun-glow)" opacity="0.85" />
-      <circle cx="66" cy="66" r="40" fill="url(#sun-body)" />
-      <g clipPath="url(#sun-clip)" opacity="0.35">
-        <rect x="20" y="52" width="92" height="4" fill="#fff6d2" />
-        <rect x="20" y="64" width="92" height="3" fill="#fff6d2" />
-        <rect x="20" y="74" width="92" height="3" fill="#f0b12a" />
+      <circle cx="66" cy="66" r="64" fill="url(#sun-glow)" opacity="0.95" />
+      <circle cx="66" cy="66" r="42" fill="url(#sun-body)" />
+      <g clipPath="url(#sun-clip)">
+        <rect x="18" y="46" width="96" height="5" fill="#fff8dc" opacity="0.55" />
+        <rect x="18" y="58" width="96" height="4" fill="#fff3c0" opacity="0.4" />
+        <rect x="18" y="70" width="96" height="4" fill="#f0b12a" opacity="0.28" />
+        <rect x="18" y="80" width="96" height="3" fill="#efaa28" opacity="0.22" />
       </g>
     </svg>
   )
@@ -227,7 +229,7 @@ export function PixelBackdrop() {
       <div className="sky-sun">
         <SoftSun compact={compact} />
       </div>
-      {SOFT_CLOUDS.map((c, i) => (
+      {SOFT_CLOUDS.filter((c) => !compact || c.top === '4%' || c.top === '8%' || c.top === '68%').map((c, i) => (
         <div
           key={`soft-${i}`}
           className={`absolute left-0 ${reduced ? '' : c.layer === 'far' ? 'animate-drift-slow' : 'animate-drift'}`}
@@ -258,14 +260,15 @@ export function PixelBackdrop() {
           ))}
         </div>
       )}
-      <SoftCloud className="absolute -top-2 left-2 opacity-90" width={compact ? 120 : 190} />
-      <SoftCloud className="absolute top-8 -right-6 opacity-80" width={compact ? 110 : 170} />
-      <div className="absolute inset-x-0 bottom-0 h-44">
-        <SoftCloud className="absolute -bottom-4 -left-10" width={compact ? 200 : 340} />
-        <SoftCloud className="absolute -bottom-8 left-[16%]" width={compact ? 180 : 320} />
-        <SoftCloud className="absolute -bottom-3 left-[38%]" width={compact ? 190 : 340} />
-        <SoftCloud className="absolute -bottom-8 right-[10%]" width={compact ? 180 : 330} />
-        <SoftCloud className="absolute -right-12 -bottom-4" width={compact ? 170 : 300} />
+      <SoftCloud className="absolute top-3 left-[8%] opacity-95" width={compact ? 120 : 180} />
+      <SoftCloud className="absolute top-[18%] right-[2%] z-[1]" width={compact ? 120 : 210} />
+      <SoftCloud className="absolute top-[28%] right-[10%] opacity-90" width={compact ? 90 : 150} />
+      <div className="absolute inset-x-0 bottom-0 h-52">
+        <SoftCloud className="absolute -bottom-2 -left-12" width={compact ? 220 : 380} />
+        <SoftCloud className="absolute -bottom-8 left-[14%]" width={compact ? 200 : 360} />
+        <SoftCloud className="absolute bottom-0 left-[36%]" width={compact ? 210 : 390} />
+        <SoftCloud className="absolute -bottom-6 right-[8%]" width={compact ? 200 : 370} />
+        <SoftCloud className="absolute -right-14 -bottom-2" width={compact ? 190 : 340} />
       </div>
     </div>
   )

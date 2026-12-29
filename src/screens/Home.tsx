@@ -11,24 +11,34 @@ export default function Home() {
   const recent = sessions.filter((s) => s !== active).slice(0, 3)
 
   return (
-    <div className="mx-auto max-w-6xl space-y-7">
-      <section className="flex flex-col items-center gap-4 pt-1 text-center sm:flex-row sm:items-end sm:text-left">
-        <div className="relative shrink-0 px-4 pb-3">
-          <span className="absolute bottom-0 left-1/2 h-16 w-[118%] -translate-x-1/2 rounded-[50%] bg-white shadow-[0_10px_24px_-12px_rgba(91,61,216,0.25)]" aria-hidden />
-          <span className="absolute bottom-6 left-[-8%] h-12 w-20 rounded-full bg-white/90" aria-hidden />
-          <span className="absolute right-[-6%] bottom-7 h-10 w-16 rounded-full bg-white/90" aria-hidden />
-          <Mascot size={176} pose="laptop" bubble="none" dialogSide="right" />
+    <div className="mx-auto max-w-6xl space-y-6">
+      <section className="flex flex-col items-center gap-2 pt-0 text-center sm:flex-row sm:items-center sm:gap-5 sm:text-left">
+        <div className="relative w-[220px] shrink-0 pb-2 sm:w-[250px] sm:pb-3">
+          <svg viewBox="0 0 280 120" className="absolute bottom-1 left-1/2 z-0 h-[88px] w-[230px] -translate-x-1/2 sm:h-[108px] sm:w-[280px]" aria-hidden>
+            <ellipse cx="62" cy="78" rx="50" ry="28" fill="#ffffff" />
+            <ellipse cx="128" cy="58" rx="68" ry="42" fill="#ffffff" />
+            <ellipse cx="204" cy="76" rx="54" ry="30" fill="#f7f3ff" />
+            <ellipse cx="140" cy="92" rx="108" ry="22" fill="#ffffff" />
+            <ellipse cx="104" cy="48" rx="30" ry="20" fill="#ffffff" />
+            <ellipse cx="168" cy="44" rx="26" ry="17" fill="#ffffff" />
+          </svg>
+          <div className="relative z-10 mx-auto w-[176px] sm:w-[196px]">
+            <Mascot size={176} pose="laptop" bubble="none" dialogSide="right" className="sm:hidden" />
+            <div className="hidden sm:block">
+              <Mascot size={196} pose="laptop" bubble="none" dialogSide="right" />
+            </div>
+          </div>
         </div>
-        <div className="pb-2">
+        <div className="pb-4">
           <div className="font-pixel text-sm tracking-wide text-violet">
             HEY THERE!<span className="hey-caret">_</span>
           </div>
-          <h1 className="mt-1 text-4xl leading-[1.02] font-black tracking-tight text-[#24224f] sm:text-5xl">
+          <h1 className="mt-1 text-[42px] leading-[0.98] font-black tracking-tight text-[#24224f] sm:text-[56px]">
             What are we
             <br />
             <span className="text-violet">shipping</span> today?
           </h1>
-          <p className="mt-2 text-ink-soft">Get several solutions, swipe your favourites, ship the one that works.</p>
+          <p className="mt-3 text-[15px] text-ink-soft">Get several solutions, swipe your favourites, ship the one that works.</p>
         </div>
       </section>
 
@@ -40,7 +50,7 @@ export default function Home() {
             if (active.status === 'paused') dispatch({ type: 'RESUME', sessionId: active.id })
             go({ name: 'session', sessionId: active.id, stage: defaultStage(active) })
           }}
-          className="flex w-full items-center gap-4 rounded-[22px] border border-white/80 bg-white/85 p-3.5 text-left shadow-[0_16px_30px_-22px_rgba(91,61,216,0.55)] transition hover:-translate-y-0.5"
+          className="flex w-full items-center gap-4 rounded-[22px] border border-white/80 bg-white/80 p-3.5 text-left shadow-[0_16px_30px_-22px_rgba(91,61,216,0.4)] backdrop-blur-md transition hover:-translate-y-0.5"
         >
           {active.challenge.repo ? (
             <ProviderBadge provider={active.challenge.repo.provider} size={40} />

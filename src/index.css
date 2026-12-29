@@ -268,7 +268,7 @@
   }
   .sky-stage {
     background:
-      linear-gradient(165deg, #b9d4ff 0%, #d5c8ff 36%, #f7cfe8 70%, #f3e7ff 100%);
+      linear-gradient(160deg, #a9ccff 0%, #c9c2ff 34%, #f4c6ea 68%, #f7dff3 100%);
   }
   .sky-wash {
     position: absolute;
@@ -280,14 +280,14 @@
   }
   .sky-sun {
     position: absolute;
-    top: 11%;
-    right: 7%;
+    top: 8%;
+    right: 4%;
     animation: breathe 7s ease-in-out infinite;
   }
   @media (max-width: 1023px) {
     .sky-sun {
-      top: 4.4rem;
-      right: 0.5rem;
+      top: 0.35rem;
+      right: 0.15rem;
     }
   }
   .hey-caret {
@@ -296,7 +296,7 @@
     animation: caret 1s steps(1) infinite;
   }
   @keyframes caret {
-    50% { opacity: 0; }
+    50% { opacity: 0.15; }
   }
   html[data-pixel-cursor='on'],
   html[data-pixel-cursor='on'] * {
