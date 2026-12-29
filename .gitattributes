@@ -144,3 +144,8 @@
 *.stl                filter=lfs diff=lfs merge=lfs -text
 *.nc                 filter=lfs diff=lfs merge=lfs -text
 *.mat                filter=lfs diff=lfs merge=lfs -text
+
+# App artwork and fonts stay in the repository so a normal clone can run the UI.
+home-preview/src/assets/*.png -filter -diff -merge -text
+home-preview/src/fonts/*.ttf -filter -diff -merge -text
+src/assets/home/mascot-ref.png -filter -diff -merge -text
