@@ -17,12 +17,13 @@ function schemaSql() {
   return fs.readFileSync(found, "utf8");
 }
 
-export function openDb(dbPath = config.dbPath) {
+export function openDb(dbPath = config.dbPath, journal: "WAL" | "DELETE" = "WAL") {
   if (dbPath !== ":memory:") fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
   db.exec("PRAGMA foreign_keys = ON;");
-  if (dbPath !== ":memory:") db.exec("PRAGMA journal_mode = WAL;");
+  if (dbPath !== ":memory:") db.exec(`PRAGMA journal_mode = ${journal};`);
   db.exec(schemaSql());
+  if (dbPath !== ":memory:" && journal === "DELETE") db.exec("PRAGMA journal_mode = DELETE;");
   return db;
 }
 
