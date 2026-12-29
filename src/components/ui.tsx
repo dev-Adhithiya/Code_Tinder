@@ -2,7 +2,7 @@ import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from '
 import { api } from '../api/client'
 import PixelIcon, { type IconName } from './PixelIcon'
 import type { Decision, Outcome, Provider } from '../lib/types'
-import { PROVIDERS } from '../mock/repos'
+import { PROVIDERS } from '../lib/providers'
 
 type Tone = 'violet' | 'mint' | 'pink' | 'sky' | 'sun' | 'peach' | 'ink' | 'lav'
 
@@ -106,45 +106,35 @@ export function OutcomeBadge({ outcome, size = 'md' }: { outcome: Outcome; size?
 }
 
 export function useGenerationMode() {
-  const [mode, setMode] = useState<'grok' | 'fixture'>('fixture')
-  const [label, setLabel] = useState('GROK BOTS')
+  const [mode, setMode] = useState<'grok' | 'unconfigured'>('unconfigured')
+  const [label, setLabel] = useState('LLM')
+  const [error, setError] = useState('')
   useEffect(() => {
     const load = () => {
       void api
         .health()
         .then((h) => {
+          setError('')
           setMode(h.generation)
-          setLabel(h.generation === 'grok' ? (h.provider ? h.provider.replace('-', ' ').toUpperCase() : 'GROK BOTS') : 'FIXTURES')
+          setLabel(h.generation === 'grok' ? (h.provider ? h.provider.replace('-', ' ').toUpperCase() : 'LLM') : 'NO LLM KEY')
         })
-        .catch(() => {
-          setMode('fixture')
-          setLabel('FIXTURES')
+        .catch((err) => {
+          setMode('unconfigured')
+          setLabel('LLM ERROR')
+          setError(err instanceof Error ? err.message : 'Could not reach the API')
         })
     }
     load()
     window.addEventListener('ct-llm-settings', load)
     return () => window.removeEventListener('ct-llm-settings', load)
   }, [])
-  return { mode, label }
+  return { mode, label, error }
 }
 
-export function GenerationTag({ grok, fixture }: { grok: string; fixture: string }) {
-  const { mode } = useGenerationMode()
-  if (mode === 'grok') {
-    return <span className="text-sm font-bold text-violet">{grok}</span>
-  }
-  return <SimulatedTag label={fixture} />
-}
-
-export function SimulatedTag({ label = 'Development fixture' }: { label?: string }) {
-  return (
-    <span
-      title="Development fixture: no real AI generation or code execution happened."
-      className="inline-flex items-center gap-1 rounded-md border border-dashed border-sun-deep/40 bg-sun-soft/70 px-1.5 py-0.5 font-pixel text-[11px] tracking-wide text-sun-deep"
-    >
-      <PixelIcon name="flask" size={9} /> {label}
-    </span>
-  )
+export function GenerationTag({ ready, missing }: { ready: string; missing: string }) {
+  const { mode, error } = useGenerationMode()
+  if (error) return <span className="text-sm font-bold text-pink-deep">{error}</span>
+  return <span className={`text-sm font-bold ${mode === 'grok' ? 'text-violet' : 'text-sun-deep'}`}>{mode === 'grok' ? ready : missing}</span>
 }
 
 export function SectionTitle({ eyebrow, title, action, className = '' }: { eyebrow?: string; title: ReactNode; action?: ReactNode; className?: string }) {

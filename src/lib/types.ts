@@ -41,10 +41,8 @@ export interface Challenge {
   /** Source submitted for exploration. Present when kind is `code`. */
   sourceCode?: string
   sourceFilename?: string
-  /** Which development fixture set the generator uses until Phase 3. */
-  scenario: ScenarioKey
-  /** False when the user typed a custom brief but fixtures served a demo set. */
-  matchesScenario: boolean
+  scenario?: ScenarioKey
+  matchesScenario?: boolean
 }
 
 export type ScenarioKey = 'landing' | 'cartNaN' | 'dashboard' | 'discount' | 'paginate'
@@ -68,8 +66,8 @@ export interface Candidate {
   parentId?: string
   /** Internal risk pattern id. Used only after decisions for past-mistake matching. */
   pattern?: string
-  /** `user` is submitted source. `generated` is Grok output. `fixture` is labelled development data. */
-  origin?: 'user' | 'fixture' | 'generated'
+  /** `user` is submitted source. `generated` is LLM output. */
+  origin?: 'user' | 'generated'
   currentVersion?: number
   latestValidation?: ExecutionValidation
   tasteMatch?: TasteMatch

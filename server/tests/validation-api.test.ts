@@ -1,17 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, installLlmMock, restoreFetch, startTestServer, stopTestServer } from './helpers.ts'
 
 let server: Server
 let base: string
 
+const originalKey = process.env.XAI_API_KEY
+
 beforeEach(async () => {
+  installLlmMock()
   const started = await startTestServer()
   server = started.server
   base = started.base
 })
 
 afterEach(async () => {
+  restoreFetch()
+  if (originalKey === undefined) delete process.env.XAI_API_KEY
+  else process.env.XAI_API_KEY = originalKey
   await stopTestServer(server)
 })
 

@@ -28,7 +28,14 @@ export function setSessionCookie(res: ServerResponse, token: string, maxAgeSec: 
 }
 
 export function clearSessionCookie(res: ServerResponse) {
-  const parts = [`${config.cookieName}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0']
+  const parts = [
+    `${config.cookieName}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+  ]
   if (config.isProd) parts.push('Secure')
   res.setHeader('Set-Cookie', parts.join('; '))
 }

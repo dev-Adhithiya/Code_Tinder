@@ -96,6 +96,8 @@ function challengeBrief(challenge: Challenge) {
     challenge.constraints ? `Constraints: ${challenge.constraints}` : '',
     challenge.expectedBehaviour ? `Expected: ${challenge.expectedBehaviour}` : '',
     challenge.sourceCode ? `Submitted source (${challenge.sourceFilename || 'submitted'}):\n${challenge.sourceCode.slice(0, 20_000)}` : '',
+    challenge.repo ? `Repository: ${challenge.repo.provider} ${challenge.repo.fullName} (${challenge.repo.defaultBranch})` : '',
+    challenge.issue ? `Issue #${challenge.issue.number}: ${challenge.issue.title}\n${challenge.issue.body}` : '',
   ]
     .filter(Boolean)
     .join('\n')

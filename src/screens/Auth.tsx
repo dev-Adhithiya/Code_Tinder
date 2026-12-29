@@ -5,8 +5,8 @@ import { Button } from '../components/ui'
 import Mascot from '../components/Mascot'
 import { PixelBackdrop } from '../components/PixelWorld'
 
-export default function Auth({ onAuthed }: { onAuthed: () => void }) {
-  const [mode, setMode] = useState<'login' | 'register'>('register')
+export default function Auth({ onAuthed, initialMode = 'login' }: { onAuthed: () => void; initialMode?: 'login' | 'register' }) {
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, installLlmMock, restoreFetch, startTestServer, stopTestServer } from './helpers.ts'
 import { config } from '../src/config.ts'
 
 let server: Server
@@ -29,6 +29,7 @@ afterEach(async () => {
   else process.env.PINECONE_API_KEY = originalPineconeKey
   if (originalPineconeHost === undefined) delete process.env.PINECONE_HOST
   else process.env.PINECONE_HOST = originalPineconeHost
+  restoreFetch()
   await stopTestServer(server)
 })
 
@@ -149,7 +150,9 @@ describe('authorization boundaries and masked secrets', () => {
       sourceCode: 'export function clamp(n, min, max) { return Math.min(max, Math.max(min, n)) }',
     })
     const session = await a.post('/api/sessions', { challengeId: challenge.data.id })
+    installLlmMock()
     const generated = await a.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
+    expect(generated.status).toBe(200)
     const implId = generated.data.candidates[0].id
 
     expect((await b.get(`/api/sessions/${session.data.id}`)).status).toBe(404)

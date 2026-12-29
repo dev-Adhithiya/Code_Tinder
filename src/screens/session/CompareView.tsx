@@ -2,9 +2,8 @@ import { useState } from 'react'
 import { useStore } from '../../state/store'
 import type { Candidate, Route, Session } from '../../lib/types'
 import CodeBlock from '../../components/CodeBlock'
-import PreviewFrame from '../../components/Preview'
 import PixelIcon from '../../components/PixelIcon'
-import { Button, Chip, DecisionBadge, EmptyState, OutcomeBadge, SimulatedTag } from '../../components/ui'
+import { Button, Chip, DecisionBadge, EmptyState, OutcomeBadge } from '../../components/ui'
 
 /** Side-by-side comparison. Shows validation outcomes only when a report actually exists. */
 export default function CompareView({ ids, session, back }: { ids?: string[]; session?: Session; back?: Route }) {
@@ -82,7 +81,6 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
                 <h3 className="text-xl font-black">{c.title}</h3>
                 <p className="mt-1 text-sm text-ink-soft">{c.summary}</p>
 
-                <PreviewFrame candidate={c} height={160} className="mt-4" />
                 <dl className="mt-4 flex flex-wrap gap-2 text-sm">
                   {c.stats.map((st) => (
                     <Row key={st.label} label={st.label} value={<span className="font-mono font-semibold">{st.value}</span>} />
@@ -116,7 +114,7 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
 
                 <div className="mt-4 rounded-2xl bg-lav-100 p-3">
                   <div className="mb-1 flex items-center gap-2 text-xs font-extrabold tracking-wide text-ink-faint uppercase">
-                    Validation {report?.simulated && <SimulatedTag />}
+                    Validation
                   </div>
                   {report ? (
                     <div>

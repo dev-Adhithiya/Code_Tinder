@@ -40,10 +40,25 @@ async function register(client: Client) {
 }
 
 describe('grok bot generation', () => {
-  it('reports fixture generation when no API key is configured', async () => {
+  it('reports unconfigured generation when no API key is configured', async () => {
     delete process.env.XAI_API_KEY
     const health = await new Client(base).get('/api/health')
-    expect(health.data.generation).toBe('fixture')
+    expect(health.data.generation).toBe('unconfigured')
+  })
+
+  it('returns 503 instead of fixtures when generation is requested without a key', async () => {
+    delete process.env.XAI_API_KEY
+    const user = new Client(base)
+    await register(user)
+    const challenge = await user.post('/api/challenges', {
+      kind: 'project',
+      description: 'A tiny countdown timer component',
+      language: 'typescript',
+    })
+    const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
+    const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
+    expect(generated.status).toBe(503)
+    expect(generated.data.error.code).toBe('GROK_UNAVAILABLE')
   })
 
   it('persists Grok bot implementations and does not label them as fixtures', async () => {

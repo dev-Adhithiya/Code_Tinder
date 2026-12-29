@@ -99,6 +99,16 @@ describe('sprite remote fallback', () => {
     expect(result.verdict).toBe('SURVIVED')
     expect(result.stdout).toBe('remote-ok')
   })
+
+  it('surfaces Sprite errors instead of falling back to the local sandbox', async () => {
+    process.env.SPRITE_API_URL = 'https://sprite.test/v1'
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: 'sprite unavailable' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      })
+    await expect(executeSnippet({ code: 'console.log("remote")', filename: 'remote.js' })).rejects.toThrow(/sprite unavailable/i)
+  })
 })
 
 describe('deck size', () => {

@@ -37,7 +37,8 @@ export function json(res: ServerResponse, status: number, data: unknown) {
 export function errorBody(err: unknown) {
   if (err instanceof HttpError) return { status: err.status, body: { error: { code: err.code, message: err.message } } }
   console.error(err)
-  return { status: 500, body: { error: { code: 'INTERNAL', message: 'Something went wrong' } } }
+  const message = err instanceof Error && err.message.trim() ? err.message : 'The server failed without an error message'
+  return { status: 500, body: { error: { code: 'INTERNAL', message } } }
 }
 
 export function requireJsonContentType(req: IncomingMessage) {

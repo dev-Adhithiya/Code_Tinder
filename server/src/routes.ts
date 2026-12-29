@@ -9,7 +9,7 @@ import { badRequest, tooMany, unauthorized } from './errors.ts'
 import type { Ctx, Router } from './http.ts'
 import { rateLimit } from './rateLimit.ts'
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from './validate.ts'
-import type { Decision, Shipment, ValidationReport } from '../../src/lib/types.ts'
+import type { Decision, Provider } from '../../src/lib/types.ts'
 
 function ip(ctx: Ctx) {
   return String(ctx.req.socket.remoteAddress || 'unknown')
@@ -28,7 +28,7 @@ export function registerRoutes(router: Router, domain: Domain) {
       db = 'error'
     }
     const llm = publicLlmSettings()
-    const generation = llmEnabled() ? 'grok' : 'fixture'
+    const generation = llmEnabled() ? 'grok' : 'unconfigured'
     return {
       ok: db === 'ok',
       status: db === 'ok' ? 'ready' : 'degraded',
@@ -159,11 +159,13 @@ export function registerRoutes(router: Router, domain: Domain) {
     const ids = Array.isArray(body.ids) ? body.ids.map(String) : []
     return domain.startValidation(ctx.userId!, ctx.params.id, Number(ctx.params.round), ids)
   })
-  router.post('/api/sessions/:id/ship', (ctx) => {
+  router.post('/api/sessions/:id/ship', async (ctx) => {
     const body = asObject(ctx.body)
-    const shipment = body.shipment as Shipment
-    if (!shipment?.kind || !shipment.label) throw badRequest('shipment is required')
-    return domain.ship(ctx.userId!, ctx.params.id, str(body.candidateId, 'candidateId'), shipment)
+    const kind = oneOf(body.kind, 'kind', ['pr', 'mr', 'zip', 'repo'] as const)
+    return domain.ship(ctx.userId!, ctx.params.id, str(body.candidateId, 'candidateId'), {
+      kind,
+      title: body.title == null ? undefined : str(body.title, 'title', { min: 1, max: 160 }),
+    })
   })
 
   router.get('/api/implementations/:id', (ctx) => domain.getImplementation(ctx.userId!, ctx.params.id))
@@ -179,16 +181,23 @@ export function registerRoutes(router: Router, domain: Domain) {
     return domain.restoreVersion(ctx.userId!, ctx.params.id, version)
   })
   router.post('/api/implementations/:id/validate', (ctx) => domain.validateFixture(ctx.userId!, ctx.params.id))
+  router.get('/api/implementations/:id/download', (ctx) => {
+    const impl = domain.getImplementation(ctx.userId!, ctx.params.id)
+    const filename = (impl.filename || 'implementation.txt').replace(/[/\\"]/g, '_')
+    ctx.res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    })
+    ctx.res.end(impl.code)
+  })
   router.post('/api/implementations/:id/validations', async (ctx) => {
     if (!rateLimit(`exec:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
     return domain.validateExecution(ctx.userId!, ctx.params.id)
   })
   router.get('/api/implementations/:id/validations', (ctx) => ({ validations: domain.listValidations(ctx.userId!, ctx.params.id) }))
-  router.post('/api/implementations/:id/reports', (ctx) => {
-    const impl = domain.getImplementation(ctx.userId!, ctx.params.id)
-    const report = asObject(ctx.body) as unknown as ValidationReport
-    if (!report.outcome || !Array.isArray(report.tests)) throw badRequest('report is invalid')
-    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, { ...report, candidateId: impl.id, simulated: report.simulated !== false })
+  router.post('/api/implementations/:id/reports', () => {
+    throw badRequest('Client-submitted validation reports are not accepted. Run execution validation instead.')
   })
 
   router.get('/api/saved', (ctx) => ({ saved: domain.listSaved(ctx.userId!) }))
@@ -217,6 +226,24 @@ export function registerRoutes(router: Router, domain: Domain) {
   router.get('/api/memory/entries', (ctx) => ({ entries: domain.memory.listEntries(ctx.userId!), profile: domain.memory.profile(ctx.userId!) }))
   router.delete('/api/memory/entries/:id', async (ctx) => domain.memory.deleteEntry(ctx.userId!, ctx.params.id))
   router.delete('/api/memory/reset', async (ctx) => domain.memory.reset(ctx.userId!))
+
+  router.get('/api/providers', (ctx) => domain.listProviders(ctx.userId!))
+  router.put('/api/providers/:provider', async (ctx) => {
+    if (!rateLimit(`provider:${ctx.userId}`, 20, 15 * 60_000)) throw tooMany()
+    const provider = oneOf(ctx.params.provider, 'provider', ['github', 'gitlab', 'bitbucket'] as const) as Provider
+    const body = asObject(ctx.body ?? {})
+    return domain.saveProvider(ctx.userId!, provider, str(body.token, 'token', { min: 8, max: 400 }))
+  })
+  router.delete('/api/providers/:provider', (ctx) => {
+    const provider = oneOf(ctx.params.provider, 'provider', ['github', 'gitlab', 'bitbucket'] as const) as Provider
+    return domain.deleteProvider(ctx.userId!, provider)
+  })
+  router.post('/api/repos/lookup', async (ctx) => {
+    if (!rateLimit(`repo:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    const body = asObject(ctx.body ?? {})
+    const provider = oneOf(body.provider, 'provider', ['github', 'gitlab', 'bitbucket'] as const) as Provider
+    return domain.lookupRepo(ctx.userId!, provider, str(body.fullName, 'fullName', { min: 3, max: 200 }))
+  })
 
   router.get('/api/activity', (ctx) => ({ events: domain.listActivity(ctx.userId!) }))
   router.put('/api/achievements', (ctx) => {

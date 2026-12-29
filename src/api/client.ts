@@ -29,7 +29,7 @@ export const api = {
       status?: 'ready' | 'degraded'
       db?: 'ok' | 'error'
       phase: number
-      generation: 'grok' | 'fixture'
+      generation: 'grok' | 'unconfigured'
       provider: string | null
       model: string | null
       execution: 'sprite-remote' | 'local-sandbox'
@@ -55,7 +55,7 @@ export const api = {
   patchSession: (id: string, body: unknown) => request<import('../lib/types').Session>(`/api/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   improve: (id: string, prompt: string) => request<import('../lib/types').Session>(`/api/sessions/${id}/improve`, { method: 'POST', body: JSON.stringify({ prompt }) }),
   generate: (id: string, roundIndex: number) =>
-    request<{ candidates: import('../lib/types').Candidate[]; fixture: boolean; source: 'grok' | 'fixture' }>(`/api/sessions/${id}/generate`, {
+    request<{ candidates: import('../lib/types').Candidate[]; fixture: boolean; source: 'grok' }>(`/api/sessions/${id}/generate`, {
       method: 'POST',
       body: JSON.stringify({ roundIndex }),
     }),
@@ -90,8 +90,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ version }),
     }),
-  ship: (sessionId: string, candidateId: string, shipment: unknown) =>
-    request(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment }) }),
+  ship: (sessionId: string, candidateId: string, body: { kind: import('../lib/types').Shipment['kind']; title?: string }) =>
+    request<import('../lib/types').Session>(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, ...body }) }),
+  providers: () => request<{ connected: Partial<Record<import('../lib/types').Provider, string>> }>('/api/providers'),
+  saveProvider: (provider: import('../lib/types').Provider, token: string) =>
+    request<{ connected: Partial<Record<import('../lib/types').Provider, string>> }>(`/api/providers/${provider}`, { method: 'PUT', body: JSON.stringify({ token }) }),
+  deleteProvider: (provider: import('../lib/types').Provider) =>
+    request<{ connected: Partial<Record<import('../lib/types').Provider, string>> }>(`/api/providers/${provider}`, { method: 'DELETE' }),
+  lookupRepo: (provider: import('../lib/types').Provider, fullName: string) =>
+    request<{ repo: import('../lib/types').Repo; issues: import('../lib/types').Issue[] }>('/api/repos/lookup', { method: 'POST', body: JSON.stringify({ provider, fullName }) }),
+  downloadImplementation: async (implementationId: string, filename: string) => {
+    const res = await fetch(`/api/implementations/${implementationId}/download`, { credentials: 'include' })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      const err = data?.error || {}
+      throw new ApiError(res.status, err.code || 'ERROR', err.message || 'Download failed')
+    }
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+  },
   achievements: (achievements: Record<string, string>) =>
     request('/api/achievements', { method: 'PUT', body: JSON.stringify({ achievements }) }),
   pineconeSettings: () => request<PineconeSettingsView>('/api/settings/pinecone'),

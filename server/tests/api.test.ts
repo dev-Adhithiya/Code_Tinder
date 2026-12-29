@@ -1,17 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, installLlmMock, restoreFetch, startTestServer, stopTestServer } from './helpers.ts'
 
 let server: Server
 let base: string
 
+const originalKey = process.env.XAI_API_KEY
+
 beforeEach(async () => {
+  installLlmMock()
   const started = await startTestServer()
   server = started.server
   base = started.base
 })
 
 afterEach(async () => {
+  restoreFetch()
+  if (originalKey === undefined) delete process.env.XAI_API_KEY
+  else process.env.XAI_API_KEY = originalKey
   await stopTestServer(server)
 })
 
@@ -74,11 +80,12 @@ describe('phase 2 journey', () => {
     const sessionId = session.data.id
 
     const generated = await user.post(`/api/sessions/${sessionId}/generate`, { roundIndex: 0 })
-    expect(generated.data.fixture).toBe(true)
-    expect(generated.data.source).toBe('fixture')
+    expect(generated.status).toBe(200)
+    expect(generated.data.fixture).toBe(false)
+    expect(generated.data.source).toBe('grok')
     expect(generated.data.candidates.length).toBeGreaterThanOrEqual(5)
     expect(generated.data.candidates.length).toBeLessThanOrEqual(6)
-    expect(generated.data.candidates.every((c: { origin: string }) => c.origin === 'fixture')).toBe(true)
+    expect(generated.data.candidates.every((c: { origin: string }) => c.origin === 'generated')).toBe(true)
 
     const first = generated.data.candidates[0]
     const second = generated.data.candidates[1]
@@ -128,6 +135,7 @@ describe('phase 2 journey', () => {
     })
     const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
     const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
+    expect(generated.status).toBe(200)
     const submitted = generated.data.candidates.find((c: { origin: string }) => c.origin === 'user')
     expect(submitted.code).toBe(source)
 
@@ -146,9 +154,34 @@ describe('phase 2 journey', () => {
     expect(versions.data.versions[1].code).toBe(edited)
   })
 
-  it('records fixture validation reports without claiming real execution', async () => {
+  it('records execution validation reports from a real sandbox run', async () => {
     const user = new Client(base)
     await register(user, 'val@example.com')
+    const challenge = await user.post('/api/challenges', {
+      kind: 'code',
+      title: 'Alive helper',
+      description: 'Explore this helper implementation',
+      language: 'javascript',
+      sourceCode: 'console.log("alive")\n',
+      sourceFilename: 'alive.js',
+    })
+    const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
+    const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
+    const submitted = generated.data.candidates.find((c: { origin: string }) => c.origin === 'user')
+    await user.post(`/api/sessions/${session.data.id}/rounds/0/validate`, { ids: [submitted.id] })
+    const report = await user.post(`/api/implementations/${submitted.id}/validate`)
+    expect(report.status).toBe(200)
+    expect(report.data.simulated).toBe(false)
+    expect(report.data.environment).toMatch(/sandbox|sprite/i)
+    const fresh = await user.get(`/api/sessions/${session.data.id}`)
+    expect(fresh.data.rounds[0].reports[submitted.id].simulated).toBe(false)
+  })
+
+  it('refuses generation when no LLM key is configured', async () => {
+    restoreFetch()
+    delete process.env.XAI_API_KEY
+    const user = new Client(base)
+    await register(user, 'nokey@example.com')
     const challenge = await user.post('/api/challenges', {
       kind: 'project',
       description: 'A landing page for a habit tracker app',
@@ -156,12 +189,20 @@ describe('phase 2 journey', () => {
     })
     const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
     const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
-    const id = generated.data.candidates[0].id
-    await user.post(`/api/sessions/${session.data.id}/rounds/0/validate`, { ids: [id] })
-    const report = await user.post(`/api/implementations/${id}/validate`)
-    expect(report.data.simulated).toBe(true)
-    expect(report.data.environment).toMatch(/simulated/i)
-    const fresh = await user.get(`/api/sessions/${session.data.id}`)
-    expect(fresh.data.rounds[0].reports[id].simulated).toBe(true)
+    expect(generated.status).toBe(503)
+    expect(generated.data.error.message).toMatch(/API key/i)
+  })
+
+  it('clears the session cookie on logout', async () => {
+    const user = new Client(base)
+    await register(user, 'logout@example.com')
+    expect((await user.get('/api/auth/me')).status).toBe(200)
+    const loggedOut = await user.post('/api/auth/logout')
+    expect(loggedOut.status).toBe(200)
+    const cookie = loggedOut.res.headers.getSetCookie?.().join(';') ?? ''
+    expect(cookie).toMatch(/ct_session=/)
+    expect(cookie).toMatch(/Max-Age=0/)
+    user.cookie = ''
+    expect((await user.get('/api/auth/me')).status).toBe(401)
   })
 })

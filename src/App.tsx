@@ -11,7 +11,7 @@ import Profile from './screens/Profile'
 import SessionScreen from './screens/session/SessionScreen'
 import CompareView from './screens/session/CompareView'
 import Auth from './screens/Auth'
-import { api, type Bootstrap } from './api/client'
+import { api, ApiError, type Bootstrap } from './api/client'
 import { PixelBackdrop } from './components/PixelWorld'
 
 function Router() {
@@ -42,14 +42,20 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null)
   const [error, setError] = useState('')
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
 
   const load = async () => {
     setError('')
     try {
       await api.me()
       setBootstrap(await api.bootstrap())
-    } catch {
-      setBootstrap(null)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setBootstrap(null)
+      } else {
+        setBootstrap(null)
+        setError(err instanceof Error ? err.message : 'Could not reach the server')
+      }
     } finally {
       setReady(true)
     }
@@ -68,11 +74,27 @@ export default function App() {
     )
   }
   if (error) {
-    return <div className="grid min-h-screen place-items-center font-black text-pink-deep">{error}</div>
+    return (
+      <div className="relative grid min-h-screen place-items-center px-4">
+        <PixelBackdrop />
+        <div className="soft-card relative z-10 max-w-md rounded-[28px] p-6 text-center">
+          <p className="font-black text-pink-deep">{error}</p>
+          <button className="mt-4 text-sm font-extrabold text-violet" onClick={() => void load()}>
+            Try again
+          </button>
+        </div>
+      </div>
+    )
   }
-  if (!bootstrap) return <Auth onAuthed={() => void load()} />
+  if (!bootstrap) return <Auth initialMode={authMode} onAuthed={() => void load()} />
   return (
-    <StoreProvider bootstrap={bootstrap}>
+    <StoreProvider
+      bootstrap={bootstrap}
+      onSignedOut={() => {
+        setAuthMode('login')
+        setBootstrap(null)
+      }}
+    >
       <Router />
     </StoreProvider>
   )

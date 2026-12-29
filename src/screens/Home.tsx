@@ -12,9 +12,14 @@ export default function Home() {
   const first = state.settings.name.split(' ')[0]
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
-      <section className="flex flex-col items-center gap-4 pt-2 text-center sm:flex-row sm:text-left">
-        <Mascot size={150} bubble="none" greet ambient dialogSide="right" />
+    <div className="mx-auto max-w-5xl space-y-6 sm:space-y-8">
+      <section className="flex flex-col items-center gap-3 pt-1 text-center sm:flex-row sm:gap-4 sm:pt-2 sm:text-left">
+        <span className="sm:hidden">
+          <Mascot size={84} bubble="none" greet ambient dialogSide="right" />
+        </span>
+        <span className="hidden sm:block">
+          <Mascot size={128} bubble="none" greet ambient dialogSide="right" />
+        </span>
         <div>
           <div className="font-pixel text-sm text-violet">HEY {first.toUpperCase()}</div>
           <h1 className="mt-1 text-4xl leading-[1.05] font-black tracking-tight sm:text-5xl">

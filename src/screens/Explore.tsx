@@ -1,11 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../state/store'
-import { matchProjectScenario, service } from '../services/codeTinderService'
-import { SCENARIO_META } from '../mock/scenarios'
-import { PROVIDERS, REPOS, type MockRepo } from '../mock/repos'
-import type { Challenge, Language, Provider, Workflow } from '../lib/types'
+import { PROVIDERS } from '../lib/providers'
+import type { Challenge, Issue, Language, Provider, Repo, Workflow } from '../lib/types'
 import { api } from '../api/client'
-import { Button, Chip, GenerationTag, ProviderBadge, SimulatedTag } from '../components/ui'
+import { Button, Chip, GenerationTag, ProviderBadge } from '../components/ui'
 import PixelIcon from '../components/PixelIcon'
 import WorkflowCards from '../components/WorkflowCards'
 import { MascotScene } from '../components/PixelWorld'
@@ -34,7 +32,7 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
             ? [{ label: 'What should I write?', answer: 'Just describe it like you would to a friend: what it is and who it is for. One sentence is plenty.' }]
             : workflow === 'code'
               ? [{ label: 'What should I paste?', answer: 'Paste the code you want to explore. I will store it and line up alternative implementations beside it.' }]
-              : [{ label: 'Which issue should I pick?', answer: 'Pick a bug with clear steps to reproduce. I will line up a few different fixes for you to swipe on.' }]
+              : [{ label: 'Which issue should I pick?', answer: 'Paste a repository like owner/name. I will load its real open issues.' }]
         }
       />
       {workflow === 'project' ? <ProjectForm /> : workflow === 'code' ? <CodeForm /> : <PrWizard />}
@@ -61,26 +59,24 @@ function ProjectForm() {
   const [stack, setStack] = useState('React')
   const [language, setLanguage] = useState<Language>('typescript')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const ok = text.trim().length >= 6
-  const { scenario, matches } = matchProjectScenario(text)
 
   const submit = async () => {
     if (!ok || busy) return
     setBusy(true)
-    const meta = SCENARIO_META[scenario]
+    setError('')
     try {
-    await create({
-      kind: 'project',
-      title: matches ? meta.title : text.trim().slice(0, 80),
-      description: matches ? meta.description : text.trim(),
-      language,
-      stack,
-      examples: [],
-      constraints: meta.constraints,
-      expectedBehaviour: meta.expected,
-      scenario,
-      matchesScenario: matches,
-    })
+      await create({
+        kind: 'project',
+        title: text.trim().slice(0, 80),
+        description: text.trim(),
+        language,
+        stack,
+        examples: [],
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start this project')
     } finally {
       setBusy(false)
     }
@@ -134,173 +130,184 @@ function ProjectForm() {
           </button>
         ))}
       </div>
+      {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
       <div className="mt-7 flex flex-wrap items-center gap-3">
         <Button size="lg" icon="sparkle" disabled={!ok || busy} onClick={submit}>
           {busy ? 'Saving…' : 'Generate starters'}
         </Button>
-        <GenerationTag grok="Grok bots will write the starters" fixture={ok && !matches ? 'Fixture: demo landing-page starters' : 'Development fixtures'} />
+        <GenerationTag ready="The configured LLM will write the starters" missing="Save an LLM API key before generating starters" />
       </div>
     </div>
   )
 }
 
-function PrWizard() {
-  const { state, dispatch } = useStore()
-  const create = useCreate()
-  const connected = Object.keys(state.settings.connected) as Provider[]
-  const [step, setStep] = useState(connected.length ? 1 : 0)
-  const [connecting, setConnecting] = useState<Provider | null>(null)
-  const [repo, setRepo] = useState<MockRepo | null>(null)
-  const [q, setQ] = useState('')
+function languageFromRepo(language: string): Language {
+  const v = language.toLowerCase()
+  if (v.includes('python')) return 'python'
+  if (v.includes('javascript')) return 'javascript'
+  if (v.includes('go')) return 'go'
+  if (v.includes('java')) return 'java'
+  if (v.includes('rust')) return 'rust'
+  return 'typescript'
+}
 
-  const connect = async (p: Provider) => {
-    setConnecting(p)
-    const { account } = await service.connectProvider(p)
-    dispatch({ type: 'SETTINGS', settings: { connected: { ...state.settings.connected, [p]: account } } })
-    setConnecting(null)
-    setStep(1)
+function PrWizard() {
+  const { state, dispatch, reload } = useStore()
+  const create = useCreate()
+  const [connected, setConnected] = useState(state.settings.connected)
+  const [provider, setProvider] = useState<Provider>('github')
+  const [token, setToken] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [repo, setRepo] = useState<Repo | null>(null)
+  const [issues, setIssues] = useState<Issue[]>([])
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    void api
+      .providers()
+      .then((res) => {
+        setConnected(res.connected)
+        dispatch({ type: 'SETTINGS', settings: { connected: res.connected } })
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Could not load saved provider tokens'))
+  }, [dispatch])
+
+  const saveToken = async () => {
+    setBusy('token')
+    setError('')
+    try {
+      const res = await api.saveProvider(provider, token.trim())
+      setConnected(res.connected)
+      dispatch({ type: 'SETTINGS', settings: { connected: res.connected } })
+      setToken('')
+      await reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save that token')
+    } finally {
+      setBusy('')
+    }
   }
 
-  const repos = REPOS.filter((r) => connected.includes(r.provider) && r.fullName.includes(q.toLowerCase()))
-  const steps = ['Connect', 'Repository', 'Issue']
+  const lookup = async () => {
+    setBusy('lookup')
+    setError('')
+    try {
+      const res = await api.lookupRepo(provider, fullName.trim())
+      setRepo(res.repo)
+      setIssues(res.issues)
+    } catch (err) {
+      setRepo(null)
+      setIssues([])
+      setError(err instanceof Error ? err.message : 'Could not load that repository')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const startIssue = async (iss: Issue) => {
+    if (!repo) return
+    setBusy(`issue-${iss.number}`)
+    setError('')
+    try {
+      await create({
+        kind: 'pr',
+        title: iss.title,
+        description: iss.body.trim() || iss.title,
+        language: languageFromRepo(repo.language),
+        repo,
+        issue: iss,
+        examples: [],
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start this issue')
+      setBusy('')
+    }
+  }
 
   return (
     <div className="soft-card rounded-[32px] p-6 sm:p-8">
-      <div className="mb-6 flex items-center gap-2">
-        {steps.map((s, i) => (
+      <h1 className="text-2xl font-black">Fix a real issue</h1>
+      <p className="mt-1 text-sm text-ink-soft">Public repositories can be loaded without a token. Opening a PR needs a saved token with repo access.</p>
+
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        {PROVIDERS.map((p) => (
           <button
-            key={s}
-            disabled={i > step || (i === 2 && !repo)}
-            onClick={() => setStep(i)}
-            className={`pixel-corners flex items-center gap-2 px-3 py-1.5 text-sm font-extrabold ${i === step ? 'bg-ink text-white' : i < step ? 'bg-mint-soft text-mint-deep' : 'bg-white/60 text-ink-faint'}`}
+            key={p.id}
+            onClick={() => setProvider(p.id)}
+            className={`flex flex-col items-center gap-2 rounded-3xl p-4 transition ${provider === p.id ? 'bg-white ring-2 ring-violet' : 'bg-white/70 hover:bg-white'}`}
           >
-            {i < step ? <PixelIcon name="check" size={10} /> : <span className="font-pixel">{i + 1}</span>}
-            {s}
+            <ProviderBadge provider={p.id} size={40} />
+            <span className="font-black">{p.name}</span>
+            <span className="text-xs font-bold text-ink-faint">{connected[p.id] ? `Connected · ${connected[p.id]}` : 'Not connected'}</span>
           </button>
         ))}
       </div>
 
-      {step === 0 && (
-        <>
-          <h1 className="text-2xl font-black">Where does your code live?</h1>
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            {PROVIDERS.map((p) => {
-              const acc = state.settings.connected[p.id]
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => (acc ? setStep(1) : connect(p.id))}
-                  disabled={!!connecting}
-                  className="flex flex-col items-center gap-3 rounded-3xl bg-white/80 p-5 transition hover:-translate-y-0.5 hover:bg-white disabled:opacity-60"
-                >
-                  <ProviderBadge provider={p.id} size={48} />
-                  <span className="font-black">{p.name}</span>
-                  <span className="text-xs font-bold text-ink-faint">{connecting === p.id ? 'Connecting…' : acc ? `Connected · ${acc}` : 'Connect'}</span>
-                </button>
-              )
-            })}
-          </div>
-          <div className="mt-5">
-            <SimulatedTag label="Simulated connection — no real OAuth" />
-          </div>
-        </>
-      )}
+      <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+        <input
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder={`${PROVIDERS.find((p) => p.id === provider)?.name} personal access token`}
+          aria-label="Provider token"
+          type="password"
+          className="min-w-0 flex-1 rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
+        />
+        <Button disabled={busy === 'token' || token.trim().length < 8} onClick={saveToken}>
+          {busy === 'token' ? 'Checking…' : 'Save token'}
+        </Button>
+      </div>
 
-      {step === 1 && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-black">Pick a repository</h1>
-            <button onClick={() => setStep(0)} className="text-sm font-extrabold text-violet">
-              + Connect another
-            </button>
-          </div>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search repositories"
-            aria-label="Search repositories"
-            className="mt-4 w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
-          />
-          <div className="mt-3 space-y-2">
-            {repos.map((r) => (
-              <button
-                key={r.fullName}
-                onClick={() => {
-                  setRepo(r)
-                  setStep(2)
-                }}
-                className="flex w-full items-center gap-3 rounded-2xl bg-white/70 p-3.5 text-left transition hover:bg-white"
-              >
-                <ProviderBadge provider={r.provider} size={34} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-black">{r.fullName}</span>
-                  <span className="text-xs text-ink-faint">
-                    {r.language} · {r.issues.length} open issues
-                  </span>
-                </span>
-                <PixelIcon name="chevron" size={10} className="text-ink-faint" />
-              </button>
-            ))}
-            {!repos.length && <p className="py-6 text-center text-sm text-ink-faint">No repositories found.</p>}
-          </div>
-        </>
-      )}
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <input
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && lookup()}
+          placeholder="owner/name"
+          aria-label="Repository"
+          className="min-w-0 flex-1 rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
+        />
+        <Button variant="soft" disabled={busy === 'lookup' || fullName.trim().split('/').length < 2} onClick={lookup}>
+          {busy === 'lookup' ? 'Loading…' : 'Load issues'}
+        </Button>
+      </div>
 
-      {step === 2 && repo && (
-        <>
+      {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
+
+      {repo && (
+        <div className="mt-6">
           <div className="flex items-center gap-2 text-sm font-bold text-ink-soft">
             <ProviderBadge provider={repo.provider} size={20} /> {repo.fullName}
+            <span className="text-ink-faint">{repo.language}</span>
           </div>
-          <h1 className="mt-1 text-2xl font-black">Which issue should we fix?</h1>
-          <div className="mt-4 space-y-2">
-            {repo.issues.map((iss) => {
-              const ready = !!iss.scenario
-              return (
-                <button
-                  key={iss.number}
-                  disabled={!ready}
-                  onClick={() => {
-                    const meta = SCENARIO_META[iss.scenario!]
-                    void create({
-                      kind: 'pr',
-                      title: iss.title,
-                      description: iss.body,
-                      language: repo.language.toLowerCase().includes('python') ? 'python' : 'typescript',
-                      repo: { provider: repo.provider, fullName: repo.fullName, defaultBranch: repo.defaultBranch, language: repo.language },
-                      issue: { number: iss.number, title: iss.title, body: iss.body, labels: iss.labels },
-                      examples: [],
-                      constraints: meta.constraints,
-                      expectedBehaviour: meta.expected,
-                      scenario: iss.scenario!,
-                      matchesScenario: true,
-                    })
-                  }}
-                  className="flex w-full items-center gap-3 rounded-2xl bg-white/70 p-3.5 text-left transition enabled:hover:bg-white disabled:opacity-50"
-                >
-                  <PixelIcon name="issue" size={18} className={ready ? 'text-mint-deep' : 'text-ink-faint'} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-black">
-                      <span className="text-ink-faint">#{iss.number}</span> {iss.title}
-                    </span>
-                    <span className="mt-1 flex gap-1.5">
-                      {iss.labels.map((l) => (
-                        <Chip key={l} className="!py-0.5">
-                          {l}
-                        </Chip>
-                      ))}
-                    </span>
+          <h2 className="mt-2 text-xl font-black">Open issues</h2>
+          <div className="mt-3 space-y-2">
+            {issues.map((iss) => (
+              <button
+                key={iss.number}
+                disabled={!!busy}
+                onClick={() => void startIssue(iss)}
+                className="flex w-full items-center gap-3 rounded-2xl bg-white/70 p-3.5 text-left transition hover:bg-white disabled:opacity-60"
+              >
+                <PixelIcon name="issue" size={18} className="text-mint-deep" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-black">
+                    <span className="text-ink-faint">#{iss.number}</span> {iss.title}
                   </span>
-                  {ready ? (
-                    <span className="pixel-corners bg-violet px-2.5 py-1.5 font-pixel text-xs text-white">FIX IT</span>
-                  ) : (
-                    <span className="text-xs font-bold text-ink-faint">Not in demo</span>
-                  )}
-                </button>
-              )
-            })}
-            {!repo.issues.length && <p className="py-6 text-center text-sm text-ink-faint">No open issues. Try acme/checkout-web.</p>}
+                  <span className="mt-1 flex flex-wrap gap-1.5">
+                    {iss.labels.map((l) => (
+                      <Chip key={l} className="!py-0.5">
+                        {l}
+                      </Chip>
+                    ))}
+                  </span>
+                </span>
+                <span className="pixel-corners bg-violet px-2.5 py-1.5 font-pixel text-xs text-white">{busy === `issue-${iss.number}` ? '…' : 'FIX IT'}</span>
+              </button>
+            ))}
+            {!issues.length && <p className="py-6 text-center text-sm text-ink-faint">This repository has no open issues.</p>}
           </div>
-        </>
+        </div>
       )}
     </div>
   )
@@ -313,11 +320,13 @@ function CodeForm() {
   const [filename, setFilename] = useState('main.ts')
   const [language, setLanguage] = useState<Language>('typescript')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const ok = description.trim().length >= 6 && code.trim().length >= 8
 
   const submit = async () => {
     if (!ok || busy) return
     setBusy(true)
+    setError('')
     try {
       await create({
         kind: 'code',
@@ -327,9 +336,9 @@ function CodeForm() {
         sourceCode: code,
         sourceFilename: filename.trim() || 'submitted.txt',
         examples: [],
-        scenario: 'landing',
-        matchesScenario: false,
       })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not store this code')
     } finally {
       setBusy(false)
     }
@@ -376,11 +385,12 @@ function CodeForm() {
           </button>
         ))}
       </div>
+      {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
       <div className="mt-7 flex flex-wrap items-center gap-3">
         <Button size="lg" icon="sparkle" disabled={!ok || busy} onClick={submit}>
           {busy ? 'Saving…' : 'Explore this code'}
         </Button>
-        <GenerationTag grok="Your code is stored. Grok bots will write alternatives." fixture="Your code is stored. Alternatives are development fixtures." />
+        <GenerationTag ready="Your code is stored. The LLM will write alternatives." missing="Your code can be saved, but alternatives need an LLM API key" />
       </div>
     </div>
   )

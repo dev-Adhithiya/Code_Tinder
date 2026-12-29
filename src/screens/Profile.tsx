@@ -9,9 +9,11 @@ import LlmSettings from '../components/LlmSettings'
 import TasteMemory from '../components/TasteMemory'
 
 export default function Profile() {
-  const { state, dispatch, reload } = useStore()
+  const { state, dispatch, reload, signOut } = useStore()
   const unlocked = ACHIEVEMENTS.filter((a) => state.achievements[a.id]).length
   const [llmOpen, setLlmOpen] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState('')
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div className="soft-card flex flex-col items-center gap-5 rounded-[32px] p-6 sm:flex-row">
@@ -82,7 +84,7 @@ export default function Profile() {
             <div className="font-black">Data mode: Live persistence</div>
             <div className="text-sm text-ink-soft">
               Account, challenges, sessions, decisions, saved implementations and versions are stored on the server.
-              Generation uses the configured LLM provider when an API key is saved. Otherwise it uses labelled fixtures. Repo access, testing and PR creation still use development fixtures.
+              Generation needs a saved LLM API key. Validation runs in the local sandbox unless Sprite is configured. Repository lookup and pull requests use a saved provider token.
             </div>
           </div>
           <div className="flex gap-2">
@@ -92,26 +94,43 @@ export default function Profile() {
             <Button
               variant="soft"
               icon="trash"
+              disabled={!!busy}
               onClick={async () => {
                 if (!confirm('Delete all sessions, saved items and achievements for this account?')) return
-                await api.reset()
-                await reload()
+                setBusy('reset')
+                setError('')
+                try {
+                  await api.reset()
+                  await reload()
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Could not reset account data')
+                } finally {
+                  setBusy('')
+                }
               }}
             >
-              Reset my data
+              {busy === 'reset' ? 'Resetting…' : 'Reset my data'}
             </Button>
             <Button
               variant="soft"
               icon="logout"
+              disabled={!!busy}
               onClick={async () => {
-                await api.logout()
-                window.location.reload()
+                setBusy('logout')
+                setError('')
+                try {
+                  await signOut()
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Could not sign out')
+                  setBusy('')
+                }
               }}
             >
-              Sign out
+              {busy === 'logout' ? 'Signing out…' : 'Sign out'}
             </Button>
           </div>
         </div>
+        {error && <p className="mt-3 text-sm font-bold text-pink-deep">{error}</p>}
       </section>
       <LlmSettings open={llmOpen} onClose={() => setLlmOpen(false)} />
     </div>
