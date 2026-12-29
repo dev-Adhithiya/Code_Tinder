@@ -16,3 +16,6 @@ Suggestions found during the Code Tinder audit. These are recorded only. Do not 
 10. **Test and health wording** — Several tests and health checks still expect `local-sandbox` or `local-vector`. Update them as part of the fallback removal so the suite describes the real provider modes.
 11. **Generate fixture flag** — `/api/sessions/:id/generate` still returns `fixture: false` even though fixture generation is gone. Remove that field once clients stop reading it.
 12. **GitHub push timeouts** — Some GitHub content and branch lookups in `pushFile` still use raw `fetch` without the shared 15s provider timeout helper.
+13. **Bitbucket issues API retired** — Bitbucket now returns HTTP 410 `CHANGE-3071` for repository issue listing. The issue-import flow should keep the connected repository visible and show that provider response instead of treating the repository read as a failed connection.
+14. **Repository token storage** — Provider tokens are stored in SQLite as plaintext, matching the current LLM and Pinecone settings. Encrypt them at rest before relying on private-repository writes.
+15. **Unauthenticated GitHub rate limit** — Public GitHub issue listing uses the anonymous API quota. After repeated reloads, GitHub returns a real rate-limit error. Prompt for a token when that happens, and keep the already connected repository visible.

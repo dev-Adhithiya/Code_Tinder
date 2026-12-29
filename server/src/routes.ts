@@ -13,7 +13,7 @@ import type { Ctx, Router } from './http.ts'
 import { rateLimit } from './rateLimit.ts'
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from './validate.ts'
 import type { Decision, Shipment, ValidationReport } from '../../src/lib/types.ts'
-import { isRepoProvider, listIssues, lookupRepo, type RepoProvider } from './repos/provider.ts'
+import { isRepoProvider, listIssues, lookupRepo, pushFile, type RepoProvider } from './repos/provider.ts'
 import { deleteConnection, getConnection, listConnections, publicConnection, saveConnection, saveProviderToken } from './repos/store.ts'
 
 function ip(ctx: Ctx) {
@@ -250,7 +250,41 @@ export function registerRoutes(router: Router, domain: Domain) {
     const token = getConnection(ctx.userId!, provider)?.token || null
     const connected = await lookupRepo(provider, repo, token)
     if (connected.private && !token) throw unauthorized('Save a provider token before reading a private repository')
-    return { repo: connected, issues: await listIssues(provider, connected.fullName, token) }
+    return { repo: connected, connection: publicConnection(getConnection(ctx.userId!, provider)), issues: await listIssues(provider, connected.fullName, token) }
+  })
+
+  router.put('/api/repos/:provider/token', (ctx) => {
+    if (!rateLimit(`repos-token:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany()
+    const provider = requireRepoProvider(ctx.params.provider)
+    const body = asObject(ctx.body ?? {})
+    const token = body.clear === true ? null : optionalStr(body.token, 'token', 500)
+    if (body.clear !== true && !token) throw badRequest('token is required')
+    return { connection: saveProviderToken(ctx.userId!, provider, token) }
+  })
+
+  router.post('/api/repos/:provider/push', async (ctx) => {
+    if (!rateLimit(`repos-push:${ctx.userId}`, 20, 15 * 60_000)) throw tooMany()
+    const provider = requireRepoProvider(ctx.params.provider)
+    const current = getConnection(ctx.userId!, provider)
+    if (!current?.fullName) throw badRequest(`Connect a ${provider} repository first`)
+    if (!current.token) throw badRequest(`Save a ${provider} access token before writing to the repository`)
+    const body = asObject(ctx.body ?? {})
+    const path = str(body.path, 'path', { min: 1, max: 240 })
+    const content = str(body.content, 'content', { min: 1, max: 200_000 })
+    const message = str(body.message, 'message', { min: 3, max: 200 })
+    const branch = optionalStr(body.branch, 'branch', 120) || current.defaultBranch
+    return {
+      push: await pushFile({
+        provider,
+        fullName: current.fullName,
+        token: current.token,
+        branch,
+        path,
+        content,
+        message,
+        startBranch: current.defaultBranch,
+      }),
+    }
   })
 
   router.get('/api/implementations/:id', (ctx) => domain.getImplementation(ctx.userId!, ctx.params.id))
@@ -311,4 +345,5 @@ export function registerRoutes(router: Router, domain: Domain) {
     const achievements = body.achievements && typeof body.achievements === 'object' ? (body.achievements as Record<string, string>) : {}
     return { achievements: domain.setAchievements(ctx.userId!, achievements) }
   })
+
 }

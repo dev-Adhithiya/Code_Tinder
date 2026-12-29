@@ -101,8 +101,14 @@ export const api = {
   lookupRepo: (provider: string, repo: string) =>
     request<{ repo: ConnectedRepoView }>(`/api/repos/${provider}/lookup`, { method: 'POST', body: JSON.stringify({ repo }) }),
   repoIssues: (provider: string, repo?: string) =>
-    request<{ repo: ConnectedRepoView; issues: RepoIssueView[] }>(`/api/repos/${provider}/issues${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`),
+    request<{ repo: ConnectedRepoView; connection: RepoConnectionView | null; issues: RepoIssueView[] }>(`/api/repos/${provider}/issues${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`),
   disconnectRepo: (provider: string) => request<{ ok: boolean; provider: string }>(`/api/repos/${provider}`, { method: 'DELETE' }),
+  repoConnections: () => request<{ connections: Array<RepoConnectionView | null> }>('/api/repos'),
+  pushRepoFile: (provider: string, body: { path: string; content: string; message: string; branch?: string }) =>
+    request<{ push: { provider: string; fullName: string; branch: string; url: string; path: string } }>(`/api/repos/${provider}/push`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   achievements: (achievements: Record<string, string>) =>
     request('/api/achievements', { method: 'PUT', body: JSON.stringify({ achievements }) }),
   pineconeSettings: () => request<PineconeSettingsView>('/api/settings/pinecone'),

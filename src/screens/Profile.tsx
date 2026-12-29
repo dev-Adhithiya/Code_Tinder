@@ -7,6 +7,7 @@ import { Button, SectionTitle, toneSoft } from '../components/ui'
 import { api } from '../api/client'
 import LlmSettings from '../components/LlmSettings'
 import TasteMemory from '../components/TasteMemory'
+import RepoConnections from '../components/RepoConnections'
 
 export default function Profile() {
   const { state, dispatch, reload } = useStore()
@@ -59,6 +60,12 @@ export default function Profile() {
       </section>
 
       <TasteMemory compact />
+
+      <section className="soft-card rounded-[28px] p-5">
+        <SectionTitle title="Repositories" />
+        <p className="mb-4 text-sm text-ink-soft">Connect a public repository by URL. Add a provider token when you need private reads or pushes.</p>
+        <RepoConnections />
+      </section>
 
       <section className="soft-card rounded-[28px] p-5">
         <SectionTitle title="Settings" />
