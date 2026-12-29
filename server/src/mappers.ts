@@ -22,7 +22,7 @@ export function mapChallenge(row: Row): Challenge {
     sourceFilename: (row.source_filename as string) || undefined,
     constraints: (row.constraints as string) || undefined,
     expectedBehaviour: (row.expected_behaviour as string) || undefined,
-    scenario: (row.scenario as Challenge['scenario']) || 'landing',
+    scenario: (row.scenario as Challenge['scenario']) || undefined,
     matchesScenario: Boolean(row.matches_scenario),
     repo: parse(row.repo_json, undefined),
     issue: parse(row.issue_json, undefined),
@@ -49,7 +49,7 @@ export function mapCandidate(row: Row): Candidate {
     tradeoffs: parse(row.tradeoffs_json, []),
     parentId: (row.parent_id as string) || undefined,
     pattern: (row.pattern as string) || undefined,
-    origin: (row.origin as Candidate['origin']) || 'fixture',
+    origin: (row.origin as Candidate['origin']) || 'generated',
     currentVersion: Number(row.current_version || 1),
   }
 }

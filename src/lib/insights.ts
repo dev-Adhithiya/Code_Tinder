@@ -3,7 +3,6 @@
 // 2) engineering judgement (how decisions compared with validation outcomes).
 // Preference is never treated as evidence of correctness.
 import type { Candidate, Decision, Outcome, Session } from './types'
-import { PAST_MISTAKES } from '../mock/scenarios'
 
 export interface Entry {
   candidate: Candidate
@@ -83,20 +82,11 @@ export function judgementPatterns(list: Entry[]): JudgementPattern[] {
   const likedSurvived = list.filter((e) => e.decision === 'like' && e.outcome === 'SURVIVED')
   const unclear = list.filter((e) => e.outcome === 'UNCLEAR')
 
-  for (const pm of PAST_MISTAKES) {
-    const hits = likedBroke.filter((e) => e.candidate.pattern === pm.pattern)
-    if (hits.length >= 2)
-      out.push({
-        tone: 'pink',
-        title: `Recurring: ${pm.name.toLowerCase()}`,
-        detail: `Approved ${hits.length} implementations with this pattern that later broke (${hits.map((h) => h.candidate.title).join(', ')}).`,
-      })
-  }
   if (likedBroke.length)
     out.push({
       tone: 'pink',
       title: `Approved ${likedBroke.length} implementation${likedBroke.length > 1 ? 's' : ''} that broke`,
-      detail: 'Concise, elegant code has been winning your approval even when it skips an edge case.',
+      detail: `${likedBroke.map((e) => e.candidate.title).join(', ')} ${likedBroke.length > 1 ? 'were' : 'was'} liked or saved and later failed validation.`,
     })
   if (rejectedSurvived.length)
     out.push({
@@ -123,10 +113,6 @@ export function matchRate(list: Entry[]) {
   const liked = list.filter((e) => e.decision === 'like' && e.outcome && e.outcome !== 'UNCLEAR')
   if (!liked.length) return null
   return Math.round((liked.filter((e) => e.outcome === 'SURVIVED').length / liked.length) * 100)
-}
-
-export function pastMistakeFor(c: Candidate) {
-  return c.pattern ? PAST_MISTAKES.find((p) => p.pattern === c.pattern) : undefined
 }
 
 const decisionRank: Record<Decision, number> = { like: 0, save: 1, skip: 2, reject: 3 }

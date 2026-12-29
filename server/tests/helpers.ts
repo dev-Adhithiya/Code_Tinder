@@ -16,6 +16,51 @@ export async function stopTestServer(server: Server) {
   await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())))
 }
 
+const originalFetch = globalThis.fetch
+
+export function installLlmMock() {
+  process.env.XAI_API_KEY = process.env.XAI_API_KEY || 'test-key'
+  globalThis.fetch = async (input, init) => {
+    const url = String(input)
+    if (!url.includes('/responses') && !url.includes('/chat/completions')) return originalFetch(input, init)
+    const raw = String(init?.body || '{}')
+    const plan = raw.includes('approach_plan')
+    const keys = raw.includes('exactly 6') ? ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'] : ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']
+    const payload = plan
+      ? {
+          approaches: keys.map((key) => ({
+            key,
+            title: `Approach ${key}`,
+            family: key,
+            summary: `${key} summary`,
+            difference: `${key} is different`,
+            filename: `${key}.ts`,
+            tags: [key],
+          })),
+        }
+      : {
+          code: 'export function generated() { return true }\n',
+          strengths: ['Clear'],
+          tradeoffs: ['Short'],
+          stats: [{ label: 'Lines', value: '1' }],
+        }
+    if (url.includes('/chat/completions')) {
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    return new Response(JSON.stringify({ output_text: JSON.stringify(payload) }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+}
+
+export function restoreFetch() {
+  globalThis.fetch = originalFetch
+}
+
 export class Client {
   cookie = ''
   constructor(private base: string) {}

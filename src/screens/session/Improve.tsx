@@ -12,6 +12,8 @@ export default function Improve({ session }: { session: Session }) {
   const hints = problems.map((p) => p.r.improvementHint).filter(Boolean) as string[]
   const what = session.challenge.kind === 'pr' ? 'fixes' : 'starters'
   const [prompt, setPrompt] = useState(hints[0] ?? '')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -52,16 +54,25 @@ export default function Improve({ session }: { session: Session }) {
         <Button
           size="lg"
           icon="loop"
-          disabled={prompt.trim().length < 6}
+          disabled={busy || prompt.trim().length < 6}
           onClick={async () => {
-            const next = await api.improve(session.id, prompt.trim())
-            dispatch({ type: 'START_IMPROVEMENT', sessionId: session.id, prompt: prompt.trim(), session: next })
+            setBusy(true)
+            setError('')
+            try {
+              const next = await api.improve(session.id, prompt.trim())
+              dispatch({ type: 'START_IMPROVEMENT', sessionId: session.id, prompt: prompt.trim(), session: next })
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Could not start the next round')
+            } finally {
+              setBusy(false)
+            }
           }}
         >
-          Generate round {round.index + 2}
+          {busy ? 'Starting…' : `Generate round ${round.index + 2}`}
         </Button>
-        <GenerationTag grok="Grok bots will write the next round" fixture="Development fixtures" />
+        <GenerationTag ready="The configured LLM will write the next round" missing="Save an LLM API key before generating another round" />
       </div>
+      {error && <p className="mt-3 text-sm font-bold text-pink-deep">{error}</p>}
     </div>
   )
 }

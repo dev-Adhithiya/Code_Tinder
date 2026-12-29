@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
-import type { Candidate, Challenge, Decision, Provider, Route, Round, SavedItem, Session, Shipment, ValidationReport } from '../lib/types'
+import type { Candidate, Decision, Provider, Route, Round, SavedItem, Session, Shipment, ValidationReport } from '../lib/types'
 import { ACHIEVEMENTS, computeAchievements } from '../lib/achievements'
 import { api, type AuthUser, type Bootstrap } from '../api/client'
 
@@ -256,17 +256,6 @@ async function persist(action: Action, state: State) {
       await api.startValidation(action.sessionId, action.roundIndex, action.ids)
       break
     case 'REPORT':
-      if (action.report.simulated) {
-        await api.validate(action.report.candidateId).catch(async () => {
-          await fetch(`/api/implementations/${action.report.candidateId}/reports`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(action.report),
-          })
-        })
-      }
-      break
     case 'UPSERT_CANDIDATE':
       break
     case 'SAVE':
@@ -298,7 +287,6 @@ async function persist(action: Action, state: State) {
       await api.patchSession(action.sessionId, { status: 'active' })
       break
     case 'SHIP':
-      await api.ship(action.sessionId, action.candidateId, action.shipment)
       break
     case 'SET_FINAL':
       await api.patchSession(action.sessionId, { status: 'completed', finalCandidateId: action.candidateId })
@@ -316,11 +304,12 @@ interface Ctx {
   dispatch: React.Dispatch<Action>
   go: (route: Route) => void
   reload: () => Promise<void>
+  signOut: () => Promise<void>
 }
 
 const StoreContext = createContext<Ctx | null>(null)
 
-export function StoreProvider({ children, bootstrap }: { children: ReactNode; bootstrap: Bootstrap }) {
+export function StoreProvider({ children, bootstrap, onSignedOut }: { children: ReactNode; bootstrap: Bootstrap; onSignedOut: () => void }) {
   const [state, dispatch] = useReducer(reducer, bootstrap, fromBootstrap)
   const stateRef = useRef(state)
   stateRef.current = state
@@ -367,8 +356,13 @@ export function StoreProvider({ children, bootstrap }: { children: ReactNode; bo
         const data = await api.bootstrap()
         dispatch({ type: 'HYDRATE', data })
       },
+      signOut: async () => {
+        await api.logout()
+        sessionStorage.removeItem(ROUTE_KEY)
+        onSignedOut()
+      },
     }),
-    [state, wrapped],
+    [state, wrapped, onSignedOut],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
@@ -384,20 +378,6 @@ export function useOptionalStore() {
 }
 
 export const latestRound = (s: Session) => s.rounds[s.rounds.length - 1]
-
-export function newSession(challenge: Challenge, number: number): Session {
-  const id = `s-${Date.now().toString(36)}`
-  const t = now()
-  return {
-    id,
-    number,
-    challenge,
-    createdAt: t,
-    updatedAt: t,
-    status: 'active',
-    rounds: [{ index: 0, kind: 'initial', candidateIds: [], decisions: {}, selectedIds: [], reports: {}, status: 'generating', createdAt: t }],
-  }
-}
 
 export function defaultStage(s: Session) {
   if (s.status === 'completed') return 'ship' as const

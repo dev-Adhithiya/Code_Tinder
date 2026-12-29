@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { latestRound, useStore } from '../../state/store'
 import { service, VALIDATION_STAGES } from '../../services/codeTinderService'
 import type { Session } from '../../lib/types'
@@ -15,21 +15,31 @@ export default function Validating({ session }: { session: Session }) {
   const pending = ids.filter((id) => !round.reports[id])
   const done = round.status === 'validated'
   const currentId = pending[0]
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (round.status !== 'validating') return
-    const key = `${session.id}:${round.index}`
+    const key = `${session.id}:${round.index}:${attempt}`
     if (running.has(key)) return
     running.add(key)
+    setError('')
     ;(async () => {
-      for (const id of pending) {
-        const report = await service.validate(state.candidates[id], session.challenge, (p) => dispatch({ type: 'PROGRESS', candidateId: id, stage: p.stage, log: p.log }))
-        dispatch({ type: 'REPORT', sessionId: session.id, roundIndex: round.index, report })
+      try {
+        for (const id of pending) {
+          const candidate = state.candidates[id]
+          if (!candidate) throw new Error(`Implementation ${id} is missing from this session`)
+          const report = await service.validate(candidate, session.challenge, (p) => dispatch({ type: 'PROGRESS', candidateId: id, stage: p.stage, log: p.log }))
+          dispatch({ type: 'REPORT', sessionId: session.id, roundIndex: round.index, report })
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Validation failed')
+      } finally {
+        running.delete(key)
       }
-      running.delete(key)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round.status, session.id, round.index])
+  }, [round.status, session.id, round.index, attempt])
 
   if (!ids.length)
     return (
@@ -87,6 +97,14 @@ export default function Validating({ session }: { session: Session }) {
           )
         })}
       </div>
+      {error && (
+        <div className="mt-5 text-center">
+          <p className="text-sm font-bold text-pink-deep">{error}</p>
+          <Button className="mt-3" variant="soft" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
+        </div>
+      )}
       {done && (
         <div className="mt-6 flex justify-center">
           <Button size="lg" icon="eye" className="animate-pop" onClick={() => go({ name: 'session', sessionId: session.id, stage: 'reveal' })}>

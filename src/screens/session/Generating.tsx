@@ -50,33 +50,37 @@ export default function Generating({ session }: { session: Session }) {
     if (!isGenerating) go({ name: 'session', sessionId: session.id, stage: 'swipe' })
   }, [isGenerating, go, session.id])
 
-  const what = session.challenge.kind === 'pr' ? 'fixes' : 'starters'
+  const what = session.challenge.kind === 'pr' ? 'fixes' : session.challenge.kind === 'code' ? 'alternatives' : 'starters'
 
   return (
     <div className="flex flex-col items-center px-4 py-6 text-center">
       <MascotScene height={210} size={140} walkRange={180} className="w-full max-w-xl" />
       <h2 className="mt-6 text-3xl font-black tracking-tight">
-        {isGenerating ? (round.kind === 'improvement' ? `Cooking better ${what}…` : `Generating ${what}…`) : 'Ready!'}
+        {error ? 'Generation failed' : isGenerating ? (round.kind === 'improvement' ? `Cooking better ${what}…` : `Generating ${what}…`) : 'Ready!'}
       </h2>
       {round.prompt && <p className="mt-2 max-w-md text-sm text-ink-soft">"{round.prompt}"</p>}
-      <p className="mt-2 text-sm text-ink-soft">This session will line up 5 or 6 working alternatives.</p>
-      <div className="mt-8 flex flex-wrap justify-center gap-3">
-        {[0, 1, 2, 3, 4, 5].map((slot) => (
-          <div key={slot} className="pixel-corners relative grid h-16 w-16 place-items-center overflow-hidden bg-white/90 sm:h-20 sm:w-20">
-            <div className="absolute inset-y-0 left-0 w-1/2 animate-scan bg-gradient-to-r from-transparent via-lav-200 to-transparent" />
-            <div className="relative flex flex-col items-center gap-1.5">
-              <PixelIcon name="code" size={20} className="text-violet" />
-              <span className="font-pixel text-[11px] text-ink-soft">{IDEAS[(tick + slot * 3) % IDEAS.length]}</span>
+      {!error && <p className="mt-2 text-sm text-ink-soft">This session will line up 5 or 6 working alternatives.</p>}
+      {!error && (
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          {[0, 1, 2, 3, 4, 5].map((slot) => (
+            <div key={slot} className="pixel-corners relative grid h-16 w-16 place-items-center overflow-hidden bg-white/90 sm:h-20 sm:w-20">
+              <div className="absolute inset-y-0 left-0 w-1/2 animate-scan bg-gradient-to-r from-transparent via-lav-200 to-transparent" />
+              <div className="relative flex flex-col items-center gap-1.5">
+                <PixelIcon name="code" size={20} className="text-violet" />
+                <span className="font-pixel text-[11px] text-ink-soft">{IDEAS[(tick + slot * 3) % IDEAS.length]}</span>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-6">
-        <GenerationTag grok="Grok bots are writing distinct implementations." fixture="Development fixtures — not model output" />
-      </div>
+          ))}
+        </div>
+      )}
+      {!error && (
+        <div className="mt-6">
+          <GenerationTag ready="The configured LLM is writing distinct implementations." missing="Generation needs an LLM API key. Save one in settings." />
+        </div>
+      )}
       {error && (
         <div className="mt-3 flex flex-col items-center gap-3">
-          <p className="text-sm font-bold text-pink-deep">{error}</p>
+          <p className="max-w-lg text-sm font-bold text-pink-deep">{error}</p>
           <Button variant="soft" onClick={() => setAttempt((n) => n + 1)}>
             Try again
           </Button>

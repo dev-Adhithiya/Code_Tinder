@@ -1,13 +1,13 @@
-import type { Candidate, Challenge, Decision, ExecutionValidation, SavedItem, Session, Shipment, TasteMatch, ValidationReport } from '../../src/lib/types.ts'
+import type { Candidate, Challenge, Decision, ExecutionValidation, Provider, SavedItem, Session, Shipment, TasteMatch, ValidationReport } from '../../src/lib/types.ts'
 import { hashPassword, hashToken, newToken, verifyPassword } from './crypto.ts'
 import type { Db } from './db.ts'
 import { badRequest, conflict, HttpError, notFound, unauthorized } from './errors.ts'
-import { fixtureCandidates, fixtureReport, scenarioFor, SCENARIO_META } from './fixtures.ts'
 import { id, nowIso } from './ids.ts'
 import { mapCandidate, mapChallenge, mapRound, mapSaved, mapSession } from './mappers.ts'
 import { config } from './config.ts'
 import { llmEnabled } from './llm/settings.ts'
 import { LANGUAGES, oneOf, WORKFLOWS } from './validate.ts'
+import { createProviderRepo, lookupRepository, openProviderChange, repoLanguage, verifyProviderToken } from './providers.ts'
 import { runGrokBots } from './grok/bots.ts'
 import { pickDeckSize } from './deck.ts'
 import { executeSnippet } from './execution/index.ts'
@@ -44,7 +44,7 @@ export interface Bootstrap {
 export class Domain {
   db: Db
   memory: MemoryEngine
-  private generating = new Map<string, Promise<{ candidates: Candidate[]; fixture: boolean; source: 'grok' | 'fixture' }>>()
+  private generating = new Map<string, Promise<{ candidates: Candidate[]; fixture: boolean; source: 'grok' }>>()
   constructor(db: Db) {
     this.db = db
     this.memory = new MemoryEngine(db)
@@ -203,14 +203,8 @@ export class Domain {
     const description = String(input.description ?? '').trim()
     if (description.length < 6) throw badRequest('description is too short')
     if (kind === 'code' && String(input.sourceCode ?? '').trim().length < 8) throw badRequest('sourceCode is required when submitting existing code')
-    const matched = scenarioFor({
-      kind,
-      description,
-      scenario: (input.scenario as Challenge['scenario']) || 'landing',
-      issue: input.issue as Challenge['issue'],
-    })
-    const meta = SCENARIO_META[matched.scenario]
-    const title = String(input.title ?? '').trim() || (matched.matches ? meta.title : description.slice(0, 80))
+    if (kind === 'pr' && (!input.repo || !input.issue)) throw badRequest('A repository and issue are required to fix an issue')
+    const title = String(input.title ?? '').trim() || description.slice(0, 80)
     const t = nowIso()
     const challengeId = id('chl')
     this.run(
@@ -227,10 +221,10 @@ export class Domain {
       input.stack ? String(input.stack).slice(0, 40) : null,
       input.sourceCode ? String(input.sourceCode).slice(0, 200_000) : null,
       input.sourceFilename ? String(input.sourceFilename).slice(0, 120) : null,
-      input.constraints ? String(input.constraints) : meta.constraints,
-      input.expectedBehaviour ? String(input.expectedBehaviour) : meta.expected,
-      matched.scenario,
-      matched.matches || input.matchesScenario ? 1 : 0,
+      input.constraints ? String(input.constraints) : null,
+      input.expectedBehaviour ? String(input.expectedBehaviour) : null,
+      null,
+      0,
       input.repo ? JSON.stringify(input.repo) : null,
       input.issue ? JSON.stringify(input.issue) : null,
       JSON.stringify(input.examples ?? []),
@@ -393,7 +387,7 @@ export class Domain {
       JSON.stringify(candidate.strengths ?? []),
       JSON.stringify(candidate.tradeoffs ?? []),
       candidate.pattern ?? null,
-      candidate.origin ?? 'fixture',
+      candidate.origin ?? 'generated',
       t,
     )
     this.run(
@@ -417,10 +411,12 @@ export class Domain {
   }
 
   private existingGeneration(userId: string, sessionId: string, roundIndex: number) {
+    const session = this.getSession(userId, sessionId)
+    const round = session.rounds.find((r) => r.index === roundIndex)
+    if (!round || round.status === 'generating') return null
     const candidates = this.listImplementations(userId, sessionId).filter((c) => c.roundIndex === roundIndex)
     if (!candidates.length) return null
-    const source = candidates.some((c) => c.origin === 'generated') ? 'grok' : 'fixture'
-    return { candidates, fixture: source === 'fixture', source } as const
+    return { candidates, fixture: false, source: 'grok' } as const
   }
 
   private async generateRound(userId: string, sessionId: string, roundIndex: number) {
@@ -437,8 +433,9 @@ export class Domain {
     const tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
     const drafts: Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { origin: Candidate['origin']; tasteMatch?: TasteMatch }> = []
 
-    if (roundIndex === 0 && challenge.kind === 'code' && challenge.sourceCode) {
-      drafts.push({
+    const alreadySubmitted = previous.some((c) => c.roundIndex === roundIndex && c.origin === 'user')
+    if (roundIndex === 0 && challenge.kind === 'code' && challenge.sourceCode && !alreadySubmitted) {
+      const submitted = {
         mockKey: 'user-submitted',
         title: 'Submitted code',
         family: 'Your code',
@@ -446,55 +443,45 @@ export class Domain {
         difference: 'Stored exactly as submitted.',
         code: challenge.sourceCode,
         filename: challenge.sourceFilename || `submitted.${challenge.language === 'python' ? 'py' : 'ts'}`,
-        codeLang: 'tsx',
+        codeLang: 'tsx' as const,
         stats: [{ label: 'Origin', value: 'Submitted' }],
         tags: ['Submitted', 'Original'],
         strengths: ['This is the code you asked to explore'],
-        tradeoffs: [llmEnabled() ? 'Alternatives are generated by the configured LLM' : 'Alternatives below are development fixtures, not model output'],
-        origin: 'user',
-      })
+        tradeoffs: ['Alternatives are generated by the configured LLM'],
+        origin: 'user' as const,
+      }
+      const submittedMatch = this.memory.scoreCandidate(submitted, tasteContext, challenge.language)
+      const submittedId = this.insertImplementation(sessionId, roundIndex, { ...submitted, tasteMatch: submittedMatch })
+      if (submittedMatch) this.saveTasteMatch(submittedId, submittedMatch)
+      previous.splice(0, previous.length, ...this.listImplementations(userId, sessionId))
     }
 
-    let source: 'grok' | 'fixture' = 'fixture'
-    if (llmEnabled()) {
-      try {
-        const generated = await runGrokBots({
-          challenge,
-          roundIndex,
-          prompt: round.prompt,
-          targetCount,
-          tasteContext: tasteContext.promptBlock,
-          previous: previous.map((c) => ({
-            id: c.id,
-            title: c.title,
-            summary: c.summary,
-            decision: session.rounds[c.roundIndex]?.decisions[c.id],
-            code: c.code.slice(0, 4000),
-          })),
-        })
-        if (generated.length < 5) throw new HttpError(502, 'GROK_ERROR', 'Grok bots did not return enough implementations')
-        const parent = roundIndex > 0 ? previous.find((c) => session.rounds[c.roundIndex]?.decisions[c.id] === 'like') : undefined
-        for (const item of generated) drafts.push({ ...item, parentId: parent?.id, origin: 'generated' })
-        source = 'grok'
-      } catch (err) {
-        if (err instanceof HttpError) throw err
-        throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Grok generation failed')
-      }
-    } else {
-      const { templates, usedImproved } = fixtureCandidates(challenge.scenario, roundIndex > 0, targetCount, (tpl) =>
-        this.memory.scoreCandidate(tpl, tasteContext, challenge.language).score,
-      )
-      for (const tpl of templates) {
-        const { parentKey, ...rest } = tpl
-        const parentId = parentKey ? previous.find((c) => c.mockKey === parentKey)?.id : undefined
-        drafts.push({
-          ...rest,
-          title: roundIndex > 0 && !usedImproved ? `Refined ${rest.title}` : rest.title,
-          parentId,
-          origin: 'fixture',
-        })
-      }
+    if (!llmEnabled()) {
+      throw new HttpError(503, 'GROK_UNAVAILABLE', 'No LLM API key is configured. Save a key in LLM settings before generating implementations.')
     }
+    try {
+      const generated = await runGrokBots({
+        challenge,
+        roundIndex,
+        prompt: round.prompt,
+        targetCount,
+        tasteContext: tasteContext.promptBlock,
+        previous: previous.map((c) => ({
+          id: c.id,
+          title: c.title,
+          summary: c.summary,
+          decision: session.rounds[c.roundIndex]?.decisions[c.id],
+          code: c.code.slice(0, 4000),
+        })),
+      })
+      if (generated.length < 5) throw new HttpError(502, 'GROK_ERROR', 'The LLM did not return enough implementations')
+      const parent = roundIndex > 0 ? previous.find((c) => session.rounds[c.roundIndex]?.decisions[c.id] === 'like') : undefined
+      for (const item of generated) drafts.push({ ...item, parentId: parent?.id, origin: 'generated' })
+    } catch (err) {
+      if (err instanceof HttpError) throw err
+      throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'LLM generation failed')
+    }
+    const source = 'grok' as const
 
     for (const draft of drafts) {
       draft.tasteMatch = this.memory.scoreCandidate(draft, tasteContext, challenge.language)
@@ -518,8 +505,9 @@ export class Domain {
       this.db.exec('ROLLBACK')
       throw err
     }
-    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source, targetCount, tasteMatches: created.map((c) => c.tasteMatch?.score ?? null) })
-    return { candidates: created, fixture: source === 'fixture', source, tasteContext: { matchedMemoryCount: tasteContext.matchedMemoryCount, backendMode: tasteContext.backendMode, preferredTraits: tasteContext.preferredTraits, avoidedTraits: tasteContext.avoidedTraits } }
+    const candidates = this.listImplementations(userId, sessionId).filter((c) => c.roundIndex === roundIndex)
+    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: candidates.length, source, targetCount, tasteMatches: candidates.map((c) => c.tasteMatch?.score ?? null) })
+    return { candidates, fixture: false, source, tasteContext: { matchedMemoryCount: tasteContext.matchedMemoryCount, backendMode: tasteContext.backendMode, preferredTraits: tasteContext.preferredTraits, avoidedTraits: tasteContext.avoidedTraits } }
   }
 
   private saveTasteMatch(implementationId: string, match: TasteMatch) {
@@ -583,11 +571,16 @@ export class Domain {
   async validateExecution(userId: string, implementationId: string) {
     const impl = this.requireImplementation(userId, implementationId)
     const challenge = this.requireChallenge(userId, String(this.requireSession(userId, String(impl.session_id)).challenge_id))
-    const result = await executeSnippet({
-      code: String(impl.code),
-      filename: impl.filename ? String(impl.filename) : undefined,
-      language: challenge.language ? String(challenge.language) : undefined,
-    })
+    let result
+    try {
+      result = await executeSnippet({
+        code: String(impl.code),
+        filename: impl.filename ? String(impl.filename) : undefined,
+        language: challenge.language ? String(challenge.language) : undefined,
+      })
+    } catch (err) {
+      throw new HttpError(502, 'EXECUTION_FAILED', err instanceof Error ? err.message : 'Execution failed')
+    }
     const validationId = id('val')
     this.run(
       `INSERT INTO execution_validations (
@@ -775,14 +768,14 @@ export class Domain {
     const selected = [...new Set([...(JSON.parse(String(round.selected_ids_json || '[]')) as string[]), ...idsToTest])]
     this.run(`UPDATE rounds SET selected_ids_json = ?, status = 'validating' WHERE session_id = ? AND idx = ?`, JSON.stringify(selected), sessionId, roundIndex)
     this.run(`UPDATE coding_sessions SET stage = 'validating', updated_at = ? WHERE id = ?`, nowIso(), sessionId)
-    this.activity(userId, 'validation.started', sessionId, { roundIndex, ids: idsToTest, simulated: true })
+    this.activity(userId, 'validation.started', sessionId, { roundIndex, ids: idsToTest, simulated: false })
     return this.getSession(userId, sessionId)
   }
 
   recordReport(userId: string, sessionId: string, roundIndex: number, report: ValidationReport) {
     this.requireSession(userId, sessionId)
     this.requireImplementation(userId, report.candidateId)
-    const payload = { ...report, simulated: report.simulated !== false }
+    const payload = { ...report, simulated: report.simulated === true }
     this.run(
       `INSERT INTO validation_reports (implementation_id, session_id, round_idx, outcome, report_json, simulated, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -806,11 +799,9 @@ export class Domain {
     return this.getSession(userId, sessionId)
   }
 
-  validateFixture(userId: string, implementationId: string) {
-    const impl = this.requireImplementation(userId, implementationId)
-    const report = fixtureReport(String(impl.mock_key || ''), implementationId, nowIso())
-    this.recordReport(userId, String(impl.session_id), Number(impl.round_idx), report)
-    return report
+  async validateFixture(userId: string, implementationId: string) {
+    const result = await this.validateExecution(userId, implementationId)
+    return result.report
   }
 
   save(userId: string, implementationId: string, via: SavedItem['via']) {
@@ -849,9 +840,101 @@ export class Domain {
     }))
   }
 
-  ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
-    this.requireSession(userId, sessionId)
-    this.requireImplementation(userId, candidateId)
+  providerToken(userId: string, provider: Provider) {
+    const row = this.one('SELECT token, account FROM provider_tokens WHERE user_id = ? AND provider = ?', userId, provider)
+    if (!row) return null
+    return { token: String(row.token), account: String(row.account) }
+  }
+
+  listProviders(userId: string) {
+    const connected: Partial<Record<Provider, string>> = {}
+    this.all('SELECT provider, account FROM provider_tokens WHERE user_id = ?', userId).forEach((row) => {
+      connected[String(row.provider) as Provider] = String(row.account)
+    })
+    return { connected }
+  }
+
+  async saveProvider(userId: string, provider: Provider, token: string) {
+    const account = await verifyProviderToken(provider, token)
+    this.run(
+      `INSERT INTO provider_tokens (user_id, provider, token, account, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, provider) DO UPDATE SET token = excluded.token, account = excluded.account, updated_at = excluded.updated_at`,
+      userId,
+      provider,
+      token,
+      account,
+      nowIso(),
+    )
+    const prefs = this.getPreferences(userId)
+    this.updateProfile(userId, { connected: { ...prefs.connected, [provider]: account } })
+    this.activity(userId, 'provider.connected', null, { provider, account })
+    return this.listProviders(userId)
+  }
+
+  deleteProvider(userId: string, provider: Provider) {
+    this.run('DELETE FROM provider_tokens WHERE user_id = ? AND provider = ?', userId, provider)
+    const prefs = this.getPreferences(userId)
+    const connected = { ...prefs.connected }
+    delete connected[provider]
+    this.updateProfile(userId, { connected })
+    this.activity(userId, 'provider.disconnected', null, { provider })
+    return this.listProviders(userId)
+  }
+
+  async lookupRepo(userId: string, provider: Provider, fullName: string) {
+    const saved = this.providerToken(userId, provider)
+    return lookupRepository(provider, fullName, saved?.token)
+  }
+
+  suggestedLanguage(repoLanguageName: string) {
+    return repoLanguage({ provider: 'github', fullName: 'x/y', defaultBranch: 'main', language: repoLanguageName })
+  }
+
+  async ship(userId: string, sessionId: string, candidateId: string, input: { kind: Shipment['kind']; title?: string }) {
+    const session = this.getSession(userId, sessionId)
+    const candidate = this.getImplementation(userId, candidateId)
+    if (candidate.sessionId !== sessionId) throw badRequest('Implementation does not belong to this session')
+    const kind = input.kind
+    let shipment: Shipment
+    if (kind === 'zip') {
+      shipment = {
+        kind: 'zip',
+        label: candidate.filename,
+        url: `/api/implementations/${candidate.id}/download`,
+        at: nowIso(),
+      }
+    } else if (kind === 'repo') {
+      const provider: Provider = 'github'
+      const saved = this.providerToken(userId, provider)
+      if (!saved) throw badRequest('Save a GitHub token before creating a repository')
+      const created = await createProviderRepo({
+        provider,
+        token: saved.token,
+        name: `codetinder-${candidate.title}`,
+        filename: candidate.filename,
+        code: candidate.code,
+      })
+      shipment = { kind: 'repo', label: created.label, url: created.url, at: nowIso() }
+    } else if (kind === 'pr' || kind === 'mr') {
+      const repo = session.challenge.repo
+      if (!repo) throw badRequest('This session is not attached to a repository')
+      const saved = this.providerToken(userId, repo.provider)
+      if (!saved) throw badRequest(`Save a ${repo.provider} token before opening a pull request`)
+      const title = (input.title || `Fix: ${session.challenge.title}`).slice(0, 160)
+      const opened = await openProviderChange({
+        provider: repo.provider,
+        token: saved.token,
+        repo,
+        issueNumber: session.challenge.issue?.number,
+        title,
+        body: `${session.challenge.issue ? `Closes #${session.challenge.issue.number}.\n\n` : ''}${candidate.summary}`,
+        filename: candidate.filename,
+        code: candidate.code,
+      })
+      shipment = { kind, label: opened.label, url: opened.url, branch: opened.branch, at: nowIso() }
+    } else {
+      throw badRequest('shipment kind is invalid')
+    }
     this.run(
       `UPDATE coding_sessions SET final_implementation_id = ?, shipped_json = ?, status = 'completed', stage = 'ship', updated_at = ? WHERE id = ?`,
       candidateId,
@@ -859,7 +942,7 @@ export class Domain {
       nowIso(),
       sessionId,
     )
-    this.activity(userId, 'session.shipped', sessionId, { candidateId, simulated: true })
+    this.activity(userId, 'session.shipped', sessionId, { candidateId, simulated: false, kind })
     return this.getSession(userId, sessionId)
   }
 
@@ -928,6 +1011,7 @@ export class Domain {
     this.run('DELETE FROM saved_implementations WHERE user_id = ?', userId)
     this.run('DELETE FROM achievements WHERE user_id = ?', userId)
     this.run('DELETE FROM activity_events WHERE user_id = ?', userId)
+    this.run('DELETE FROM provider_tokens WHERE user_id = ?', userId)
     await this.memory.reset(userId)
     this.activity(userId, 'account.data_reset', null)
     return this.bootstrap(userId)

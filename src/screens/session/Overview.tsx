@@ -11,6 +11,7 @@ export default function Overview({ session }: { session: Session }) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(ch.title)
   const [description, setDescription] = useState(ch.description)
+  const [error, setError] = useState('')
   return (
     <div className="mx-auto max-w-2xl">
       <div className="soft-card rounded-[28px] p-6">
@@ -30,14 +31,20 @@ export default function Overview({ session }: { session: Session }) {
               size="sm"
               onClick={async () => {
                 if (!session.challengeId) return
-                await api.updateChallenge(session.challengeId, { title, description, language: ch.language })
-                await reload()
-                dispatch({ type: 'TOAST', toast: { kind: 'info', title: 'Challenge updated' } })
-                setEditing(false)
+                setError('')
+                try {
+                  await api.updateChallenge(session.challengeId, { title, description, language: ch.language })
+                  await reload()
+                  dispatch({ type: 'TOAST', toast: { kind: 'info', title: 'Challenge updated' } })
+                  setEditing(false)
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Could not update this challenge')
+                }
               }}
             >
               Save changes
             </Button>
+            {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
           </div>
         ) : (
           <>
