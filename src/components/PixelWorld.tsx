@@ -1,48 +1,138 @@
-// Decorative pixel-art scenery: clouds, voxel ground, cube clusters and click sparks.
+// Decorative pixel-art scenery: sun, clouds, voxel ground, and click sparks.
 import { useEffect, useState } from 'react'
 import Mascot, { type Topic } from './Mascot'
 
 const CLOUD_A = [
-  '.....wwww.......',
-  '...wwwwwwww.....',
-  '..wwwwwwwwwwww..',
-  '.wwwwwwwwwwwwww.',
-  'wwwwwwwwwwwwwwww',
-  'llllllllllllllll',
-  '.ssssssssssssss.',
+  '...........hhhhhh................',
+  '........hhhwwwwwwwhh.............',
+  '......hhwwwwwwwwwwwwwhh..........',
+  '....hhwwwwwwwwwwwwwwwwwwhh.......',
+  '...hwwwwwwwwwwwwwwwwwwwwwwh......',
+  '..hwwwwwwwwwwwwwwwwwwwwwwwwh.....',
+  '.hwwwwwwwwwwwwwwwwwwwwwwwwwwh....',
+  'hwwwwwwwwwwwwwwwwwwwwwwwwwwwwh...',
+  '.lwwwwwwwwwwwwwwwwwwwwwwwwwwll...',
+  '..lllllllllllllllllllllllllll....',
+  '...sssssssssssssssssssssssss.....',
+  '....sssssssssssssssssssssss......',
 ]
-const CLOUD_B = ['...www.....', '.wwwwwww...', 'wwwwwwwwww.', 'wwwwwwwwwww', 'lllllllllll', '.sssssssss.']
+const CLOUD_B = [
+  '......hhhhhh............',
+  '....hhwwwwwwhh..........',
+  '...hwwwwwwwwwwhh........',
+  '..hwwwwwwwwwwwwwhh......',
+  '.hwwwwwwwwwwwwwwwwh.....',
+  'hwwwwwwwwwwwwwwwwwwh....',
+  '.lwwwwwwwwwwwwwwwwll....',
+  '..llllllllllllllllll....',
+  '...ssssssssssssssss.....',
+]
+const CLOUD_C = [
+  '.........hhhhh................',
+  '......hhhwwwwwhh....hhhh......',
+  '....hhwwwwwwwwwwhhhhwwwwhh....',
+  '...hwwwwwwwwwwwwwwwwwwwwwwh...',
+  '..hwwwwwwwwwwwwwwwwwwwwwwwwh..',
+  '.hwwwwwwwwwwwwwwwwwwwwwwwwwwh.',
+  'hwwwwwwwwwwwwwwwwwwwwwwwwwwwwh',
+  '.lwwwwwwwwwwwwwwwwwwwwwwwwwwl.',
+  '..llllllllllllllllllllllllll..',
+  '...ssssssssssssssssssssssss...',
+]
 const TONES = {
-  lav: { w: '#ffffff', l: '#f1ecff', s: '#dcd2fb' },
-  pink: { w: '#fff6fa', l: '#ffe3ee', s: '#ffc6da' },
-  sky: { w: '#f7fcff', l: '#e3f3ff', s: '#c7e4fb' },
+  lav: { w: '#ffffff', l: '#f1ecff', s: '#dcd2fb', h: '#ffffff' },
+  pink: { w: '#fff6fa', l: '#ffe3ee', s: '#ffc6da', h: '#ffffff' },
+  sky: { w: '#f7fcff', l: '#e3f3ff', s: '#c7e4fb', h: '#ffffff' },
 }
 
-export function PixelCloud({ shape = 'a', tone = 'lav', px = 6, className = '', style }: { shape?: 'a' | 'b'; tone?: keyof typeof TONES; px?: number; className?: string; style?: React.CSSProperties }) {
-  const rows = shape === 'a' ? CLOUD_A : CLOUD_B
-  const t = TONES[tone]
+const SUN = [
+  '..........yy..........',
+  '.....y....yy....y.....',
+  '......y..yyyy..y......',
+  '.......yyyyyyyy.......',
+  '...y..yyyyyyyyyy..y...',
+  '......yyhhhhhhyy......',
+  '.yyyyyyyyhhhhhhyyyyyy.',
+  'yyyyyyyyyhhhhhhyyyyyyy',
+  '.yyyyyyyyyyyyyyyyyyyy.',
+  '......yyyyyyyyyy......',
+  '...y..yyyyyyyyyy..y...',
+  '.......yyyyyyyy.......',
+  '......y..yyyy..y......',
+  '.....y....yy....y.....',
+  '..........yy..........',
+]
+const SUN_FILL: Record<string, string> = { y: '#ffc93d', h: '#fff3cf' }
+
+function PixelMap({
+  rows,
+  fills,
+  px,
+  className = '',
+  style,
+}: {
+  rows: string[]
+  fills: Record<string, string>
+  px: number
+  className?: string
+  style?: React.CSSProperties
+}) {
+  const w = rows[0].length
+  const h = rows.length
   return (
-    <svg width={rows[0].length * px} height={rows.length * px} viewBox={`0 0 ${rows[0].length} ${rows.length}`} shapeRendering="crispEdges" className={`pointer-events-none ${className}`} style={style} aria-hidden>
-      {rows.flatMap((r, y) => [...r].map((c, x) => (c === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width="1.02" height="1.02" fill={t[c as 'w' | 'l' | 's']} />)))}
+    <svg
+      width={w * px}
+      height={h * px}
+      viewBox={`0 0 ${w} ${h}`}
+      shapeRendering="crispEdges"
+      className={`pointer-events-none ${className}`}
+      style={style}
+      aria-hidden
+    >
+      {rows.flatMap((row, y) =>
+        [...row].map((cell, x) => (cell === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={fills[cell]} />)),
+      )}
     </svg>
   )
+}
+
+export function PixelCloud({
+  shape = 'a',
+  tone = 'lav',
+  px = 6,
+  className = '',
+  style,
+}: {
+  shape?: 'a' | 'b' | 'c'
+  tone?: keyof typeof TONES
+  px?: number
+  className?: string
+  style?: React.CSSProperties
+}) {
+  const rows = shape === 'a' ? CLOUD_A : shape === 'c' ? CLOUD_C : CLOUD_B
+  return <PixelMap rows={rows} fills={TONES[tone]} px={px} className={className} style={style} />
+}
+
+export function PixelSun({ px = 6, className = '' }: { px?: number; className?: string }) {
+  return <PixelMap rows={SUN} fills={SUN_FILL} px={px} className={className} />
 }
 
 type Weather = 'calm' | 'sparkle' | 'rainbow' | 'star' | 'drizzle'
 
 const PIXEL_CLOUDS = [
-  { top: '8%', shape: 'a' as const, tone: 'lav' as const, px: 7, dur: 92, delay: -18, layer: 'far' },
-  { top: '28%', shape: 'b' as const, tone: 'pink' as const, px: 6, dur: 118, delay: -64, layer: 'mid' },
-  { top: '58%', shape: 'a' as const, tone: 'sky' as const, px: 5, dur: 146, delay: -36, layer: 'near' },
-  { top: '18%', shape: 'b' as const, tone: 'lav' as const, px: 4, dur: 168, delay: -110, layer: 'far' },
-  { top: '72%', shape: 'a' as const, tone: 'pink' as const, px: 5, dur: 132, delay: -80, layer: 'mid' },
+  { top: '8%', shape: 'a' as const, tone: 'lav' as const, px: 6, dur: 92, delay: -18, layer: 'far' },
+  { top: '26%', shape: 'c' as const, tone: 'pink' as const, px: 5, dur: 118, delay: -64, layer: 'mid' },
+  { top: '54%', shape: 'b' as const, tone: 'sky' as const, px: 5, dur: 146, delay: -36, layer: 'near' },
+  { top: '16%', shape: 'b' as const, tone: 'lav' as const, px: 4, dur: 168, delay: -110, layer: 'far' },
+  { top: '70%', shape: 'a' as const, tone: 'pink' as const, px: 5, dur: 132, delay: -80, layer: 'mid' },
+  { top: '40%', shape: 'c' as const, tone: 'sky' as const, px: 4, dur: 154, delay: -22, layer: 'far' },
 ]
 
-const SOFT_CLOUDS = [
-  { top: '6%', width: 280, height: 92, dur: 78, delay: -12, opacity: 0.55 },
-  { top: '22%', width: 220, height: 74, dur: 104, delay: -48, opacity: 0.42 },
-  { top: '48%', width: 320, height: 100, dur: 126, delay: -70, opacity: 0.38 },
-  { top: '68%', width: 190, height: 64, dur: 150, delay: -20, opacity: 0.34 },
+const CORNER_CLOUDS = [
+  { className: 'absolute -top-4 -left-8', shape: 'c' as const, tone: 'lav' as const, px: 7 },
+  { className: 'absolute -top-6 -right-10', shape: 'a' as const, tone: 'sky' as const, px: 6 },
+  { className: 'absolute -bottom-3 -left-10', shape: 'a' as const, tone: 'pink' as const, px: 8 },
+  { className: 'absolute -right-8 -bottom-4', shape: 'c' as const, tone: 'lav' as const, px: 7 },
 ]
 
 const SPARKLES = [
@@ -56,16 +146,7 @@ const SPARKLES = [
   { x: '8%', y: '74%', c: '#ff9fbd' },
 ]
 
-function SoftCloud({ width, height, opacity }: { width: number; height: number; opacity: number }) {
-  return (
-    <div
-      className="sky-soft-cloud"
-      style={{ width, height, opacity }}
-    />
-  )
-}
-
-/** Fixed living sky: layered pastel clouds, pixel accents, and a calm weather cycle. */
+/** Fixed living sky: solid pixel sun, drifting pixel clouds, and corner clouds. */
 export function PixelBackdrop() {
   const [weather, setWeather] = useState<Weather>('calm')
   const [reduced, setReduced] = useState(false)
@@ -101,23 +182,16 @@ export function PixelBackdrop() {
   return (
     <div className="sky-stage pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
       <div className="sky-wash" />
-      <div className="sky-sun" />
-      {SOFT_CLOUDS.map((c, i) => (
-        <div
-          key={`soft-${i}`}
-          className={`absolute left-0 ${reduced ? '' : 'animate-drift-slow'}`}
-          style={{ top: c.top, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}
-        >
-          <SoftCloud width={c.width} height={c.height} opacity={c.opacity} />
-        </div>
-      ))}
+      <div className="sky-sun">
+        <PixelSun px={6} />
+      </div>
       {PIXEL_CLOUDS.map((c, i) => (
         <div
           key={`pixel-${i}`}
           className={`absolute left-0 ${reduced ? '' : c.layer === 'far' ? 'animate-drift-slow' : 'animate-drift'}`}
           style={{ top: c.top, animationDuration: `${c.dur}s`, animationDelay: `${c.delay}s` }}
         >
-          <PixelCloud shape={c.shape} tone={c.tone} px={c.px} className="opacity-90" />
+          <PixelCloud shape={c.shape} tone={c.tone} px={c.px} />
         </div>
       ))}
       {SPARKLES.map((s, i) => (
@@ -142,30 +216,10 @@ export function PixelBackdrop() {
           ))}
         </div>
       )}
-      <CubeCluster className="absolute -bottom-6 -left-6 hidden w-[320px] opacity-80 lg:block" />
-      <CubeCluster className="absolute -right-10 -bottom-8 hidden w-[240px] -scale-x-100 opacity-60 xl:block" />
-    </div>
-  )
-}
-
-/** Stack of pastel voxel cubes, like the pixel clouds on the ground in the brand art. */
-export function CubeCluster({ className = '' }: { className?: string }) {
-  // [x, y, size, tone]
-  const cubes: [number, number, number, string][] = [
-    [0, 40, 18, '#f9d2e4'], [18, 40, 18, '#f3c3dc'], [36, 40, 18, '#e9dcff'], [54, 40, 18, '#f9d2e4'], [72, 40, 18, '#dccfff'], [90, 40, 18, '#f9d2e4'],
-    [9, 24, 16, '#ffe1ee'], [25, 24, 16, '#efe6ff'], [41, 22, 18, '#f9d2e4'], [59, 24, 16, '#e3d8ff'], [75, 26, 14, '#ffe1ee'],
-    [20, 10, 14, '#fff0f6'], [34, 8, 16, '#f6efff'], [50, 10, 14, '#ffe1ee'], [40, 0, 10, '#ffffff'],
-  ]
-  return (
-    <svg viewBox="0 0 108 58" className={`pointer-events-none ${className}`} shapeRendering="crispEdges" aria-hidden>
-      {cubes.map(([x, y, s, c], i) => (
-        <g key={i}>
-          <rect x={x} y={y} width={s} height={s} fill={c} />
-          <rect x={x} y={y} width={s} height={s * 0.22} fill="white" opacity="0.55" />
-          <rect x={x + s * 0.78} y={y} width={s * 0.22} height={s} fill="#b79ce8" opacity="0.18" />
-        </g>
+      {CORNER_CLOUDS.map((cloud) => (
+        <PixelCloud key={cloud.className} shape={cloud.shape} tone={cloud.tone} px={cloud.px} className={cloud.className} />
       ))}
-    </svg>
+    </div>
   )
 }
 

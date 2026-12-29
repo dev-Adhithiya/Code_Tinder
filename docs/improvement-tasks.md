@@ -20,3 +20,4 @@ Suggestions found during the Code Tinder audit. These are recorded only. Do not 
 14. **Repository token storage** — Provider tokens are stored in SQLite as plaintext, matching the current LLM and Pinecone settings. Encrypt them at rest before relying on private-repository writes.
 15. **Unauthenticated GitHub rate limit** — Public GitHub issue listing uses the anonymous API quota. After repeated reloads, GitHub returns a real rate-limit error. Prompt for a token when that happens, and keep the already connected repository visible.
 16. **Open a pull request after the file push** — Shipping now pushes the selected file to a new branch. A later change can open a GitHub pull request, GitLab merge request, or Bitbucket pull request against the default branch and record that review URL.
+17. **Pixel cursor on touch devices** — The custom pixel cursor is drawn only for fine pointers. Touch screens keep the platform cursor.

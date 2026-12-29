@@ -1,18 +1,15 @@
-import { useState } from 'react'
 import { useStore } from '../state/store'
 import { ACHIEVEMENTS } from '../lib/achievements'
 import PixelIcon from '../components/PixelIcon'
 import Mascot from '../components/Mascot'
 import { Button, SectionTitle, toneSoft } from '../components/ui'
 import { api } from '../api/client'
-import LlmSettings from '../components/LlmSettings'
 import TasteMemory from '../components/TasteMemory'
 import RepoConnections from '../components/RepoConnections'
 
 export default function Profile() {
-  const { state, dispatch, reload } = useStore()
+  const { state, dispatch, reload, go } = useStore()
   const unlocked = ACHIEVEMENTS.filter((a) => state.achievements[a.id]).length
-  const [llmOpen, setLlmOpen] = useState(false)
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div className="soft-card flex flex-col items-center gap-5 rounded-[32px] p-6 sm:flex-row">
@@ -93,8 +90,8 @@ export default function Profile() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="soft" icon="gear" onClick={() => setLlmOpen(true)}>
-              LLM settings
+            <Button variant="soft" icon="gear" onClick={() => go({ name: 'settings' })}>
+              Provider settings
             </Button>
             <Button
               variant="soft"
@@ -120,7 +117,6 @@ export default function Profile() {
           </div>
         </div>
       </section>
-      <LlmSettings open={llmOpen} onClose={() => setLlmOpen(false)} />
     </div>
   )
 }
