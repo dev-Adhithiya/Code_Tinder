@@ -1,11 +1,14 @@
 import { config } from './config.ts'
 import { llmEnabled, publicLlmSettings, updateLlmSettings } from './llm/settings.ts'
 import { memoryBackendMode, publicPineconeSettings, updatePineconeSettings } from './memory/settings.ts'
+import { publicSpriteSettings, updateSpriteSettings } from './execution/settings.ts'
+import { runSpriteRemote } from './execution/sprite.ts'
+import { spriteRemoteEnabled } from './execution/config.ts'
 import { testLlmConnection } from './grok/client.ts'
 import { executionMode } from './execution/index.ts'
 import { clearSessionCookie, parseCookies, setSessionCookie } from './cookies.ts'
 import { Domain } from './domain.ts'
-import { badRequest, tooMany, unauthorized } from './errors.ts'
+import { badRequest, HttpError, tooMany, unauthorized } from './errors.ts'
 import type { Ctx, Router } from './http.ts'
 import { rateLimit } from './rateLimit.ts'
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from './validate.ts'
@@ -64,6 +67,21 @@ export function registerRoutes(router: Router, domain: Domain) {
   router.put('/api/settings/pinecone', (ctx) => {
     if (!rateLimit(`pinecone-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
     return updatePineconeSettings(asObject(ctx.body ?? {}))
+  })
+  router.get('/api/settings/sprite', () => publicSpriteSettings())
+  router.put('/api/settings/sprite', (ctx) => {
+    if (!rateLimit(`sprite-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    return updateSpriteSettings(asObject(ctx.body ?? {}))
+  })
+  router.post('/api/settings/sprite/test', async (ctx) => {
+    if (!rateLimit(`sprite-test:${ctx.userId}`, 20, 15 * 60_000)) throw tooMany()
+    if (!spriteRemoteEnabled()) throw badRequest('Save a Sprite URL before testing the connection')
+    try {
+      const result = await runSpriteRemote({ code: 'console.log("sprite-ok")', filename: 'sprite-check.js', language: 'javascript' })
+      return { ok: result.verdict === 'SURVIVED', mode: result.mode, verdict: result.verdict, summary: result.summary }
+    } catch (err) {
+      throw new HttpError(502, 'SPRITE_ERROR', err instanceof Error ? err.message : 'Sprite connection failed')
+    }
   })
 
   router.post(

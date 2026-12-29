@@ -1,9 +1,11 @@
+import { getActiveSpriteSettings } from './settings.ts'
+
 export function spriteApiUrl() {
-  return (process.env.SPRITE_API_URL || '').trim().replace(/\/+$/, '')
+  return getActiveSpriteSettings().apiUrl
 }
 
 export function spriteApiKey() {
-  return (process.env.SPRITE_API_KEY || '').trim()
+  return getActiveSpriteSettings().apiKey
 }
 
 export function spriteRemoteEnabled() {
