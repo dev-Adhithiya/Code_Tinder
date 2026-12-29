@@ -3,7 +3,7 @@ import { api, ApiError } from "../api/client";
 import { Logo } from "../components/Layout";
 import { Button } from "../components/ui";
 import RefMascot from "../components/RefMascot";
-import { PixelBackdrop } from "../components/PixelWorld";
+import HomeSky from "../components/HomeSky";
 
 export default function Auth({ onAuthed }: { onAuthed: () => void }) {
   const [mode, setMode] = useState<"login" | "register">("register");
@@ -30,7 +30,7 @@ export default function Auth({ onAuthed }: { onAuthed: () => void }) {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4">
-      <PixelBackdrop />
+      <HomeSky />
       <div className="soft-card relative z-10 w-full max-w-md rounded-[32px] p-7">
         <Logo />
         <div className="mt-6 flex items-center gap-3">

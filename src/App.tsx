@@ -13,7 +13,7 @@ import SessionScreen from './screens/session/SessionScreen'
 import CompareView from './screens/session/CompareView'
 import Auth from './screens/Auth'
 import { api, type Bootstrap } from './api/client'
-import { PixelBackdrop } from './components/PixelWorld'
+import HomeSky from './components/HomeSky'
 
 function Router() {
   const { state } = useStore()
@@ -71,13 +71,18 @@ export default function App() {
   if (!ready) {
     return (
       <div className="relative grid min-h-screen place-items-center font-black text-ink-soft">
-        <PixelBackdrop />
+        <HomeSky />
         <span className="relative z-10">Loading Code Tinder…</span>
       </div>
     )
   }
   if (error) {
-    return <div className="grid min-h-screen place-items-center font-black text-pink-deep">{error}</div>
+    return (
+      <div className="relative grid min-h-screen place-items-center font-black text-pink-deep">
+        <HomeSky />
+        <span className="relative z-10">{error}</span>
+      </div>
+    )
   }
   if (!bootstrap) return <Auth onAuthed={() => void load()} />
   return (

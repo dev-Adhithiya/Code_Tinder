@@ -3,7 +3,8 @@ import PixelIcon, { type IconName } from "./PixelIcon";
 import { defaultStage, latestRound, useStore } from "../state/store";
 import type { Route } from "../lib/types";
 import { useGenerationMode } from "./ui";
-import { ClickSparks, PixelBackdrop } from "./PixelWorld";
+import HomeSky from "./HomeSky";
+import { ClickSparks } from "./PixelWorld";
 
 const NAV: { name: Route["name"]; label: string; icon: IconName }[] = [
   { name: "home", label: "Home", icon: "home" },
@@ -395,7 +396,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div className={`relative flex min-h-screen ${isHome ? "home-layout" : ""}`}>
-      <PixelBackdrop />
+      <HomeSky />
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <TopBar />
