@@ -17,6 +17,8 @@ import { runGrokBots } from './grok/bots.ts'
 import { pickDeckSize } from './deck.ts'
 import { executeSnippet } from './execution/index.ts'
 import { MemoryEngine } from './memory/engine.ts'
+import { pushImplementation } from './repos/ship.ts'
+import type { RepoProvider } from './repos/provider.ts'
 
 type Row = Record<string, unknown>
 
@@ -435,10 +437,13 @@ export class Domain {
     const challenge = mapChallenge(challengeRow)
     const previous = this.listImplementations(userId, sessionId)
     const targetCount = pickDeckSize()
-    const tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
+    const submittedOnly = roundIndex === 0 && challenge.kind === 'code' && Boolean(challenge.sourceCode)
+    if (!llmEnabled() && !submittedOnly) {
+      throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key in settings before generating implementations')
+    }
     const drafts: Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { origin: Candidate['origin']; tasteMatch?: TasteMatch }> = []
 
-    if (roundIndex === 0 && challenge.kind === 'code' && challenge.sourceCode) {
+    if (submittedOnly && challenge.sourceCode) {
       drafts.push({
         mockKey: 'user-submitted',
         title: 'Submitted code',
@@ -457,7 +462,9 @@ export class Domain {
     }
 
     let source: 'grok' | 'submitted' = 'submitted'
+    let tasteContext: Awaited<ReturnType<MemoryEngine['buildTasteContext']>> | null = null
     if (llmEnabled()) {
+      tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
       try {
         const generated = await runGrokBots({
           challenge,
@@ -481,12 +488,12 @@ export class Domain {
         if (err instanceof HttpError) throw err
         throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Grok generation failed')
       }
-    } else if (!drafts.length) {
-      throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key in settings before generating implementations')
     }
 
-    for (const draft of drafts) {
-      draft.tasteMatch = this.memory.scoreCandidate(draft, tasteContext, challenge.language)
+    if (tasteContext) {
+      for (const draft of drafts) {
+        draft.tasteMatch = this.memory.scoreCandidate(draft, tasteContext, challenge.language)
+      }
     }
 
     const raced = this.existingGeneration(userId, sessionId, roundIndex)
@@ -508,7 +515,14 @@ export class Domain {
       throw err
     }
     this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source, targetCount, tasteMatches: created.map((c) => c.tasteMatch?.score ?? null) })
-    return { candidates: created, fixture: false, source, tasteContext: { matchedMemoryCount: tasteContext.matchedMemoryCount, backendMode: tasteContext.backendMode, preferredTraits: tasteContext.preferredTraits, avoidedTraits: tasteContext.avoidedTraits } }
+    return {
+      candidates: created,
+      fixture: false,
+      source,
+      tasteContext: tasteContext
+        ? { matchedMemoryCount: tasteContext.matchedMemoryCount, backendMode: tasteContext.backendMode, preferredTraits: tasteContext.preferredTraits, avoidedTraits: tasteContext.avoidedTraits }
+        : { matchedMemoryCount: 0, backendMode: this.memory.backendMode(), preferredTraits: [], avoidedTraits: [] },
+    }
   }
 
   private saveTasteMatch(implementationId: string, match: TasteMatch) {
@@ -842,13 +856,41 @@ export class Domain {
     }))
   }
 
+  async shipToProvider(userId: string, sessionId: string, candidateId: string, provider: RepoProvider) {
+    const sessionRow = this.requireSession(userId, sessionId)
+    const impl = this.requireImplementation(userId, candidateId)
+    if (String(impl.session_id) !== sessionId) throw badRequest('Implementation does not belong to this session')
+    const pushed = await pushImplementation({
+      userId,
+      provider,
+      sessionNumber: Number(sessionRow.number),
+      implementationId: candidateId,
+      title: String(impl.title || 'implementation'),
+      filename: String(impl.filename || 'implementation.txt'),
+      code: String(impl.code),
+    })
+    return this.recordShipment(userId, sessionId, candidateId, {
+      kind: 'repo',
+      label: `${pushed.fullName} · ${pushed.path}`,
+      url: pushed.url,
+      branch: pushed.branch,
+      at: nowIso(),
+    })
+  }
+
   ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
+    if (shipment.kind !== 'zip') throw badRequest('Repository shipments must be pushed through a connected provider')
+    return this.recordShipment(userId, sessionId, candidateId, { ...shipment, url: '' })
+  }
+
+  private recordShipment(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
     this.requireSession(userId, sessionId)
-    this.requireImplementation(userId, candidateId)
+    const impl = this.requireImplementation(userId, candidateId)
+    if (String(impl.session_id) !== sessionId) throw badRequest('Implementation does not belong to this session')
     if (shipment.kind !== 'zip' && shipment.kind !== 'repo' && shipment.kind !== 'pr' && shipment.kind !== 'mr') {
       throw badRequest('Unsupported shipment')
     }
-    if (shipment.kind !== 'zip' && !shipment.url) throw badRequest('A repository push must include the resulting URL')
+    if (shipment.kind !== 'zip' && !/^https:\/\//.test(shipment.url)) throw badRequest('A repository push must include the provider URL')
     this.run(
       `UPDATE coding_sessions SET final_implementation_id = ?, shipped_json = ?, status = 'completed', stage = 'ship', updated_at = ? WHERE id = ?`,
       candidateId,

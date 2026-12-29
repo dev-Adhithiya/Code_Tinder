@@ -90,8 +90,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ version }),
     }),
-  ship: (sessionId: string, candidateId: string, shipment: unknown) =>
-    request(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment }) }),
+  ship: (sessionId: string, candidateId: string, shipment: unknown, provider?: string) =>
+    request<import('../lib/types').Session>(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment, provider }) }),
+  repoConnections: () => request<{ connections: Array<RepoConnectionView | null> }>('/api/repos'),
+  saveRepoConnection: (provider: string, body: { repo: string; token?: string }) =>
+    request<{ connection: RepoConnectionView }>(`/api/repos/${provider}`, { method: 'PUT', body: JSON.stringify(body) }),
   achievements: (achievements: Record<string, string>) =>
     request('/api/achievements', { method: 'PUT', body: JSON.stringify({ achievements }) }),
   pineconeSettings: () => request<PineconeSettingsView>('/api/settings/pinecone'),
@@ -216,6 +219,17 @@ export interface SpriteTestResult {
   mode: 'sprite-remote'
   verdict: string
   summary: string
+}
+
+export interface RepoConnectionView {
+  provider: 'github' | 'gitlab' | 'bitbucket'
+  account: string
+  fullName: string
+  defaultBranch: string
+  language: string
+  url: string
+  hasToken: boolean
+  tokenPreview: string | null
 }
 
 export interface ImplementationVersion {

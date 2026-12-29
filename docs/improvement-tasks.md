@@ -14,3 +14,5 @@ Suggestions found during the Code Tinder audit. These are recorded only. Do not 
 8. **Visible LLM response format** — Chat-completions providers may reject `json_schema` and succeed with `json_object` or an untyped response. Show which real response format the provider accepted.
 9. **Profile and settings split** — Profile still contains account controls and, until the settings page lands, LLM settings. After settings owns providers and achievements, keep Profile limited to the account.
 10. **Test and health wording** — Several tests and health checks still expect `local-sandbox` or `local-vector`. Update them as part of the fallback removal so the suite describes the real provider modes.
+11. **Open a pull request after the file push** — Shipping now pushes the selected file to a new branch. A later change can open a GitHub pull request, GitLab merge request, or Bitbucket pull request against the default branch and record that review URL.
+12. **Repository settings page** — Token and repository entry currently live on the ship screen so a push can be attempted. Move those fields to the settings page once that page owns providers.

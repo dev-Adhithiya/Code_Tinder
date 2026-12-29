@@ -13,6 +13,9 @@ import type { Ctx, Router } from './http.ts'
 import { rateLimit } from './rateLimit.ts'
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from './validate.ts'
 import type { Decision, Shipment, ValidationReport } from '../../src/lib/types.ts'
+import { lookupRepo } from './repos/provider.ts'
+import { providerLabel, requireRepoProvider } from './repos/ship.ts'
+import { getConnection, listConnections, saveConnection } from './repos/store.ts'
 
 function ip(ctx: Ctx) {
   return String(ctx.req.socket.remoteAddress || 'unknown')
@@ -177,11 +180,47 @@ export function registerRoutes(router: Router, domain: Domain) {
     const ids = Array.isArray(body.ids) ? body.ids.map(String) : []
     return domain.startValidation(ctx.userId!, ctx.params.id, Number(ctx.params.round), ids)
   })
-  router.post('/api/sessions/:id/ship', (ctx) => {
+  router.get('/api/repos', (ctx) => ({ connections: listConnections(ctx.userId!) }))
+
+  router.put('/api/repos/:provider', async (ctx) => {
+    if (!rateLimit(`repos:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    const provider = requireRepoProvider(ctx.params.provider)
+    const body = asObject(ctx.body ?? {})
+    const token = optionalStr(body.token, 'token', 500)
+    const repo = optionalStr(body.repo, 'repo', 300)
+    const current = getConnection(ctx.userId!, provider)
+    const nextToken = token || (body.clearToken === true ? null : current?.token || null)
+    const nextRepo = repo || current?.fullName || ''
+    if (!nextRepo) throw badRequest(`${providerLabel(provider)} repository is required`)
+    const looked = await lookupRepo(provider, nextRepo, nextToken)
+    return {
+      connection: saveConnection(ctx.userId!, {
+        provider,
+        account: looked.account,
+        fullName: looked.fullName,
+        defaultBranch: looked.defaultBranch,
+        language: looked.language,
+        url: looked.url,
+        token: nextToken,
+        keepToken: nextToken == null,
+      }),
+    }
+  })
+
+  router.post('/api/sessions/:id/ship', async (ctx) => {
+    if (!rateLimit(`ship:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany()
     const body = asObject(ctx.body)
-    const shipment = body.shipment as Shipment
-    if (!shipment?.kind || !shipment.label) throw badRequest('shipment is required')
-    return domain.ship(ctx.userId!, ctx.params.id, str(body.candidateId, 'candidateId'), shipment)
+    const candidateId = str(body.candidateId, 'candidateId')
+    const shipment = body.shipment as Shipment | undefined
+    const kind = shipment?.kind
+    if (kind === 'zip') {
+      const label = shipment?.label ? str(shipment.label, 'label', { min: 1, max: 200 }) : 'implementation.txt'
+      return domain.ship(ctx.userId!, ctx.params.id, candidateId, { kind: 'zip', label, url: '', at: new Date().toISOString() })
+    }
+    if (kind === 'repo' || kind === 'pr' || kind === 'mr' || body.provider != null) {
+      return domain.shipToProvider(ctx.userId!, ctx.params.id, candidateId, requireRepoProvider(body.provider))
+    }
+    throw badRequest('shipment is required')
   })
 
   router.get('/api/implementations/:id', (ctx) => domain.getImplementation(ctx.userId!, ctx.params.id))

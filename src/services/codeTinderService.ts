@@ -20,7 +20,7 @@ export interface CodeTinderService {
   connectProvider(provider: Provider): Promise<{ account: string }>
   generate(req: GenerateRequest): Promise<Candidate[]>
   validate(candidate: Candidate, challenge: Challenge, onProgress: (p: ValidationProgress) => void): Promise<ValidationReport>
-  ship(session: Session, candidate: Candidate, target: Shipment['kind']): Promise<Omit<Shipment, 'at'>>
+  ship(session: Session, candidate: Candidate, target: Shipment['kind'], provider?: Provider): Promise<Shipment>
 }
 
 export const VALIDATION_STAGES = ['Sandbox', 'Existing tests', 'Edge cases', 'Execute', 'Quality', 'Seal']
@@ -44,12 +44,21 @@ function downloadSource(candidate: Candidate) {
 const liveService: CodeTinderService = {
   mode: 'live',
   async connectProvider() {
-    throw new Error('Repository connection is not available. GitHub, GitLab, and Bitbucket are not connected.')
+    throw new Error('Save a repository and access token on the ship screen before connecting a provider.')
   },
-  async ship(_session, candidate, target) {
-    if (target !== 'zip') throw new Error('Pull request and repository publishing are not connected.')
-    downloadSource(candidate)
-    return { kind: 'zip', label: candidate.filename || 'implementation.txt', url: '' }
+  async ship(session, candidate, target, provider) {
+    if (target === 'zip') {
+      downloadSource(candidate)
+      const shipped = await api.ship(session.id, candidate.id, { kind: 'zip', label: candidate.filename || 'implementation.txt', url: '' })
+      if (!shipped.shipped) throw new Error('The download was not recorded')
+      return shipped.shipped
+    }
+    if (!provider) throw new Error('Choose GitHub, GitLab, or Bitbucket')
+    const shipped = await api.ship(session.id, candidate.id, { kind: target, label: provider, url: '' }, provider)
+    if (!shipped.shipped?.url || !/^https:\/\//.test(shipped.shipped.url)) {
+      throw new Error('The provider did not return a URL for this push')
+    }
+    return shipped.shipped
   },
   async generate({ session, roundIndex }) {
     const { candidates } = await api.generate(session.id, roundIndex)
