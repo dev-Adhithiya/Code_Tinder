@@ -1,5 +1,6 @@
 import { useState } from "react";
-import mascotRef from "../assets/home/mascot-ref.png";
+import { useOptionalStore } from "../state/store";
+import HomeMascot from "./HomeMascot";
 import type { Topic } from "./Mascot";
 
 export default function RefMascot({
@@ -19,16 +20,13 @@ export default function RefMascot({
   lean?: number;
   greet?: boolean;
 }) {
+  const store = useOptionalStore();
   const [open, setOpen] = useState<string | null>(null);
   const topic = topics?.find((item) => item.label === open);
+  if (store && !store.state.settings.mascot) return null;
   return (
     <div className={`flex flex-col items-center ${className}`}>
-      <img
-        src={mascotRef}
-        alt=""
-        className="object-contain"
-        style={{ width: size * 1.35, height: size * 1.5 }}
-      />
+      <HomeMascot size={size} />
       {message && (
         <p className="mt-1 max-w-xs text-center text-sm font-semibold text-[#5d5689]">{message}</p>
       )}

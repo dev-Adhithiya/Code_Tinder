@@ -20,21 +20,8 @@ function Router() {
   const r = state.route
   return (
     <Layout>
-      <div key={r.name === 'session' ? r.sessionId : r.name === 'explore' ? `explore-${r.workflow ?? ''}` : r.name} className={r.name === 'home' ? 'relative' : 'relative animate-rise'}>
-        {r.name === 'home' && (
-          <Home
-            exact
-            onCollapse={() => {
-              try {
-                localStorage.setItem('code-tinder:sidebar-collapsed', '1')
-              } catch {
-                /* ignore quota / private mode */
-              }
-              window.dispatchEvent(new Event('ct-collapse-sidebar'))
-              window.dispatchEvent(new Event('ct-sidebar'))
-            }}
-          />
-        )}
+      <div key={r.name === 'session' ? r.sessionId : r.name === 'explore' ? `explore-${r.workflow ?? ''}` : r.name} className="relative animate-rise">
+        {r.name === 'home' && <Home />}
         {r.name === 'explore' && <Explore workflow={r.workflow} />}
         {r.name === 'saved' && <Saved />}
         {r.name === 'history' && <History />}

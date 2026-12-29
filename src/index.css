@@ -362,6 +362,15 @@
     .sky-rainbow,
     .sky-shooting-star,
     .sky-drizzle,
+    .sky-cloud,
+    .sky-spark,
+    .home-mascot-cloud,
+    .home-mascot-body,
+    .home-mascot-eyes,
+    .home-mascot-hands,
+    .home-mascot-antenna,
+    .home-mascot-spark,
+    .home-mascot-code,
     .mascot-antenna {
       animation: none !important;
     }
@@ -457,6 +466,130 @@
   @keyframes caret {
     50% {
       opacity: 0.15;
+    }
+  }
+  .sky-cloud {
+    animation: cloud-drift 18s ease-in-out infinite;
+  }
+  .sky-cloud-a {
+    animation-duration: 22s;
+  }
+  .sky-cloud-b {
+    animation-duration: 26s;
+    animation-delay: -6s;
+  }
+  .sky-cloud-c {
+    animation-duration: 20s;
+    animation-delay: -3s;
+  }
+  .sky-cloud-d {
+    animation-duration: 24s;
+    animation-delay: -9s;
+  }
+  .sky-cloud-bank {
+    animation: cloud-drift 28s ease-in-out infinite;
+  }
+  .sky-cloud-bank-slow {
+    animation: cloud-drift 34s ease-in-out infinite reverse;
+  }
+  .sky-spark {
+    animation: twinkle 2.8s ease-in-out infinite;
+  }
+  .home-mascot-cloud {
+    animation: cloud-bob 3.6s ease-in-out infinite;
+  }
+  .home-mascot-body {
+    animation: mascot-bob 3.6s ease-in-out infinite;
+  }
+  .home-mascot-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: eye-blink 4.8s ease-in-out infinite;
+  }
+  .home-mascot-hands {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: type-keys 0.7s ease-in-out infinite;
+  }
+  .home-mascot-antenna {
+    animation: antenna-glow 1.8s ease-in-out infinite;
+  }
+  .home-mascot-spark {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: twinkle 1.8s ease-in-out infinite;
+  }
+  .home-mascot-code {
+    animation: code-flicker 1.4s ease-in-out infinite;
+  }
+  .home-mascot-code-2 {
+    animation-delay: 0.2s;
+  }
+  .home-mascot-code-3 {
+    animation-delay: 0.4s;
+  }
+  @keyframes cloud-drift {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    50% {
+      transform: translateX(28px);
+    }
+  }
+  @keyframes cloud-bob {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-5px);
+    }
+  }
+  @keyframes mascot-bob {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-7px);
+    }
+  }
+  @keyframes eye-blink {
+    0%,
+    90%,
+    100% {
+      transform: scaleY(1);
+    }
+    94% {
+      transform: scaleY(0.12);
+    }
+  }
+  @keyframes type-keys {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(2px);
+    }
+  }
+  @keyframes antenna-glow {
+    0%,
+    100% {
+      opacity: 0.7;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes code-flicker {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
     }
   }
   html[data-pixel-cursor="on"],

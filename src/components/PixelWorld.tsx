@@ -203,29 +203,47 @@ export function PixelBackdrop() {
       <div className="sky-sun">
         <SoftSun compact={compact} />
       </div>
-      <SoftCloud className="absolute top-[7%] left-[46%] opacity-95" width={compact ? 90 : 150} />
-      <SoftCloud className="absolute top-[18%] left-[16%] opacity-90" width={compact ? 100 : 170} />
-      <SoftCloud className="absolute top-[22%] right-[1%] z-[1]" width={compact ? 130 : 230} />
-      <SoftCloud className="absolute top-[34%] right-[8%] opacity-90" width={compact ? 80 : 140} />
+      <div className="sky-cloud sky-cloud-a absolute top-[7%] left-[46%] opacity-95">
+        <SoftCloud width={compact ? 90 : 150} />
+      </div>
+      <div className="sky-cloud sky-cloud-b absolute top-[18%] left-[16%] opacity-90">
+        <SoftCloud width={compact ? 100 : 170} />
+      </div>
+      <div className="sky-cloud sky-cloud-c absolute top-[22%] right-[1%] z-[1]">
+        <SoftCloud width={compact ? 130 : 230} />
+      </div>
+      <div className="sky-cloud sky-cloud-d absolute top-[34%] right-[8%] opacity-90">
+        <SoftCloud width={compact ? 80 : 140} />
+      </div>
       {[
-        ["18%", "12%"],
-        ["72%", "8%"],
-        ["88%", "16%"],
-        ["62%", "28%"],
-        ["40%", "6%"],
-      ].map(([left, top]) => (
+        ["18%", "12%", "0s"],
+        ["72%", "8%", "0.6s"],
+        ["88%", "16%", "1.2s"],
+        ["62%", "28%", "1.8s"],
+        ["40%", "6%", "0.3s"],
+      ].map(([left, top, delay]) => (
         <span
           key={`${left}-${top}`}
-          className="absolute h-1.5 w-1.5 rounded-full bg-white/80"
-          style={{ left, top }}
+          className="sky-spark absolute h-1.5 w-1.5 rounded-full bg-white/80"
+          style={{ left, top, animationDelay: delay }}
         />
       ))}
       <div className="absolute inset-x-0 bottom-0 h-40">
-        <SoftCloud className="absolute -bottom-3 -left-10" width={compact ? 200 : 320} />
-        <SoftCloud className="absolute -bottom-8 left-[18%]" width={compact ? 190 : 300} />
-        <SoftCloud className="absolute -bottom-2 left-[40%]" width={compact ? 200 : 330} />
-        <SoftCloud className="absolute -bottom-7 right-[12%]" width={compact ? 190 : 310} />
-        <SoftCloud className="absolute -right-12 -bottom-3" width={compact ? 180 : 280} />
+        <div className="sky-cloud sky-cloud-bank absolute -bottom-3 -left-10">
+          <SoftCloud width={compact ? 200 : 320} />
+        </div>
+        <div className="sky-cloud sky-cloud-bank-slow absolute -bottom-8 left-[18%]">
+          <SoftCloud width={compact ? 190 : 300} />
+        </div>
+        <div className="sky-cloud sky-cloud-bank absolute -bottom-2 left-[40%]">
+          <SoftCloud width={compact ? 200 : 330} />
+        </div>
+        <div className="sky-cloud sky-cloud-bank-slow absolute -bottom-7 right-[12%]">
+          <SoftCloud width={compact ? 190 : 310} />
+        </div>
+        <div className="sky-cloud sky-cloud-bank absolute -right-12 -bottom-3">
+          <SoftCloud width={compact ? 180 : 280} />
+        </div>
       </div>
     </div>
   );

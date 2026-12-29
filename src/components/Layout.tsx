@@ -374,18 +374,7 @@ function Toasts() {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const { state } = useStore();
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
-  const [desktop, setDesktop] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
-  );
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 1024px)");
-    const sync = () => setDesktop(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
   const toggle = () => {
     setCollapsed((value) => {
       const next = !value;
@@ -403,18 +392,6 @@ export default function Layout({ children }: { children: ReactNode }) {
     window.addEventListener("ct-collapse-sidebar", onCollapse);
     return () => window.removeEventListener("ct-collapse-sidebar", onCollapse);
   }, []);
-  const exactHome = state.route.name === "home" && desktop && !collapsed;
-
-  if (exactHome) {
-    return (
-      <div className="relative min-h-screen">
-        {children}
-        <Toasts />
-        <ClickSparks />
-      </div>
-    );
-  }
-
   return (
     <div className="relative flex min-h-screen">
       <PixelBackdrop />

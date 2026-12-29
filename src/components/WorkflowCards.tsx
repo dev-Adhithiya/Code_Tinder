@@ -63,7 +63,7 @@ function Card({
   art: ReactNode
 }) {
   return (
-    <button onClick={onClick} className={`group relative min-h-[228px] overflow-hidden rounded-[26px] p-5 text-left text-white ${className}`}>
+    <button onClick={onClick} className={`group relative min-h-[228px] overflow-hidden rounded-[26px] p-5 text-left text-white transition duration-200 hover:-translate-y-1 hover:brightness-105 ${className}`}>
       {art}
       <span className={`relative z-10 grid h-11 w-11 place-items-center rounded-[14px] bg-white shadow-[0_6px_12px_-8px_rgba(40,30,80,0.45)] ${iconClass}`}>{icon}</span>
       <h3 className="relative z-10 mt-4 text-[22px] leading-none font-black">{title}</h3>

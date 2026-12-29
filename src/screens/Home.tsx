@@ -1,71 +1,29 @@
-import { useEffect, useState } from "react";
 import { useStore, defaultStage, latestRound, timeAgo } from "../state/store";
 import RefMascot from "../components/RefMascot";
-import HomeReference from "../components/HomeReference";
 import WorkflowCards from "../components/WorkflowCards";
 import { OutcomeBadge, ProviderBadge } from "../components/ui";
 import PixelIcon from "../components/PixelIcon";
 
-export default function Home({
-  exact = false,
-  onCollapse,
-}: {
-  exact?: boolean;
-  onCollapse?: () => void;
-}) {
+export default function Home() {
   const { state, go, dispatch } = useStore();
-  const [desktop, setDesktop] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
-  );
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 1024px)");
-    const sync = () => setDesktop(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem("code-tinder:sidebar-collapsed") === "1";
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    const sync = () => {
-      try {
-        setCollapsed(localStorage.getItem("code-tinder:sidebar-collapsed") === "1");
-      } catch {
-        setCollapsed(false);
-      }
-    };
-    window.addEventListener("ct-collapse-sidebar", sync);
-    window.addEventListener("ct-sidebar", sync);
-    return () => {
-      window.removeEventListener("ct-collapse-sidebar", sync);
-      window.removeEventListener("ct-sidebar", sync);
-    };
-  }, []);
-  if (exact && desktop && !collapsed && onCollapse)
-    return <HomeReference onCollapse={onCollapse} />;
   const sessions = state.sessionOrder.map((id) => state.sessions[id]).filter(Boolean);
   const active = sessions.find((s) => s.status === "active" || s.status === "paused");
   const recent = sessions.filter((s) => s !== active).slice(0, 3);
 
   return (
-    <div className="mx-auto flex w-full max-w-[980px] flex-col gap-4 lg:gap-5">
-      <section className="flex flex-col items-center gap-1 pt-1 text-center sm:flex-row sm:items-center sm:gap-3 sm:text-left">
-        <RefMascot size={128} className="shrink-0" />
+    <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-5 lg:min-h-[calc(100vh-6.5rem)] lg:justify-center lg:gap-6">
+      <section className="flex flex-col items-center gap-2 pt-1 text-center sm:flex-row sm:items-center sm:gap-4 sm:text-left">
+        <RefMascot size={176} className="shrink-0" />
         <div className="min-w-0 pb-1">
           <div className="text-[13px] font-extrabold tracking-[0.08em] text-[#7b5cf5]">
             HEY THERE!<span className="hey-caret">_</span>
           </div>
-          <h1 className="mt-1 text-[34px] leading-[0.96] font-black tracking-tight text-[#1d1848] sm:text-[42px] lg:text-[46px]">
+          <h1 className="mt-1 text-[36px] leading-[0.94] font-black tracking-tight text-[#1d1848] sm:text-[48px] lg:text-[56px]">
             What are we
             <br />
             <span className="text-[#8b4de0]">shipping</span> today?
           </h1>
-          <p className="mt-2 text-[13px] font-semibold text-[#6d6794] sm:text-[14px]">
+          <p className="mt-3 text-[14px] font-semibold text-[#6d6794] sm:text-[15px]">
             Get several solutions, swipe your favourites, ship the one that works.
           </p>
         </div>
