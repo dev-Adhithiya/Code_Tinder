@@ -5,7 +5,6 @@ import { entries, rankSurvivors, type Entry } from '../../lib/insights'
 import Mascot from '../../components/Mascot'
 import PixelIcon from '../../components/PixelIcon'
 import CodeBlock from '../../components/CodeBlock'
-import PreviewFrame, { hasPreview } from '../../components/Preview'
 import { Button, DecisionBadge, OutcomeBadge } from '../../components/ui'
 
 /** Results: which options work, best pick first. */
@@ -58,7 +57,7 @@ export default function Reveal({ session }: { session: Session }) {
             {passing.length} of {tested} tested options work. <span className="text-ink-faint">Tap Bit for advice.</span>
           </p>
         </div>
-        <div className="sm:ml-auto text-xs font-bold text-ink-faint">Sandbox verdicts</div>
+        <div className="sm:ml-auto text-xs font-bold text-ink-faint">Sprite verdicts</div>
       </div>
 
       {best && (
@@ -74,11 +73,7 @@ export default function Reveal({ session }: { session: Session }) {
           <h3 className="mt-3 text-2xl font-black">{best.candidate.title}</h3>
           <p className="text-ink-soft">{best.candidate.summary}</p>
           <div className="mt-4">
-            {hasPreview(best.candidate) ? (
-              <PreviewFrame candidate={best.candidate} height={230} devices />
-            ) : (
-              <CodeBlock code={best.candidate.code} lang={best.candidate.codeLang} filename={best.candidate.filename} size="sm" maxLines={9} />
-            )}
+            <CodeBlock code={best.candidate.code} lang={best.candidate.codeLang} filename={best.candidate.filename} size="sm" maxLines={9} />
           </div>
           <div className="mt-5 flex flex-wrap gap-3">
             <Button variant="mint" size="lg" icon={isPr ? 'pr' : 'download'} onClick={() => ship(best.candidate)}>
@@ -151,7 +146,6 @@ function AltCard({ e, onShip }: { e: Entry; onShip: () => void }) {
         <DecisionBadge decision={e.decision} size="sm" />
       </div>
       <p className="mt-1 line-clamp-2 text-sm text-ink-soft">{e.candidate.summary}</p>
-      {hasPreview(e.candidate) && <PreviewFrame candidate={e.candidate} height={140} className="mt-3" />}
       <div className="mt-3 flex gap-2">
         <Button size="sm" variant="soft" icon="check" onClick={onShip}>
           Pick this

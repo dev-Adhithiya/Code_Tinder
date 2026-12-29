@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { latestRound, useStore } from '../../state/store'
 import { service, VALIDATION_STAGES } from '../../services/codeTinderService'
 import type { Session } from '../../lib/types'
@@ -15,18 +15,25 @@ export default function Validating({ session }: { session: Session }) {
   const pending = ids.filter((id) => !round.reports[id])
   const done = round.status === 'validated'
   const currentId = pending[0]
+  const [error, setError] = useState('')
 
   useEffect(() => {
     if (round.status !== 'validating') return
     const key = `${session.id}:${round.index}`
     if (running.has(key)) return
     running.add(key)
+    setError('')
     ;(async () => {
-      for (const id of pending) {
-        const report = await service.validate(state.candidates[id], session.challenge, (p) => dispatch({ type: 'PROGRESS', candidateId: id, stage: p.stage, log: p.log }))
-        dispatch({ type: 'REPORT', sessionId: session.id, roundIndex: round.index, report })
+      try {
+        for (const id of pending) {
+          const report = await service.validate(state.candidates[id], session.challenge, (p) => dispatch({ type: 'PROGRESS', candidateId: id, stage: p.stage, log: p.log }))
+          dispatch({ type: 'REPORT', sessionId: session.id, roundIndex: round.index, report })
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Sprite validation failed')
+      } finally {
+        running.delete(key)
       }
-      running.delete(key)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round.status, session.id, round.index])
@@ -53,10 +60,11 @@ export default function Validating({ session }: { session: Session }) {
             reaction={ids.some((id) => round.reports[id]?.outcome === 'BROKE') ? 'BROKE' : ids.some((id) => round.reports[id]?.outcome === 'UNCLEAR') ? 'UNCLEAR' : 'SURVIVED'}
           />
         ) : (
-          <Mascot size={110} mood="thinking" pose="laptop" message="Running the sandbox…" />
+          <Mascot size={110} mood="thinking" pose="laptop" message="Running Sprite…" />
         )}
         <h2 className="mt-3 text-2xl font-black">{done ? 'Testing done!' : 'Running execution validation…'}</h2>
-        <p className="mt-2 text-sm text-ink-soft">Each selected implementation is executed locally or on Sprite and classified as SURVIVED, BROKE, or UNCLEAR.</p>
+        <p className="mt-2 text-sm text-ink-soft">Each selected implementation is executed on Sprite and classified as SURVIVED, BROKE, or UNCLEAR.</p>
+        {error && <p className="mt-2 text-sm font-bold text-pink-deep">{error}</p>}
       </div>
       <div className="space-y-3">
         {ids.map((id) => {

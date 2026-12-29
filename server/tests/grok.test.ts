@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
+import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
 
 let server: Server
 let base: string
@@ -8,6 +9,10 @@ const originalFetch = globalThis.fetch
 const originalKey = process.env.XAI_API_KEY
 
 beforeEach(async () => {
+  enablePineconeEnv()
+  resetPineconeSettingsForTests()
+  resetProviderMocks()
+  installProviderFetch(originalFetch)
   const started = await startTestServer()
   server = started.server
   base = started.base
@@ -17,12 +22,18 @@ afterEach(async () => {
   globalThis.fetch = originalFetch
   if (originalKey === undefined) delete process.env.XAI_API_KEY
   else process.env.XAI_API_KEY = originalKey
+  delete process.env.PINECONE_API_KEY
+  delete process.env.PINECONE_HOST
+  resetPineconeSettingsForTests()
+  resetProviderMocks()
   await stopTestServer(server)
 })
 
 function mockGrok(handler: (body: { text?: { format?: { name?: string } } }) => unknown) {
   globalThis.fetch = async (input, init) => {
     const url = String(input)
+    const handled = await handleProviderRequest(input, init)
+    if (handled) return handled
     if (!url.includes('/responses')) return originalFetch(input, init)
     const body = JSON.parse(String(init?.body || '{}'))
     const payload = handler(body)

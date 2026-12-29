@@ -288,7 +288,6 @@ async function persist(action: Action, state: State) {
       await api.patchSession(action.sessionId, { status: 'active' })
       break
     case 'SHIP':
-      await api.ship(action.sessionId, action.candidateId, action.shipment)
       break
     case 'SET_FINAL':
       await api.patchSession(action.sessionId, { status: 'completed', finalCandidateId: action.candidateId })

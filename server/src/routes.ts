@@ -13,6 +13,8 @@ import type { Ctx, Router } from './http.ts'
 import { rateLimit } from './rateLimit.ts'
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from './validate.ts'
 import type { Decision, Shipment, ValidationReport } from '../../src/lib/types.ts'
+import { isRepoProvider, listIssues, lookupRepo, type RepoProvider } from './repos/provider.ts'
+import { deleteConnection, getConnection, listConnections, publicConnection, saveConnection, saveProviderToken } from './repos/store.ts'
 
 function ip(ctx: Ctx) {
   return String(ctx.req.socket.remoteAddress || 'unknown')
@@ -20,6 +22,11 @@ function ip(ctx: Ctx) {
 
 function tokenOf(ctx: Ctx) {
   return parseCookies(ctx.req)[config.cookieName]
+}
+
+function requireRepoProvider(value: string): RepoProvider {
+  if (!isRepoProvider(value)) throw badRequest('provider is invalid')
+  return value
 }
 
 export function registerRoutes(router: Router, domain: Domain) {
@@ -180,8 +187,70 @@ export function registerRoutes(router: Router, domain: Domain) {
   router.post('/api/sessions/:id/ship', (ctx) => {
     const body = asObject(ctx.body)
     const shipment = body.shipment as Shipment
-    if (!shipment?.kind || !shipment.label) throw badRequest('shipment is required')
+    if (!shipment?.kind) throw badRequest('shipment is required')
     return domain.ship(ctx.userId!, ctx.params.id, str(body.candidateId, 'candidateId'), shipment)
+  })
+
+  router.get('/api/repos', (ctx) => ({ connections: listConnections(ctx.userId!) }))
+
+  router.get('/api/repos/:provider', (ctx) => {
+    const provider = requireRepoProvider(ctx.params.provider)
+    return { connection: publicConnection(getConnection(ctx.userId!, provider)) }
+  })
+
+  router.put('/api/repos/:provider', (ctx) => {
+    if (!rateLimit(`repos:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    const provider = requireRepoProvider(ctx.params.provider)
+    const body = asObject(ctx.body ?? {})
+    const token = body.clearToken === true ? null : optionalStr(body.token, 'token', 500)
+    if (body.clearToken === true || token) return { connection: saveProviderToken(ctx.userId!, provider, token) }
+    throw badRequest('token is required')
+  })
+
+  router.delete('/api/repos/:provider', (ctx) => deleteConnection(ctx.userId!, requireRepoProvider(ctx.params.provider)))
+
+  router.post('/api/repos/:provider/connect', async (ctx) => {
+    if (!rateLimit(`repos-connect:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany()
+    const provider = requireRepoProvider(ctx.params.provider)
+    const body = asObject(ctx.body ?? {})
+    const repo = str(body.repo, 'repo', { min: 3, max: 240 })
+    const incoming = optionalStr(body.token, 'token', 500)
+    const token = incoming || getConnection(ctx.userId!, provider)?.token || null
+    const connected = await lookupRepo(provider, repo, token)
+    if (connected.private && !token) throw unauthorized('Save a provider token before connecting a private repository')
+    const connection = saveConnection(ctx.userId!, {
+      provider,
+      account: connected.account,
+      fullName: connected.fullName,
+      defaultBranch: connected.defaultBranch,
+      language: connected.language,
+      url: connected.url,
+      token: incoming,
+      keepToken: incoming == null,
+    })
+    return { connection, repo: connected }
+  })
+
+  router.post('/api/repos/:provider/lookup', async (ctx) => {
+    if (!rateLimit(`repos-lookup:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    const provider = requireRepoProvider(ctx.params.provider)
+    const body = asObject(ctx.body ?? {})
+    const repo = str(body.repo, 'repo', { min: 3, max: 240 })
+    const token = getConnection(ctx.userId!, provider)?.token || null
+    const connected = await lookupRepo(provider, repo, token)
+    if (connected.private && !token) throw unauthorized('Save a provider token before reading a private repository')
+    return { repo: connected }
+  })
+
+  router.get('/api/repos/:provider/issues', async (ctx) => {
+    if (!rateLimit(`repos-issues:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
+    const provider = requireRepoProvider(ctx.params.provider)
+    const repo = ctx.url.searchParams.get('repo') || getConnection(ctx.userId!, provider)?.fullName || ''
+    if (!repo) throw badRequest('repo is required')
+    const token = getConnection(ctx.userId!, provider)?.token || null
+    const connected = await lookupRepo(provider, repo, token)
+    if (connected.private && !token) throw unauthorized('Save a provider token before reading a private repository')
+    return { repo: connected, issues: await listIssues(provider, connected.fullName, token) }
   })
 
   router.get('/api/implementations/:id', (ctx) => domain.getImplementation(ctx.userId!, ctx.params.id))

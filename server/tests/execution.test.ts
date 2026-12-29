@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { classifyExecution } from '../src/execution/classify.ts'
 import { detectLanguage } from '../src/execution/language.ts'
 import { executeSnippet } from '../src/execution/index.ts'
-import { runLocalSandbox } from '../src/execution/sandbox.ts'
 import { pickDeckSize } from '../src/deck.ts'
+import { resetSpriteSettingsForTests } from '../src/execution/settings.ts'
+import { handleProviderRequest } from './helpers.ts'
 
 const originalTimeout = process.env.SPRITE_TIMEOUT_MS
 const originalSprite = process.env.SPRITE_API_URL
@@ -14,6 +15,7 @@ afterEach(() => {
   else process.env.SPRITE_TIMEOUT_MS = originalTimeout
   if (originalSprite === undefined) delete process.env.SPRITE_API_URL
   else process.env.SPRITE_API_URL = originalSprite
+  resetSpriteSettingsForTests()
   globalThis.fetch = originalFetch
 })
 
@@ -35,54 +37,16 @@ describe('execution classification', () => {
   })
 })
 
-describe('local sandbox', () => {
-  it('returns SURVIVED for a clean JavaScript snippet', async () => {
-    const result = await runLocalSandbox({
-      code: 'const n = 2 + 2\nif (n !== 4) throw new Error("bad")\nconsole.log("ok")\n',
-      filename: 'add.js',
-    })
-    expect(result.mode).toBe('local-sandbox')
-    expect(result.verdict).toBe('SURVIVED')
-    expect(result.exitCode).toBe(0)
-    expect(result.stdout).toContain('ok')
-    expect(result.durationMs).toBeGreaterThanOrEqual(0)
-    expect(result.createdAt).toBeTruthy()
-  })
-
-  it('returns BROKE for a syntax error and a failed assertion', async () => {
-    const syntax = await runLocalSandbox({ code: 'function {', filename: 'bad.js' })
-    expect(syntax.verdict).toBe('BROKE')
-    expect(syntax.exitCode).not.toBe(0)
-
-    const asserted = await runLocalSandbox({
-      code: 'const assert = require("node:assert/strict")\nassert.equal(1, 2)\n',
-      filename: 'assert.js',
-    })
-    expect(asserted.verdict).toBe('BROKE')
-  })
-
-  it('returns BROKE when a snippet exceeds the timeout', async () => {
-    process.env.SPRITE_TIMEOUT_MS = '300'
-    const result = await runLocalSandbox({ code: 'while (true) {}', filename: 'loop.js', timeoutMs: 300 })
-    expect(result.verdict).toBe('BROKE')
-    expect(result.summary).toMatch(/timed out/i)
-  })
-
-  it('returns UNCLEAR for HTML and TSX', async () => {
-    const html = await runLocalSandbox({ code: '<main><h1>Hi</h1></main>', filename: 'index.html' })
-    expect(html.verdict).toBe('UNCLEAR')
-    const tsx = await runLocalSandbox({ code: 'export default function App(){ return <main /> }', filename: 'App.tsx' })
-    expect(tsx.verdict).toBe('UNCLEAR')
-  })
-
-  it('runs Python when the runtime is available', async () => {
-    const result = await runLocalSandbox({ code: 'print("py-ok")\nassert 1 + 1 == 2\n', filename: 'ok.py' })
-    expect(result.verdict).toBe('SURVIVED')
-    expect(result.stdout).toContain('py-ok')
-  })
-})
-
 describe('sprite remote execution', () => {
+  it('refuses to run when Sprite is not configured', async () => {
+    delete process.env.SPRITE_API_URL
+    resetSpriteSettingsForTests()
+    await expect(executeSnippet({ code: 'console.log("nope")', filename: 'nope.js' })).rejects.toMatchObject({
+      status: 503,
+      code: 'SPRITE_NOT_CONFIGURED',
+    })
+  })
+
   it('uses the remote Sprite backend when SPRITE_API_URL is configured', async () => {
     process.env.SPRITE_API_URL = 'https://sprite.test/v1'
     globalThis.fetch = async (input, init) => {
@@ -100,7 +64,26 @@ describe('sprite remote execution', () => {
     expect(result.stdout).toBe('remote-ok')
   })
 
-  it('does not fall back to the local sandbox when Sprite fails', async () => {
+  it('returns Sprite verdicts for failures, timeouts, HTML, and Python payloads', async () => {
+    process.env.SPRITE_API_URL = 'https://sprite.test/v1'
+    globalThis.fetch = async (input, init) => {
+      const handled = await handleProviderRequest(input, init)
+      if (handled) return handled
+      return originalFetch(input, init)
+    }
+    const syntax = await executeSnippet({ code: 'function {', filename: 'bad.js' })
+    expect(syntax.verdict).toBe('BROKE')
+    const timeout = await executeSnippet({ code: 'while (true) {}', filename: 'loop.js', timeoutMs: 300 })
+    expect(timeout.verdict).toBe('BROKE')
+    expect(timeout.summary).toMatch(/timed out/i)
+    const html = await executeSnippet({ code: '<main><h1>Hi</h1></main>', filename: 'index.html' })
+    expect(html.verdict).toBe('UNCLEAR')
+    const python = await executeSnippet({ code: 'print("py-ok")\nassert 1 + 1 == 2\n', filename: 'ok.py' })
+    expect(python.verdict).toBe('SURVIVED')
+    expect(python.stdout).toContain('py-ok')
+  })
+
+  it('does not substitute a local engine when Sprite fails', async () => {
     process.env.SPRITE_API_URL = 'https://sprite.test/v1'
     globalThis.fetch = async () => new Response(JSON.stringify({ error: 'sprite down' }), { status: 503, headers: { 'content-type': 'application/json' } })
     await expect(executeSnippet({ code: 'console.log("remote")', filename: 'remote.js' })).rejects.toThrow(/sprite down/)

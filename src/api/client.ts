@@ -91,7 +91,18 @@ export const api = {
       body: JSON.stringify({ version }),
     }),
   ship: (sessionId: string, candidateId: string, shipment: unknown) =>
-    request(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment }) }),
+    request<import('../lib/types').Session>(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment }) }),
+  repos: () => request<{ connections: Array<RepoConnectionView | null> }>('/api/repos'),
+  repo: (provider: string) => request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`),
+  saveRepoToken: (provider: string, body: { token?: string; clearToken?: boolean }) =>
+    request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`, { method: 'PUT', body: JSON.stringify(body) }),
+  connectRepo: (provider: string, body: { repo: string; token?: string }) =>
+    request<{ connection: RepoConnectionView | null; repo: ConnectedRepoView }>(`/api/repos/${provider}/connect`, { method: 'POST', body: JSON.stringify(body) }),
+  lookupRepo: (provider: string, repo: string) =>
+    request<{ repo: ConnectedRepoView }>(`/api/repos/${provider}/lookup`, { method: 'POST', body: JSON.stringify({ repo }) }),
+  repoIssues: (provider: string, repo?: string) =>
+    request<{ repo: ConnectedRepoView; issues: RepoIssueView[] }>(`/api/repos/${provider}/issues${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`),
+  disconnectRepo: (provider: string) => request<{ ok: boolean; provider: string }>(`/api/repos/${provider}`, { method: 'DELETE' }),
   achievements: (achievements: Record<string, string>) =>
     request('/api/achievements', { method: 'PUT', body: JSON.stringify({ achievements }) }),
   pineconeSettings: () => request<PineconeSettingsView>('/api/settings/pinecone'),
@@ -216,6 +227,35 @@ export interface SpriteTestResult {
   mode: 'sprite-remote'
   verdict: string
   summary: string
+}
+
+export interface RepoConnectionView {
+  provider: 'github' | 'gitlab' | 'bitbucket'
+  account: string
+  fullName: string
+  defaultBranch: string
+  language: string
+  url: string
+  hasToken: boolean
+  tokenPreview: string | null
+}
+
+export interface ConnectedRepoView {
+  provider: 'github' | 'gitlab' | 'bitbucket'
+  account: string
+  fullName: string
+  defaultBranch: string
+  language: string
+  url: string
+  private: boolean
+}
+
+export interface RepoIssueView {
+  number: number
+  title: string
+  body: string
+  labels: string[]
+  url: string
 }
 
 export interface ImplementationVersion {

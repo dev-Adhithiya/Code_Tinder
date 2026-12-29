@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useStore } from '../../state/store'
 import type { Candidate, Route, Session } from '../../lib/types'
 import CodeBlock from '../../components/CodeBlock'
-import PreviewFrame from '../../components/Preview'
 import PixelIcon from '../../components/PixelIcon'
 import { Button, Chip, DecisionBadge, EmptyState, OutcomeBadge, SimulatedTag } from '../../components/ui'
 
@@ -82,7 +81,6 @@ export default function CompareView({ ids, session, back }: { ids?: string[]; se
                 <h3 className="text-xl font-black">{c.title}</h3>
                 <p className="mt-1 text-sm text-ink-soft">{c.summary}</p>
 
-                <PreviewFrame candidate={c} height={160} className="mt-4" />
                 <dl className="mt-4 flex flex-wrap gap-2 text-sm">
                   {c.stats.map((st) => (
                     <Row key={st.label} label={st.label} value={<span className="font-mono font-semibold">{st.value}</span>} />

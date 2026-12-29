@@ -2,12 +2,6 @@ import type { Candidate, Challenge, Decision, ExecutionValidation, SavedItem, Se
 import { hashPassword, hashToken, newToken, verifyPassword } from './crypto.ts'
 import type { Db } from './db.ts'
 import { badRequest, conflict, HttpError, notFound, unauthorized } from './errors.ts'
-import type { ScenarioKey } from '../../src/lib/types.ts'
-
-function scenarioFor(challenge: { scenario?: ScenarioKey }): { scenario: ScenarioKey; matches: boolean } {
-  const scenario = challenge.scenario && ['landing', 'cartNaN', 'dashboard', 'discount', 'paginate'].includes(challenge.scenario) ? challenge.scenario : 'landing'
-  return { scenario, matches: Boolean(challenge.scenario) }
-}
 import { id, nowIso } from './ids.ts'
 import { mapCandidate, mapChallenge, mapRound, mapSaved, mapSession } from './mappers.ts'
 import { config } from './config.ts'
@@ -17,6 +11,8 @@ import { runGrokBots } from './grok/bots.ts'
 import { pickDeckSize } from './deck.ts'
 import { executeSnippet } from './execution/index.ts'
 import { MemoryEngine } from './memory/engine.ts'
+import { getConnection } from './repos/store.ts'
+import { isRepoProvider, listIssues, lookupRepo, pushFile } from './repos/provider.ts'
 
 type Row = Record<string, unknown>
 
@@ -202,15 +198,40 @@ export class Domain {
     return row
   }
 
-  createChallenge(userId: string, input: Record<string, unknown>) {
+  async createChallenge(userId: string, input: Record<string, unknown>) {
     const kind = oneOf(input.kind, 'kind', WORKFLOWS)
     const language = oneOf(input.language, 'language', LANGUAGES)
     const description = String(input.description ?? '').trim()
     if (description.length < 6) throw badRequest('description is too short')
     if (kind === 'code' && String(input.sourceCode ?? '').trim().length < 8) throw badRequest('sourceCode is required when submitting existing code')
-    const matched = scenarioFor({
-      scenario: input.scenario as Challenge['scenario'] | undefined,
-    })
+    let repoJson: string | null = input.repo ? JSON.stringify(input.repo) : null
+    let issueJson: string | null = input.issue ? JSON.stringify(input.issue) : null
+    if (kind === 'pr') {
+      const repo = input.repo && typeof input.repo === 'object' ? (input.repo as Record<string, unknown>) : null
+      const issue = input.issue && typeof input.issue === 'object' ? (input.issue as Record<string, unknown>) : null
+      if (!repo || !isRepoProvider(repo.provider) || !String(repo.fullName || '').trim()) throw badRequest('A connected repository is required')
+      if (!issue || !Number.isInteger(Number(issue.number)) || String(issue.title || '').trim().length < 1) throw badRequest('An issue is required')
+      const token = getConnection(userId, repo.provider)?.token
+      const connected = await lookupRepo(repo.provider, String(repo.fullName), token)
+      if (connected.private && !token) throw unauthorized('Save a provider token before reading a private repository')
+      const issues = await listIssues(repo.provider, connected.fullName, token)
+      const matched = issues.find((item) => item.number === Number(issue.number))
+      if (!matched) throw badRequest('That issue was not found on the connected repository')
+      repoJson = JSON.stringify({
+        provider: connected.provider,
+        fullName: connected.fullName,
+        defaultBranch: connected.defaultBranch,
+        language: connected.language,
+        url: connected.url,
+      })
+      issueJson = JSON.stringify({
+        number: matched.number,
+        title: matched.title,
+        body: matched.body,
+        labels: matched.labels,
+        url: matched.url,
+      })
+    }
     const title = String(input.title ?? '').trim() || description.slice(0, 80)
     const t = nowIso()
     const challengeId = id('chl')
@@ -230,10 +251,10 @@ export class Domain {
       input.sourceFilename ? String(input.sourceFilename).slice(0, 120) : null,
       input.constraints ? String(input.constraints) : null,
       input.expectedBehaviour ? String(input.expectedBehaviour) : null,
-      matched.scenario,
-      matched.matches || input.matchesScenario ? 1 : 0,
-      input.repo ? JSON.stringify(input.repo) : null,
-      input.issue ? JSON.stringify(input.issue) : null,
+      null,
+      0,
+      repoJson,
+      issueJson,
       JSON.stringify(input.examples ?? []),
       t,
       t,
@@ -394,7 +415,7 @@ export class Domain {
       JSON.stringify(candidate.strengths ?? []),
       JSON.stringify(candidate.tradeoffs ?? []),
       candidate.pattern ?? null,
-      candidate.origin ?? 'fixture',
+      candidate.origin ?? 'generated',
       t,
     )
     this.run(
@@ -621,7 +642,7 @@ export class Domain {
       outcome: validation.verdict,
       tests: [
         {
-          name: 'Sandbox execution',
+          name: 'Sprite execution',
           kind: 'existing',
           input: validation.language || 'snippet',
           expected: 'exit 0',
@@ -842,21 +863,58 @@ export class Domain {
     }))
   }
 
-  ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
-    this.requireSession(userId, sessionId)
-    this.requireImplementation(userId, candidateId)
+  async ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
+    const session = this.getSession(userId, sessionId)
+    const impl = this.requireImplementation(userId, candidateId)
+    if (String(impl.session_id) !== sessionId) throw badRequest('Implementation does not belong to this session')
     if (shipment.kind !== 'zip' && shipment.kind !== 'repo' && shipment.kind !== 'pr' && shipment.kind !== 'mr') {
       throw badRequest('Unsupported shipment')
     }
-    if (shipment.kind !== 'zip' && !shipment.url) throw badRequest('A repository push must include the resulting URL')
+
+    let recorded: Shipment = { ...shipment, at: shipment.at || nowIso() }
+    if (shipment.kind === 'zip') {
+      recorded = {
+        kind: 'zip',
+        label: shipment.label || String(impl.filename || 'implementation.txt'),
+        url: '',
+        at: recorded.at,
+      }
+    } else {
+      const repo = session.challenge.repo
+      if (!repo || !isRepoProvider(repo.provider)) throw badRequest('Connect a repository before publishing')
+      const connection = getConnection(userId, repo.provider)
+      if (!connection?.token) throw unauthorized('Save a provider token before publishing to a repository')
+      const connected = await lookupRepo(repo.provider, repo.fullName, connection.token)
+      const issueNumber = session.challenge.issue?.number
+      const branch = `codetinder/${issueNumber ? `fix-${issueNumber}` : 'export'}-${String(impl.id).slice(-6)}`
+      const path = String(impl.filename || 'implementation.txt').replace(/^\/+/, '')
+      const pushed = await pushFile({
+        provider: repo.provider,
+        fullName: connected.fullName,
+        token: connection.token,
+        branch,
+        path,
+        content: String(impl.code),
+        message: issueNumber ? `Fix #${issueNumber}: ${session.challenge.title}` : `Code Tinder export: ${session.challenge.title}`,
+        startBranch: connected.defaultBranch,
+      })
+      recorded = {
+        kind: shipment.kind,
+        label: `${connected.fullName} · ${pushed.branch}`,
+        url: pushed.url,
+        branch: pushed.branch,
+        at: nowIso(),
+      }
+    }
+
     this.run(
       `UPDATE coding_sessions SET final_implementation_id = ?, shipped_json = ?, status = 'completed', stage = 'ship', updated_at = ? WHERE id = ?`,
       candidateId,
-      JSON.stringify(shipment),
+      JSON.stringify(recorded),
       nowIso(),
       sessionId,
     )
-    this.activity(userId, 'session.shipped', sessionId, { candidateId, simulated: false, kind: shipment.kind })
+    this.activity(userId, 'session.shipped', sessionId, { candidateId, simulated: false, kind: recorded.kind, url: recorded.url || null })
     return this.getSession(userId, sessionId)
   }
 

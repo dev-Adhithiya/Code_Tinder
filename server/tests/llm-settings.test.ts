@@ -4,7 +4,8 @@ import { grokJson, parseJsonPayload } from '../src/grok/client.ts'
 import { LLM_PRESETS, listLlmPresets } from '../src/llm/presets.ts'
 import { bindLlmSettings, getActiveLlmSettings, maskApiKey, publicLlmSettings, resolveEnvLlmSettings, updateLlmSettings } from '../src/llm/settings.ts'
 import { openDb } from '../src/db.ts'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
+import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
 
 const ENV_KEYS = ['XAI_API_KEY', 'XAI_BASE_URL', 'XAI_MODEL', 'LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL', 'LLM_PROTOCOL'] as const
 const originalEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]))
@@ -27,6 +28,10 @@ let base: string
 
 beforeEach(async () => {
   clearLlmEnv()
+  enablePineconeEnv()
+  resetPineconeSettingsForTests()
+  resetProviderMocks()
+  installProviderFetch(originalFetch)
   const started = await startTestServer()
   server = started.server
   base = started.base
@@ -35,6 +40,10 @@ beforeEach(async () => {
 afterEach(async () => {
   globalThis.fetch = originalFetch
   restoreEnv()
+  delete process.env.PINECONE_API_KEY
+  delete process.env.PINECONE_HOST
+  resetPineconeSettingsForTests()
+  resetProviderMocks()
   await stopTestServer(server)
 })
 
@@ -269,6 +278,8 @@ describe('LLM generation through chat/completions', () => {
 
     globalThis.fetch = async (input, init) => {
       const url = String(input)
+      const handled = await handleProviderRequest(input, init)
+      if (handled) return handled
       if (!url.includes('/chat/completions')) return originalFetch(input, init)
       const body = JSON.parse(String(init?.body || '{}'))
       const prompt = JSON.stringify(body.messages)

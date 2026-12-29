@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import PreviewFrame, { hasPreview } from '../../components/Preview'
 import { latestRound, useStore } from '../../state/store'
-import type { Candidate, Decision, Session } from '../../lib/types'
+import type { Decision, Session } from '../../lib/types'
 import CodeBlock from '../../components/CodeBlock'
 import Mascot, { type Mood } from '../../components/Mascot'
 import PixelIcon from '../../components/PixelIcon'
@@ -32,7 +31,6 @@ export default function Swipe({ session }: { session: Session }) {
   const start = useRef<{ x: number; y: number } | null>(null)
   const [exit, setExit] = useState<Decision | null>(null)
   const [reaction, setReaction] = useState<Decision | null>(null)
-  const [tab, setTab] = useState<'preview' | 'code' | null>(null)
 
   const decide = useCallback(
     (d: Decision) => {
@@ -40,7 +38,6 @@ export default function Swipe({ session }: { session: Session }) {
       setExit(d)
       setTimeout(() => {
         dispatch({ type: 'DECIDE', sessionId: session.id, roundIndex: round.index, candidateId: current.id, decision: d })
-        setTab(null)
         setReaction(d)
         setExit(null)
         setDrag({ x: 0, y: 0, active: false })
@@ -127,7 +124,6 @@ export default function Swipe({ session }: { session: Session }) {
                   {idx + 1}/{cands.length}
                 </span>
                 <Chip tone="violet">{current.family}</Chip>
-                {current.origin === 'fixture' && <Chip tone="sun">Fixture</Chip>}
                 {current.origin === 'generated' && <Chip tone="violet">Grok</Chip>}
                 {current.origin === 'user' && <Chip tone="mint">Submitted</Chip>}
                 {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
@@ -155,7 +151,9 @@ export default function Swipe({ session }: { session: Session }) {
               <PixelIcon name="eye" size={16} />
             </button>
           </div>
-          <CardBody c={current} tab={hasPreview(current) ? (tab ?? 'preview') : 'code'} setTab={setTab} />
+          <div className="mt-4 cursor-inspect">
+            <CodeBlock code={current.code} lang={current.codeLang} filename={current.filename} maxLines={11} size="sm" />
+          </div>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-ink-faint">
             {current.stats.map((s) => (
               <span key={s.label}>
@@ -242,38 +240,6 @@ function AllExplored({ session }: { session: Session }) {
       <Button size="lg" className="mt-6" icon={locked ? 'eye' : 'list'} onClick={() => go({ name: 'session', sessionId: session.id, stage: locked ? 'reveal' : 'review' })}>
         {locked ? 'See results' : 'Review & pick'}
       </Button>
-    </div>
-  )
-}
-
-function CardBody({ c, tab, setTab }: { c: Candidate; tab: 'preview' | 'code'; setTab: (t: 'preview' | 'code') => void }) {
-  const ui = hasPreview(c)
-  return (
-    <div className="mt-4">
-      {ui && (
-        <div className="mb-2 flex items-center gap-1" role="tablist">
-          {(['preview', 'code'] as const).map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={`pixel-corners flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold capitalize transition ${tab === t ? 'bg-ink text-white' : 'bg-lav-100 text-ink-soft hover:text-ink'}`}
-            >
-              <PixelIcon name={t === 'preview' ? 'eye' : 'code'} size={11} />
-              {t === 'preview' ? 'UI preview' : 'Code'}
-              {t === 'preview' && <span className="h-1.5 w-1.5 bg-mint" />}
-            </button>
-          ))}
-        </div>
-      )}
-      {ui && tab === 'preview' ? (
-        <PreviewFrame candidate={c} height={188} />
-      ) : (
-        <div className="cursor-inspect">
-          <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} maxLines={11} size="sm" />
-        </div>
-      )}
     </div>
   )
 }

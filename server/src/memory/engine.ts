@@ -3,7 +3,7 @@ import type { Db } from "../db.ts";
 import { badRequest, HttpError, notFound } from "../errors.ts";
 import { cosineSimilarity, embedTaste } from "./embed.ts";
 import { candidateText, extractTasteSignals, polarityFor, summarizeSignals } from "./extract.ts";
-import { LocalVectorStore } from "./local.ts";
+import { MemoryStore } from "./local.ts";
 import {
   pineconeDelete,
   pineconeDeleteUser,
@@ -93,12 +93,12 @@ export function formatTasteContext(ctx: Omit<TasteContext, "promptBlock">): stri
 }
 
 export class MemoryEngine {
-  readonly local: LocalVectorStore;
+  readonly local: MemoryStore;
   lastTasteContext: TasteContext | null = null;
   pineconeFetch: typeof fetch | undefined;
 
   constructor(db: Db) {
-    this.local = new LocalVectorStore(db);
+    this.local = new MemoryStore(db);
   }
 
   private pineconeOpts(): PineconeClientOptions {
@@ -303,12 +303,13 @@ export class MemoryEngine {
   }
 
   async reset(userId: string) {
-    this.requirePinecone();
     const existing = this.local.clear(userId);
-    try {
-      await pineconeDeleteUser(userId, this.pineconeOpts());
-    } catch (err) {
-      throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
+    if (pineconeConfigured()) {
+      try {
+        await pineconeDeleteUser(userId, this.pineconeOpts());
+      } catch (err) {
+        throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
+      }
     }
     return { ok: true, deleted: existing.length, profile: this.profile(userId) };
   }

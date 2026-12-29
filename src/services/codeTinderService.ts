@@ -1,6 +1,6 @@
 // Service boundary for Code Tinder. Persistence is on the server.
-// Generation requires a configured LLM. Validation runs the sandbox.
-import type { Candidate, Challenge, Provider, ScenarioKey, Session, Shipment, ValidationReport } from '../lib/types'
+// Generation requires a configured LLM. Validation requires Sprite.
+import type { Candidate, Challenge, Provider, Session, Shipment, ValidationReport } from '../lib/types'
 import { api } from '../api/client'
 
 export interface GenerateRequest {
@@ -17,19 +17,15 @@ export interface ValidationProgress {
 
 export interface CodeTinderService {
   mode: 'live'
-  connectProvider(provider: Provider): Promise<{ account: string }>
+  connectProvider(provider: Provider, repo: string, token?: string): Promise<{ account: string; fullName: string }>
   generate(req: GenerateRequest): Promise<Candidate[]>
   validate(candidate: Candidate, challenge: Challenge, onProgress: (p: ValidationProgress) => void): Promise<ValidationReport>
   ship(session: Session, candidate: Candidate, target: Shipment['kind']): Promise<Omit<Shipment, 'at'>>
 }
 
-export const VALIDATION_STAGES = ['Sandbox', 'Existing tests', 'Edge cases', 'Execute', 'Quality', 'Seal']
+export const VALIDATION_STAGES = ['Sprite', 'Existing tests', 'Edge cases', 'Execute', 'Quality', 'Seal']
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-export function matchProjectScenario(text: string): { scenario: ScenarioKey; matches: boolean } {
-  return { scenario: 'landing', matches: /landing|habit|marketing|homepage/i.test(text) }
-}
 
 function downloadSource(candidate: Candidate) {
   const blob = new Blob([candidate.code], { type: 'text/plain;charset=utf-8' })
@@ -43,13 +39,19 @@ function downloadSource(candidate: Candidate) {
 
 const liveService: CodeTinderService = {
   mode: 'live',
-  async connectProvider() {
-    throw new Error('Repository connection is not available. GitHub, GitLab, and Bitbucket are not connected.')
+  async connectProvider(provider, repo, token) {
+    const result = await api.connectRepo(provider, { repo, token })
+    return { account: result.connection?.account || result.repo.account, fullName: result.repo.fullName }
   },
-  async ship(_session, candidate, target) {
-    if (target !== 'zip') throw new Error('Pull request and repository publishing are not connected.')
-    downloadSource(candidate)
-    return { kind: 'zip', label: candidate.filename || 'implementation.txt', url: '' }
+  async ship(session, candidate, target) {
+    if (target === 'zip') downloadSource(candidate)
+    const shipped = await api.ship(session.id, candidate.id, {
+      kind: target,
+      label: target === 'zip' ? candidate.filename || 'implementation.txt' : candidate.title,
+      url: '',
+    })
+    if (!shipped.shipped) throw new Error('The server did not record the shipment')
+    return { kind: shipped.shipped.kind, label: shipped.shipped.label, url: shipped.shipped.url, branch: shipped.shipped.branch }
   },
   async generate({ session, roundIndex }) {
     const { candidates } = await api.generate(session.id, roundIndex)
@@ -57,9 +59,9 @@ const liveService: CodeTinderService = {
   },
   async validate(candidate, _challenge, onProgress) {
     const logs = [
-      'sandbox ready',
+      'checking Sprite',
       'detecting language',
-      'preparing isolated run',
+      'preparing remote run',
       'executing the snippet',
       'classifying verdict',
       'sealing report',

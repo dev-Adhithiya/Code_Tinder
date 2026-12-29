@@ -42,7 +42,7 @@ describe('runtime Sprite settings', () => {
     const empty = await user.get('/api/settings/sprite')
     expect(empty.status).toBe(200)
     expect(empty.data.configured).toBe(false)
-    expect(empty.data.mode).toBe('local-sandbox')
+    expect(empty.data.mode).toBe('unconfigured')
 
     const saved = await user.put('/api/settings/sprite', {
       apiUrl: 'https://sprite.example/v1/',

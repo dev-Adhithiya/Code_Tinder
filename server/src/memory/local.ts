@@ -1,14 +1,7 @@
 import type { Db } from "../db.ts";
 import { id, nowIso } from "../ids.ts";
-import { cosineSimilarity, parseVector } from "./embed.ts";
-import { outcomeWeight, recencyWeight } from "./extract.ts";
-import type {
-  MemoryPolarity,
-  MemoryQuery,
-  MemoryQueryHit,
-  TasteMemory,
-  UpsertMemoryInput,
-} from "./types.ts";
+import { parseVector } from "./embed.ts";
+import type { TasteMemory, UpsertMemoryInput } from "./types.ts";
 
 type Row = Record<string, unknown>;
 
@@ -42,7 +35,7 @@ export function mapMemory(row: Row): TasteMemory {
   };
 }
 
-export class LocalVectorStore {
+export class MemoryStore {
   constructor(private db: Db) {}
 
   private one(sql: string, ...params: unknown[]) {
@@ -152,35 +145,4 @@ export class LocalVectorStore {
     this.run("DELETE FROM taste_memories WHERE user_id = ?", userId);
     return existing;
   }
-
-  query(input: MemoryQuery & { vector: number[] }): MemoryQueryHit[] {
-    const topK = Math.max(1, Math.min(input.topK ?? 8, 32));
-    const polarities = input.polarity
-      ? Array.isArray(input.polarity)
-        ? input.polarity
-        : [input.polarity]
-      : null;
-    const language = input.language?.trim().toLowerCase() || "";
-    let rows = this.listAll(input.userId);
-    if (language) {
-      const matched = rows.filter((memory) => !memory.language || memory.language === language);
-      if (matched.length) rows = matched;
-    }
-    if (polarities) rows = rows.filter((memory) => polarities.includes(memory.polarity));
-
-    const hits = rows
-      .map((memory) => {
-        const cosine = cosineSimilarity(input.vector, memory.vector);
-        const score = cosine * outcomeWeight(memory.outcome) * recencyWeight(memory.updatedAt);
-        return { memory, cosine, score };
-      })
-      .sort((a, b) => b.score - a.score);
-    return hits.slice(0, topK);
-  }
-}
-
-export function matchesPolarity(memory: TasteMemory, polarity?: MemoryPolarity | MemoryPolarity[]) {
-  if (!polarity) return true;
-  const list = Array.isArray(polarity) ? polarity : [polarity];
-  return list.includes(memory.polarity);
 }

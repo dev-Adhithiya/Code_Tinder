@@ -57,9 +57,9 @@ export function isRunnable(language: DetectedLanguage): language is RunnableLang
 }
 
 export function unclearReason(language: DetectedLanguage) {
-  if (language === 'tsx') return 'JSX/TSX UI components are not runnable in the local Node sandbox.'
+  if (language === 'tsx') return 'JSX/TSX UI components need a live Sprite run that can render them.'
   if (language === 'html') return 'HTML/CSS markup is not an executable snippet.'
   if (language === 'diff') return 'Patch/diff files cannot be executed without the original repository.'
-  if (language === 'go' || language === 'java' || language === 'rust') return `${language} is not supported by the local sandbox.`
+  if (language === 'go' || language === 'java' || language === 'rust') return `${language} is not supported unless Sprite reports a result for it.`
   return 'The language could not be identified as a runnable snippet.'
 }

@@ -49,7 +49,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
     }
   };
 
-  const backendLabel = profile?.backendMode === "pinecone" ? "Pinecone" : "Local Vector";
+  const backendLabel = profile?.backendMode === "pinecone" ? "Pinecone" : "Unconfigured";
 
   return (
     <section className="soft-card scroll-mt-24 rounded-[28px] p-5">
@@ -293,7 +293,7 @@ function PineconeSettings({
             <p className="mt-1 text-sm text-ink-soft">
               {settings?.configured
                 ? "Live Pinecone is active."
-                : "Local Vector is active until a key and host are saved."}
+                : "Save a Pinecone key and host before using taste memory."}
             </p>
           </div>
           <button

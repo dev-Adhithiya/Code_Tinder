@@ -1,7 +1,7 @@
 export { MemoryEngine } from "./engine.ts";
 export { cosineSimilarity, embedTaste } from "./embed.ts";
 export { extractTasteSignals, polarityFor } from "./extract.ts";
-export { LocalVectorStore } from "./local.ts";
+export { MemoryStore } from "./local.ts";
 export {
   bindPineconeSettings,
   getActivePineconeSettings,

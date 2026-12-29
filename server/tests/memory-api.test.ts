@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
-import { Client, startTestServer, stopTestServer } from "./helpers.ts";
+import { Client, enablePineconeEnv, enableSpriteEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from "./helpers.ts";
 import { resetPineconeSettingsForTests } from "../src/memory/settings.ts";
+import { resetSpriteSettingsForTests } from "../src/execution/settings.ts";
 
 let server: Server;
 let base: string;
@@ -12,11 +13,14 @@ const originalNs = process.env.PINECONE_NAMESPACE;
 const originalXai = process.env.XAI_API_KEY;
 
 beforeEach(async () => {
-  delete process.env.PINECONE_API_KEY;
-  delete process.env.PINECONE_HOST;
   delete process.env.PINECONE_NAMESPACE;
   delete process.env.XAI_API_KEY;
+  enablePineconeEnv();
+  enableSpriteEnv();
   resetPineconeSettingsForTests();
+  resetSpriteSettingsForTests();
+  resetProviderMocks();
+  installProviderFetch(originalFetch);
   const started = await startTestServer();
   server = started.server;
   base = started.base;
@@ -33,6 +37,8 @@ afterEach(async () => {
   if (originalXai === undefined) delete process.env.XAI_API_KEY;
   else process.env.XAI_API_KEY = originalXai;
   resetPineconeSettingsForTests();
+  resetSpriteSettingsForTests();
+  resetProviderMocks();
   await stopTestServer(server);
 });
 
@@ -66,7 +72,7 @@ describe("memory API", () => {
       tags: ["Modular", "Readable", "Defensive"],
     });
     expect(ingested.status).toBe(200);
-    expect(ingested.data.profile.backendMode).toBe("local-vector");
+    expect(ingested.data.profile.backendMode).toBe("pinecone");
     expect(ingested.data.profile.prCount).toBe(1);
     expect(ingested.data.profile.preferredTraits.length).toBeGreaterThan(0);
 
@@ -80,7 +86,7 @@ describe("memory API", () => {
     expect((await b.delete(`/api/memory/entries/${listed.data.entries[0].id}`)).status).toBe(404);
 
     const health = await a.get("/api/health");
-    expect(health.data.memory).toBe("local-vector");
+    expect(health.data.memory).toBe("pinecone");
     expect(health.data.phase).toBe(6);
   });
 
@@ -99,6 +105,8 @@ describe("memory API", () => {
     process.env.XAI_API_KEY = "test-key";
     globalThis.fetch = async (input, init) => {
       const url = String(input);
+      const handled = await handleProviderRequest(input, init);
+      if (handled) return handled;
       if (!url.includes("/responses")) return originalFetch(input, init);
       const body = JSON.parse(String(init?.body || "{}"));
       if (body.text?.format?.name === "approach_plan") {
@@ -166,6 +174,8 @@ describe("memory API", () => {
     const prompts: string[] = [];
     globalThis.fetch = async (input, init) => {
       const url = String(input);
+      const handled = await handleProviderRequest(input, init);
+      if (handled) return handled;
       if (!url.includes("/responses")) return originalFetch(input, init);
       const body = JSON.parse(String(init?.body || "{}"));
       prompts.push(JSON.stringify(body));

@@ -1,17 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, enableSpriteEnv, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
+import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
+import { resetSpriteSettingsForTests } from '../src/execution/settings.ts'
 
 let server: Server
 let base: string
+const originalFetch = globalThis.fetch
 
 beforeEach(async () => {
+  enablePineconeEnv()
+  enableSpriteEnv()
+  resetPineconeSettingsForTests()
+  resetSpriteSettingsForTests()
+  resetProviderMocks()
+  installProviderFetch(originalFetch)
   const started = await startTestServer()
   server = started.server
   base = started.base
 })
 
 afterEach(async () => {
+  globalThis.fetch = originalFetch
+  delete process.env.PINECONE_API_KEY
+  delete process.env.PINECONE_HOST
+  delete process.env.SPRITE_API_URL
+  resetPineconeSettingsForTests()
+  resetSpriteSettingsForTests()
+  resetProviderMocks()
   await stopTestServer(server)
 })
 
@@ -55,7 +71,7 @@ describe('execution validation API', () => {
     const survived = await owner.post(`/api/implementations/${survivedImpl.id}/validations`)
     expect(survived.status).toBe(200)
     expect(survived.data.validation.verdict).toBe('SURVIVED')
-    expect(survived.data.validation.mode).toBe('local-sandbox')
+    expect(survived.data.validation.mode).toBe('sprite-remote')
     expect(survived.data.implementation.latestValidation.verdict).toBe('SURVIVED')
     expect(survived.data.report.simulated).toBe(false)
 
@@ -90,5 +106,20 @@ describe('execution validation API', () => {
     expect(result.data.validation.verdict).toBe('BROKE')
     expect(result.data.validation.summary).toMatch(/timed out/i)
     delete process.env.SPRITE_TIMEOUT_MS
+  })
+
+  it('returns the Sprite configuration error when no Sprite URL is saved', async () => {
+    delete process.env.SPRITE_API_URL
+    resetSpriteSettingsForTests()
+    await stopTestServer(server)
+    const started = await startTestServer()
+    server = started.server
+    base = started.base
+    const owner = new Client(base)
+    await register(owner, 'nosprite@example.com')
+    const impl = await seedImplementation(owner, 'console.log("alive")\n', 'alive.js', 'javascript')
+    const result = await owner.post(`/api/implementations/${impl.id}/validations`)
+    expect(result.status).toBe(503)
+    expect(result.data.error.code).toBe('SPRITE_NOT_CONFIGURED')
   })
 })

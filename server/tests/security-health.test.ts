@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
 import { config } from '../src/config.ts'
+import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
 
 let server: Server
 let base: string
@@ -9,12 +10,15 @@ const originalLlmKey = process.env.LLM_API_KEY
 const originalXaiKey = process.env.XAI_API_KEY
 const originalPineconeKey = process.env.PINECONE_API_KEY
 const originalPineconeHost = process.env.PINECONE_HOST
+const originalFetch = globalThis.fetch
 
 beforeEach(async () => {
   delete process.env.LLM_API_KEY
   delete process.env.XAI_API_KEY
   delete process.env.PINECONE_API_KEY
   delete process.env.PINECONE_HOST
+  resetPineconeSettingsForTests()
+  resetProviderMocks()
   const started = await startTestServer()
   server = started.server
   base = started.base
@@ -29,6 +33,9 @@ afterEach(async () => {
   else process.env.PINECONE_API_KEY = originalPineconeKey
   if (originalPineconeHost === undefined) delete process.env.PINECONE_HOST
   else process.env.PINECONE_HOST = originalPineconeHost
+  globalThis.fetch = originalFetch
+  resetPineconeSettingsForTests()
+  resetProviderMocks()
   await stopTestServer(server)
 })
 
@@ -69,7 +76,7 @@ describe('security headers and health', () => {
     expect(health.data.generation).toBe('grok')
     expect(health.data.llm.mode).toBe('grok')
     expect(health.data.memory).toBe('pinecone')
-    expect(health.data.execution === 'local-sandbox' || health.data.execution === 'sprite-remote').toBe(true)
+    expect(health.data.execution === 'unconfigured' || health.data.execution === 'sprite-remote').toBe(true)
 
     const raw = JSON.stringify(health.data)
     expect(raw).not.toContain('llm-secret-key-abcdef')
@@ -130,6 +137,10 @@ describe('authorization boundaries and masked secrets', () => {
       ['PUT', '/api/settings/pinecone'],
       ['GET', '/api/settings/sprite'],
       ['PUT', '/api/settings/sprite'],
+      ['GET', '/api/repos'],
+      ['PUT', '/api/repos/github'],
+      ['POST', '/api/repos/github/connect'],
+      ['GET', '/api/repos/github/issues'],
     ]
     for (const [method, path] of paths) {
       const res = await anon.req(path, { method, body: method === 'GET' ? undefined : JSON.stringify({}) })
@@ -138,6 +149,14 @@ describe('authorization boundaries and masked secrets', () => {
   })
 
   it('isolates another user from sessions, implementations, validations, and taste memory', async () => {
+    enablePineconeEnv()
+    resetPineconeSettingsForTests()
+    installProviderFetch(originalFetch)
+    await stopTestServer(server)
+    const started = await startTestServer()
+    server = started.server
+    base = started.base
+
     const a = new Client(base)
     const b = new Client(base)
     await register(a, 'sec-a@example.com', 'Ada')

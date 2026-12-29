@@ -5,6 +5,7 @@ import { MemoryEngine } from "../src/memory/engine.ts";
 import { extractTasteSignals } from "../src/memory/extract.ts";
 import { bindPineconeSettings, resetPineconeSettingsForTests } from "../src/memory/settings.ts";
 import type { Candidate } from "../../src/lib/types.ts";
+import { enablePineconeEnv, installProviderFetch, resetProviderMocks } from "./helpers.ts";
 
 const originalKey = process.env.PINECONE_API_KEY;
 const originalHost = process.env.PINECONE_HOST;
@@ -17,9 +18,13 @@ afterEach(() => {
   else process.env.PINECONE_HOST = originalHost;
   globalThis.fetch = originalFetch;
   resetPineconeSettingsForTests();
+  resetProviderMocks();
 });
 
 function engine() {
+  enablePineconeEnv();
+  resetProviderMocks();
+  installProviderFetch(originalFetch);
   const db = openDb(":memory:");
   bindPineconeSettings(db);
   db.prepare(
@@ -65,7 +70,7 @@ function candidate(
   };
 }
 
-describe("local vector memory", () => {
+describe("pinecone taste memory", () => {
   it("ranks similar hashed embeddings above unrelated ones with cosine similarity", () => {
     const modular = embedTaste({
       text: "modular readable helpers with explicit error handling and guard clauses",
@@ -89,7 +94,6 @@ describe("local vector memory", () => {
   });
 
   it("filters retrieval by user and language metadata", async () => {
-    delete process.env.PINECONE_API_KEY;
     const { memory } = engine();
     await memory.ingestPastPr({
       userId: "usr_a",
@@ -121,7 +125,6 @@ describe("local vector memory", () => {
   });
 
   it("ingests swipes, validations, and past PRs into an inspectable profile", async () => {
-    delete process.env.PINECONE_API_KEY;
     const { memory } = engine();
     const liked = candidate({
       id: "imp_like",
@@ -149,7 +152,7 @@ describe("local vector memory", () => {
     });
 
     const profile = memory.profile("usr_a");
-    expect(profile.backendMode).toBe("local-vector");
+    expect(profile.backendMode).toBe("pinecone");
     expect(profile.memoryCount).toBe(4);
     expect(profile.swipeCount).toBe(2);
     expect(profile.prCount).toBe(1);
@@ -164,7 +167,6 @@ describe("local vector memory", () => {
   });
 
   it("never returns another user's memories", async () => {
-    delete process.env.PINECONE_API_KEY;
     const { memory } = engine();
     await memory.ingestPastPr({
       userId: "usr_a",
@@ -177,5 +179,26 @@ describe("local vector memory", () => {
     expect(memory.listEntries("usr_b")).toEqual([]);
     const hits = await memory.query("usr_b", "modular readable typescript", "typescript", 5);
     expect(hits).toEqual([]);
+  });
+
+  it("requires Pinecone instead of matching local vectors", async () => {
+    delete process.env.PINECONE_API_KEY;
+    delete process.env.PINECONE_HOST;
+    resetPineconeSettingsForTests();
+    const db = openDb(":memory:");
+    bindPineconeSettings(db);
+    db.prepare(
+      "INSERT INTO users (id, email, password_hash, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run("usr_a", "a@example.com", "x", "Ada", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+    const memory = new MemoryEngine(db);
+    await expect(
+      memory.ingestPastPr({
+        userId: "usr_a",
+        title: "Needs Pinecone",
+        description: "Local vectors must not be used",
+        code: "export function add(a: number, b: number) { return a + b }",
+        language: "typescript",
+      }),
+    ).rejects.toMatchObject({ status: 503, code: "PINECONE_NOT_CONFIGURED" });
   });
 });

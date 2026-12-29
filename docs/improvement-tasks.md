@@ -14,3 +14,5 @@ Suggestions found during the Code Tinder audit. These are recorded only. Do not 
 8. **Visible LLM response format** — Chat-completions providers may reject `json_schema` and succeed with `json_object` or an untyped response. Show which real response format the provider accepted.
 9. **Profile and settings split** — Profile still contains account controls and, until the settings page lands, LLM settings. After settings owns providers and achievements, keep Profile limited to the account.
 10. **Test and health wording** — Several tests and health checks still expect `local-sandbox` or `local-vector`. Update them as part of the fallback removal so the suite describes the real provider modes.
+11. **Generate fixture flag** — `/api/sessions/:id/generate` still returns `fixture: false` even though fixture generation is gone. Remove that field once clients stop reading it.
+12. **GitHub push timeouts** — Some GitHub content and branch lookups in `pushFile` still use raw `fetch` without the shared 15s provider timeout helper.

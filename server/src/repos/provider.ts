@@ -194,22 +194,17 @@ export async function listIssues(provider: RepoProvider, fullName: string, token
       }
     })
   }
-  try {
-    const data = (await providerFetch(`https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/issues?pagelen=20&q=${encodeURIComponent('state="new" OR state="open"')}`, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as { values?: unknown[] }
-    return (data.values || []).map((item) => {
-      const issue = item as { id: number; title?: string; content?: { raw?: string }; links?: { html?: { href?: string } } }
-      return {
-        number: issue.id,
-        title: String(issue.title || `Issue ${issue.id}`),
-        body: String(issue.content?.raw || issue.title || ''),
-        labels: [],
-        url: String(issue.links?.html?.href || ''),
-      }
-    })
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 404) return []
-    throw err
-  }
+  const data = (await providerFetch(`https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/issues?pagelen=20&q=${encodeURIComponent('state="new" OR state="open"')}`, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as { values?: unknown[] }
+  return (data.values || []).map((item) => {
+    const issue = item as { id: number; title?: string; content?: { raw?: string }; links?: { html?: { href?: string } } }
+    return {
+      number: issue.id,
+      title: String(issue.title || `Issue ${issue.id}`),
+      body: String(issue.content?.raw || issue.title || ''),
+      labels: [],
+      url: String(issue.links?.html?.href || ''),
+    }
+  })
 }
 
 export async function pushFile(input: {

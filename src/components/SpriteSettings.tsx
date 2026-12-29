@@ -43,7 +43,7 @@ export default function SpriteSettings({ open, onClose }: { open: boolean; onClo
             <div className="font-pixel text-sm text-violet">EXECUTION</div>
             <h2 className="text-2xl font-black">Sprite</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              {settings?.configured ? 'Live Sprite execution is active.' : 'Local sandbox is active until a Sprite URL is saved.'}
+              {settings?.configured ? 'Live Sprite execution is active.' : 'Save a Sprite URL before running validation.'}
             </p>
           </div>
           <button onClick={onClose} className="pixel-corners grid h-10 w-10 place-items-center bg-white" aria-label="Close Sprite settings">
@@ -86,7 +86,7 @@ export default function SpriteSettings({ open, onClose }: { open: boolean; onClo
                 setSettings(next)
                 setApiKey('')
                 setClearApiKey(false)
-                setNotice(next.configured ? 'Sprite settings saved.' : 'Sprite URL cleared. Local sandbox is active.')
+                setNotice(next.configured ? 'Sprite settings saved.' : 'Sprite URL cleared. Validation stays unavailable until a URL is saved.')
               } catch (err) {
                 setError(err instanceof ApiError ? err.message : 'Could not save Sprite settings')
               } finally {

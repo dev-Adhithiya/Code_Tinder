@@ -2,14 +2,14 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../../state/store'
 import type { Session } from '../../lib/types'
 import { entries, rankSurvivors } from '../../lib/insights'
-import PreviewFrame, { hasPreview } from '../../components/Preview'
+import { unitFor } from '../../lib/providers'
 import { service } from '../../services/codeTinderService'
 import Mascot from '../../components/Mascot'
 import CodeBlock from '../../components/CodeBlock'
 import { Button, ProviderBadge } from '../../components/ui'
 
 export default function Ship({ session, initialPick }: { session: Session; initialPick?: string }) {
-  const { state, dispatch, go } = useStore()
+  const { state, dispatch, go, reload } = useStore()
   const ch = session.challenge
   const isPr = ch.kind === 'pr'
   const survivors = useMemo(() => rankSurvivors(entries(state.sessions, state.candidates, session.id)), [state.sessions, state.candidates, session.id])
@@ -31,23 +31,26 @@ export default function Ship({ session, initialPick }: { session: Session; initi
       </div>
     )
 
-  const ship = async () => {
+  const ship = async (kind: 'zip' | 'pr' | 'mr' | 'repo') => {
     setBusy(true)
     setError('')
     try {
-      const res = await service.ship(session, c, 'zip')
+      const res = await service.ship(session, c, kind)
       dispatch({ type: 'SHIP', sessionId: session.id, candidateId: c.id, shipment: { ...res, at: new Date().toISOString() } })
+      await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Download failed')
+      setError(err instanceof Error ? err.message : 'Ship failed')
     } finally {
       setBusy(false)
     }
   }
 
+  const publishKind = ch.repo?.provider === 'gitlab' ? 'mr' : 'pr'
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex items-center gap-4">
-        <Mascot size={80} mood="cheer" message="Download the code that survived." />
+        <Mascot size={80} mood="cheer" message={isPr ? 'Publish the surviving fix to the connected repository.' : 'Download the code that survived.'} />
       </div>
 
       {survivors.length > 1 && (
@@ -77,19 +80,23 @@ export default function Ship({ session, initialPick }: { session: Session; initi
               </span>
             </div>
             <p className="mt-3 text-sm text-ink-soft">
-              Pull request publishing is not connected. You can download <b className="text-ink">{c.title}</b>.
+              Publish <b className="text-ink">{c.title}</b> as a {unitFor(ch.repo.provider)}. A saved provider token is required.
             </p>
-            {hasPreview(c) && <PreviewFrame candidate={c} height={200} className="mt-4" />}
             <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} size="sm" className="mt-4" />
           </>
         ) : (
           <>
-            <p className="text-sm font-bold text-ink-soft">Download the surviving implementation. Repository publishing is not connected.</p>
-            {hasPreview(c) && <PreviewFrame candidate={c} height={240} devices className="mt-4" />}
+            <p className="text-sm font-bold text-ink-soft">Download the surviving implementation.</p>
+            <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} size="sm" className="mt-4" />
           </>
         )}
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button size="lg" variant="mint" icon="download" disabled={busy} onClick={ship}>
+          {isPr && ch.repo && (
+            <Button size="lg" variant="mint" icon="pr" disabled={busy} onClick={() => ship(publishKind)}>
+              {busy ? 'Publishing…' : `Publish ${unitFor(ch.repo.provider)}`}
+            </Button>
+          )}
+          <Button size="lg" variant={isPr ? 'soft' : 'mint'} icon="download" disabled={busy} onClick={() => ship('zip')}>
             {busy ? 'Working…' : 'Download code'}
           </Button>
           {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
@@ -110,10 +117,15 @@ function Shipped({ session }: { session: Session }) {
       <div className="pixel-corners mt-5 bg-mint px-4 py-1.5 font-pixel text-sm text-white">{s.kind === 'pr' || s.kind === 'mr' ? 'SHIPPED' : 'EXPORTED'}</div>
       <h2 className="mt-3 text-4xl font-black tracking-tight">{s.label}</h2>
       {s.branch && <p className="mt-1 font-mono text-sm text-ink-soft">{s.branch}</p>}
+      {s.url && (
+        <a href={s.url} className="mt-2 text-sm font-extrabold text-violet" target="_blank" rel="noreferrer">
+          {s.url}
+        </a>
+      )}
       <p className="mt-2 text-ink-soft">
         {c?.title} · {session.rounds.length} round{session.rounds.length > 1 ? 's' : ''} · {list.length} candidates explored
       </p>
-      <p className="mt-2 text-sm font-bold text-ink-soft">The selected file was downloaded.</p>
+      <p className="mt-2 text-sm font-bold text-ink-soft">{s.kind === 'zip' ? 'The selected file was downloaded.' : 'The selected file was pushed to the connected repository.'}</p>
       <div className="mt-7 flex flex-wrap justify-center gap-3">
         <Button icon="plus" onClick={() => go({ name: 'explore' })}>
           New session

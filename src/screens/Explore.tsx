@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../state/store'
-import { matchProjectScenario } from '../services/codeTinderService'
-import type { Challenge, Language, Workflow } from '../lib/types'
-import { api } from '../api/client'
-import { Button, GenerationTag } from '../components/ui'
+import type { Challenge, Language, Provider, Workflow } from '../lib/types'
+import { PROVIDERS } from '../lib/providers'
+import { api, ApiError, type ConnectedRepoView, type RepoConnectionView, type RepoIssueView } from '../api/client'
+import { Button, GenerationTag, ProviderBadge } from '../components/ui'
 import PixelIcon from '../components/PixelIcon'
 import WorkflowCards from '../components/WorkflowCards'
 import { MascotScene } from '../components/PixelWorld'
@@ -32,7 +32,7 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
             ? [{ label: 'What should I write?', answer: 'Just describe it like you would to a friend: what it is and who it is for. One sentence is plenty.' }]
             : workflow === 'code'
               ? [{ label: 'What should I paste?', answer: 'Paste the code you want to explore. I will store it and line up alternative implementations beside it.' }]
-              : [{ label: 'Can I import a repo?', answer: 'Repository connection is not available yet. Paste code or describe a project instead.' }]
+              : [{ label: 'Can I import a repo?', answer: 'Connect GitHub, GitLab, or Bitbucket, then pick a real issue from that repository.' }]
         }
       />
       {workflow === 'project' ? <ProjectForm /> : workflow === 'code' ? <CodeForm /> : <PrWizard />}
@@ -60,7 +60,6 @@ function ProjectForm() {
   const [language, setLanguage] = useState<Language>('typescript')
   const [busy, setBusy] = useState(false)
   const ok = text.trim().length >= 6
-  const { scenario, matches } = matchProjectScenario(text)
 
   const submit = async () => {
     if (!ok || busy) return
@@ -73,8 +72,6 @@ function ProjectForm() {
       language,
       stack,
       examples: [],
-      scenario,
-      matchesScenario: matches,
     })
     } finally {
       setBusy(false)
@@ -140,12 +137,141 @@ function ProjectForm() {
 }
 
 function PrWizard() {
+  const create = useCreate()
+  const [provider, setProvider] = useState<Provider>('github')
+  const [repoInput, setRepoInput] = useState('')
+  const [token, setToken] = useState('')
+  const [connection, setConnection] = useState<RepoConnectionView | null>(null)
+  const [repo, setRepo] = useState<ConnectedRepoView | null>(null)
+  const [issues, setIssues] = useState<RepoIssueView[]>([])
+  const [issue, setIssue] = useState<RepoIssueView | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setError('')
+    setRepo(null)
+    setIssues([])
+    setIssue(null)
+    void api
+      .repo(provider)
+      .then((res) => {
+        setConnection(res.connection)
+        if (res.connection?.fullName) setRepoInput(res.connection.fullName)
+      })
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load the saved connection'))
+  }, [provider])
+
+  const connect = async () => {
+    if (!repoInput.trim() || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (token.trim()) await api.saveRepoToken(provider, { token: token.trim() })
+      const connected = await api.connectRepo(provider, { repo: repoInput.trim(), token: token.trim() || undefined })
+      setConnection(connected.connection)
+      setRepo(connected.repo)
+      setToken('')
+      const listed = await api.repoIssues(provider, connected.repo.fullName)
+      setIssues(listed.issues)
+      setIssue(listed.issues[0] ?? null)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not connect that repository')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const start = async () => {
+    if (!repo || !issue || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await create({
+        kind: 'pr',
+        title: issue.title.slice(0, 80),
+        description: issue.body || issue.title,
+        language: (['python', 'typescript', 'javascript', 'go', 'java', 'rust'].includes(repo.language.toLowerCase()) ? repo.language.toLowerCase() : 'typescript') as Language,
+        examples: [],
+        repo: { provider, fullName: repo.fullName, defaultBranch: repo.defaultBranch, language: repo.language },
+        issue: { number: issue.number, title: issue.title, body: issue.body, labels: issue.labels },
+      })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not start that issue')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="soft-card rounded-[32px] p-6 sm:p-8">
-      <h1 className="text-2xl font-black">Repository connection is not available</h1>
-      <p className="mt-3 text-ink-soft">
-        GitHub, GitLab, and Bitbucket are not connected, so issue import and pull request creation cannot run. Paste code or describe a project to test the live session flow.
-      </p>
+      <h1 className="text-2xl font-black">Fix an issue from a real repository</h1>
+      <p className="mt-2 text-ink-soft">Public repositories can be read without a token. Private repositories and publishing need a saved provider token.</p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        {PROVIDERS.map((item) => (
+          <button
+            key={item.id}
+            onClick={() => setProvider(item.id)}
+            aria-pressed={provider === item.id}
+            className={`pixel-corners flex items-center gap-2 px-3 py-2 text-sm font-extrabold ${provider === item.id ? 'bg-ink text-white' : 'bg-white/70 text-ink-soft'}`}
+          >
+            <ProviderBadge provider={item.id} size={18} />
+            {item.name}
+          </button>
+        ))}
+      </div>
+      {connection?.fullName && (
+        <p className="mt-3 text-sm font-bold text-ink-soft">
+          Connected {connection.fullName}
+          {connection.hasToken ? ` · token ${connection.tokenPreview}` : ' · no token saved'}
+        </p>
+      )}
+      <input
+        value={repoInput}
+        onChange={(e) => setRepoInput(e.target.value)}
+        placeholder="owner/repository or repository URL"
+        aria-label="Repository"
+        className="mt-4 w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
+      />
+      <input
+        value={token}
+        onChange={(e) => setToken(e.target.value)}
+        type="password"
+        autoComplete="off"
+        placeholder={connection?.hasToken ? `Saved token ${connection.tokenPreview}` : 'Optional access token'}
+        aria-label="Provider access token"
+        className="mt-3 w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
+      />
+      <div className="mt-4">
+        <Button disabled={!repoInput.trim() || busy} onClick={connect}>
+          {busy ? 'Connecting…' : 'Connect and load issues'}
+        </Button>
+      </div>
+      {issues.length > 0 && (
+        <div className="mt-5 space-y-2">
+          {issues.map((item) => (
+            <button
+              key={item.number}
+              onClick={() => setIssue(item)}
+              className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left ${issue?.number === item.number ? 'bg-violet text-white' : 'bg-white/80 text-ink'}`}
+            >
+              <span className="font-black">#{item.number}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-black">{item.title}</span>
+                <span className={`mt-1 line-clamp-2 text-sm ${issue?.number === item.number ? 'text-white/80' : 'text-ink-soft'}`}>{item.body || 'No description'}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {repo && issues.length === 0 && !error && <p className="mt-4 text-sm font-bold text-ink-soft">This repository returned no open issues.</p>}
+      {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <Button size="lg" icon="sparkle" disabled={!repo || !issue || busy} onClick={start}>
+          {busy ? 'Saving…' : 'Generate fixes'}
+        </Button>
+        <GenerationTag grok="Grok bots will write the fixes" missing="Add an LLM API key before generating fixes" />
+      </div>
     </div>
   )
 }
@@ -171,8 +297,6 @@ function CodeForm() {
         sourceCode: code,
         sourceFilename: filename.trim() || 'submitted.txt',
         examples: [],
-        scenario: 'landing',
-        matchesScenario: false,
       })
     } finally {
       setBusy(false)

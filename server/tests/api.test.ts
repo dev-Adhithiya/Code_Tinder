@@ -1,17 +1,39 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, enableSpriteEnv, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
+import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
+import { resetSpriteSettingsForTests } from '../src/execution/settings.ts'
 
 let server: Server
 let base: string
+const originalFetch = globalThis.fetch
+const originalPineconeKey = process.env.PINECONE_API_KEY
+const originalPineconeHost = process.env.PINECONE_HOST
+const originalSprite = process.env.SPRITE_API_URL
 
 beforeEach(async () => {
+  enablePineconeEnv()
+  enableSpriteEnv()
+  resetPineconeSettingsForTests()
+  resetSpriteSettingsForTests()
+  resetProviderMocks()
+  installProviderFetch(originalFetch)
   const started = await startTestServer()
   server = started.server
   base = started.base
 })
 
 afterEach(async () => {
+  globalThis.fetch = originalFetch
+  if (originalPineconeKey === undefined) delete process.env.PINECONE_API_KEY
+  else process.env.PINECONE_API_KEY = originalPineconeKey
+  if (originalPineconeHost === undefined) delete process.env.PINECONE_HOST
+  else process.env.PINECONE_HOST = originalPineconeHost
+  if (originalSprite === undefined) delete process.env.SPRITE_API_URL
+  else process.env.SPRITE_API_URL = originalSprite
+  resetPineconeSettingsForTests()
+  resetSpriteSettingsForTests()
+  resetProviderMocks()
   await stopTestServer(server)
 })
 
@@ -178,6 +200,42 @@ describe('phase 2 journey', () => {
     const executed = await user.post(`/api/implementations/${id}/validations`)
     expect(executed.status).toBe(200)
     expect(executed.data.report.simulated).toBe(false)
+    expect(executed.data.validation.mode).toBe('sprite-remote')
     expect(executed.data.validation.verdict).toBe('SURVIVED')
+  })
+
+  it('returns the real provider error when Pinecone or Sprite is not configured', async () => {
+    delete process.env.PINECONE_API_KEY
+    delete process.env.PINECONE_HOST
+    delete process.env.SPRITE_API_URL
+    resetPineconeSettingsForTests()
+    resetSpriteSettingsForTests()
+    await stopTestServer(server)
+    const started = await startTestServer()
+    server = started.server
+    base = started.base
+
+    const user = new Client(base)
+    await register(user, 'unconfigured@example.com')
+    const ingested = await user.post('/api/memory/ingest-pr', {
+      title: 'Needs Pinecone',
+      description: 'Taste memory must use Pinecone',
+      code: 'export function ok() { return true }',
+      language: 'typescript',
+    })
+    expect(ingested.status).toBe(503)
+    expect(ingested.data.error.code).toBe('PINECONE_NOT_CONFIGURED')
+
+    const challenge = await user.post('/api/challenges', {
+      kind: 'code',
+      description: 'Explore this runnable helper implementation',
+      language: 'javascript',
+      sourceCode: 'console.log("alive")\n',
+      sourceFilename: 'alive.js',
+    })
+    const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
+    const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
+    expect(generated.status).toBe(503)
+    expect(generated.data.error.code).toBe('PINECONE_NOT_CONFIGURED')
   })
 })

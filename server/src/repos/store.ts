@@ -99,6 +99,11 @@ export function saveConnection(
   return publicConnection(getConnection(userId, input.provider))
 }
 
+export function deleteConnection(userId: string, provider: RepoProvider) {
+  database().prepare('DELETE FROM repo_connections WHERE user_id = ? AND provider = ?').run(userId, provider)
+  return { ok: true, provider }
+}
+
 export function saveProviderToken(userId: string, provider: RepoProvider, token: string | null) {
   const current = getConnection(userId, provider)
   return saveConnection(userId, {
@@ -109,6 +114,6 @@ export function saveProviderToken(userId: string, provider: RepoProvider, token:
     language: current?.language || 'Unknown',
     url: current?.url || '',
     token,
-    keepToken: token == null,
+    keepToken: false,
   })
 }
