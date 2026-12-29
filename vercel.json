@@ -10,9 +10,9 @@
     }
   ],
   "functions": {
-    "api/**/*.ts": {
+    "api/**/*.js": {
       "maxDuration": 300,
-      "includeFiles": "server/src/schema.sql"
+      "includeFiles": "api/schema.sql"
     }
   }
 }
