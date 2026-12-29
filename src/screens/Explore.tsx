@@ -135,7 +135,7 @@ function ProjectForm() {
         <Button size="lg" icon="sparkle" disabled={!ok || busy} onClick={submit}>
           {busy ? 'Saving…' : 'Generate starters'}
         </Button>
-        <GenerationTag ready="The configured LLM will write the starters" missing="Save an LLM API key before generating starters" />
+        <GenerationTag ready="Grok bots will write the starters" missing="Add an LLM API key before generating starters" />
       </div>
     </div>
   )
@@ -390,7 +390,7 @@ function CodeForm() {
         <Button size="lg" icon="sparkle" disabled={!ok || busy} onClick={submit}>
           {busy ? 'Saving…' : 'Explore this code'}
         </Button>
-        <GenerationTag ready="Your code is stored. The LLM will write alternatives." missing="Your code can be saved, but alternatives need an LLM API key" />
+        <GenerationTag ready="Your code is stored. Grok bots will write alternatives." missing="Your code will be stored. Alternatives need an LLM API key." />
       </div>
     </div>
   )
