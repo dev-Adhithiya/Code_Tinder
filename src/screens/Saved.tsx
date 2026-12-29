@@ -62,7 +62,7 @@ export default function Saved() {
           icon="bookmark"
           title="Nothing saved yet"
           body="Swipe up on a candidate to keep it here for later."
-          action={<Button onClick={() => go({ name: "explore" })}>Start a challenge</Button>}
+          action={<Button onClick={() => go({ name: "home" })}>Start a challenge</Button>}
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">

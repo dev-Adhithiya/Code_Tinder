@@ -18,7 +18,7 @@ export default function History() {
         eyebrow="EVERY CHALLENGE"
         title="Session history"
         action={
-          <Button icon="rocket" onClick={() => go({ name: "explore" })}>
+          <Button icon="rocket" onClick={() => go({ name: "home" })}>
             New challenge
           </Button>
         }

@@ -11,37 +11,18 @@ import {
 } from "../api/client";
 import { Button, GenerationTag, ProviderBadge } from "../components/ui";
 import PixelIcon from "../components/PixelIcon";
-import WorkflowCards from "../components/WorkflowCards";
 import { MascotScene } from "../components/PixelWorld";
 
 export default function Explore({ workflow }: { workflow?: Workflow }) {
   const { go } = useStore();
-  if (!workflow)
-    return (
-      <div className="mx-auto max-w-5xl space-y-5">
-        <section className="flex flex-col items-center gap-2 text-center sm:flex-row sm:items-center sm:gap-3 sm:text-left">
-          <MascotScene height={168} size={112} />
-          <div>
-            <div className="text-[13px] font-extrabold tracking-[0.08em] text-[#7b5cf5]">
-              START SOMETHING
-            </div>
-            <h1 className="mt-1 text-[34px] leading-[0.96] font-black tracking-tight text-[#1d1848] sm:text-[42px]">
-              Pick a way
-              <br />
-              to <span className="text-[#8b4de0]">begin</span>
-            </h1>
-            <p className="mt-2 text-[14px] font-semibold text-[#6d6794]">
-              Describe an idea, fix a real issue, or explore code you already have.
-            </p>
-          </div>
-        </section>
-        <WorkflowCards onPick={(w) => go({ name: "explore", workflow: w })} />
-      </div>
-    );
+  useEffect(() => {
+    if (!workflow) go({ name: "home" });
+  }, [workflow, go]);
+  if (!workflow) return null;
   return (
     <div className="mx-auto max-w-3xl">
       <button
-        onClick={() => go({ name: "explore" })}
+        onClick={() => go({ name: "home" })}
         className="mb-4 flex items-center gap-2 text-sm font-extrabold text-ink-soft hover:text-ink"
       >
         <PixelIcon name="chevron" size={10} flip /> Back

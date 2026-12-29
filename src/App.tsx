@@ -18,7 +18,7 @@ import HomeSky from './components/HomeSky'
 function Router() {
   const { state } = useStore()
   const r = state.route
-  if (r.name === 'home') {
+  if (r.name === 'home' || (r.name === 'explore' && !r.workflow)) {
     return (
       <>
         <Home />

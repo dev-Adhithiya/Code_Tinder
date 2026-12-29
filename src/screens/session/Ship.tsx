@@ -252,7 +252,7 @@ function Shipped({ session }: { session: Session }) {
         <p className="mt-2 text-sm font-bold text-ink-soft">The selected file was downloaded.</p>
       )}
       <div className="mt-7 flex flex-wrap justify-center gap-3">
-        <Button icon="plus" onClick={() => go({ name: "explore" })}>
+        <Button icon="plus" onClick={() => go({ name: "home" })}>
           New session
         </Button>
         <Button
