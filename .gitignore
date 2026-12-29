@@ -27,5 +27,5 @@ logs/
 # beside it.
 /.plugins/
 /.opencode-skills/
-api/handler.js
-api/schema.sql
+server/api-handler.js
+server/schema.sql

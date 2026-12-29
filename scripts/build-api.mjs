@@ -4,14 +4,14 @@ import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const apiDir = path.join(root, "api");
+const serverDir = path.join(root, "server");
 
-mkdirSync(apiDir, { recursive: true });
-copyFileSync(path.join(root, "server", "src", "schema.sql"), path.join(apiDir, "schema.sql"));
+mkdirSync(serverDir, { recursive: true });
+copyFileSync(path.join(root, "server", "src", "schema.sql"), path.join(serverDir, "schema.sql"));
 
 await esbuild.build({
   entryPoints: [path.join(root, "server", "src", "vercel.ts")],
-  outfile: path.join(apiDir, "handler.js"),
+  outfile: path.join(serverDir, "api-handler.js"),
   bundle: true,
   platform: "node",
   format: "esm",

@@ -8,7 +8,7 @@ function schemaSql() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
     path.join(here, "schema.sql"),
-    path.join(process.cwd(), "api", "schema.sql"),
+    path.join(process.cwd(), "server", "schema.sql"),
     path.join(process.cwd(), "server", "src", "schema.sql"),
     path.join(config.root, "server", "src", "schema.sql"),
   ];

@@ -5,14 +5,18 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ],
   "functions": {
-    "api/**/*.js": {
+    "api/index.js": {
       "maxDuration": 300,
-      "includeFiles": "api/schema.sql"
+      "includeFiles": "{server/api-handler.js,server/schema.sql}"
     }
   }
 }
