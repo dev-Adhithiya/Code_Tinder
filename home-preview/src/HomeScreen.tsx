@@ -47,8 +47,8 @@ export type HomeData = {
   avatar: string
   nav: { id: string; label: string }[]
   cards: HomeCard[]
-  resume: { kicker: string; title: string; action: string }
-  savedResume: { title: string; round: string }
+  resume: { kicker: string; title: string; action: string } | null
+  savedResume: { title: string; round: string } | null
 }
 
 export const defaultHomeData: HomeData = {
@@ -114,12 +114,31 @@ const navIcons: Record<string, (props: { className?: string }) => ReactNode> = {
   insights: ChartIcon,
 }
 
-type Props = { data: HomeData; still?: boolean }
+type Props = {
+  data: HomeData
+  still?: boolean
+  activeNav?: string
+  onNavigate?: (id: string) => void
+  onSettings?: () => void
+  onProfile?: () => void
+  onCard?: (id: string) => void
+  onResume?: () => void
+}
 
-export default function HomeScreen({ data, still = false }: Props) {
+export default function HomeScreen({
+  data,
+  still = false,
+  activeNav = "home",
+  onNavigate,
+  onSettings,
+  onProfile,
+  onCard,
+  onResume,
+}: Props) {
   const [collapsed, setCollapsed] = useState(false)
 
   return (
+    <div className="home-exact">
     <div className={still ? "viewport still" : "viewport"}>
       <div className="sky-fill" style={{ backgroundImage: `url(${sky})` }} />
       <div className={collapsed ? "stage collapsed" : "stage"}>
@@ -144,7 +163,7 @@ export default function HomeScreen({ data, still = false }: Props) {
               <span>Tinder</span>
             </div>
             <button
-              className="collapse"
+              className="home-collapse"
               type="button"
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               onClick={() => setCollapsed((value) => !value)}
@@ -157,7 +176,12 @@ export default function HomeScreen({ data, still = false }: Props) {
             {data.nav.map((item) => {
               const Icon = navIcons[item.id] ?? PlusIcon
               return (
-                <button key={item.id} className={item.id === "home" ? "nav-item active" : "nav-item"} type="button">
+                <button
+                  key={item.id}
+                  className={item.id === activeNav ? "nav-item active" : "nav-item"}
+                  type="button"
+                  onClick={() => onNavigate?.(item.id)}
+                >
                   <Icon className="nav-icon" />
                   <span>{item.label}</span>
                 </button>
@@ -166,17 +190,19 @@ export default function HomeScreen({ data, still = false }: Props) {
           </nav>
 
           <div className="sidebar-foot">
-            <button className="resume-chip" type="button">
-              <span className="chip-icon">
-                <FolderIcon />
-              </span>
-              <span className="chip-copy">
-                <strong>{data.savedResume.title}</strong>
-                <em>{data.savedResume.round}</em>
-              </span>
-              <ChevronIcon className="chip-chevron" />
-            </button>
-            <button className="nav-item settings" type="button">
+            {data.savedResume && (
+              <button className="resume-chip" type="button" onClick={() => onResume?.()}>
+                <span className="chip-icon">
+                  <FolderIcon />
+                </span>
+                <span className="chip-copy">
+                  <strong>{data.savedResume.title}</strong>
+                  <em>{data.savedResume.round}</em>
+                </span>
+                <ChevronIcon className="chip-chevron" />
+              </button>
+            )}
+            <button className="nav-item settings" type="button" onClick={() => onSettings?.()}>
               <GearIcon className="nav-icon" />
               <span>Settings</span>
             </button>
@@ -187,7 +213,9 @@ export default function HomeScreen({ data, still = false }: Props) {
           <FlaskIcon />
           <span>{data.badge}</span>
         </div>
-        <div className="avatar">{data.avatar}</div>
+        <button className="avatar" type="button" aria-label="Profile" onClick={() => onProfile?.()}>
+          {data.avatar}
+        </button>
 
         <header className="hero">
           <p className="greeting">
@@ -217,7 +245,7 @@ export default function HomeScreen({ data, still = false }: Props) {
                 </div>
                 <h2>{card.title}</h2>
                 <p>{card.body}</p>
-                <button className="card-btn" type="button">
+                <button className="card-btn" type="button" onClick={() => onCard?.(card.id)}>
                   <span>{card.action}</span>
                   <ArrowIcon />
                 </button>
@@ -226,20 +254,23 @@ export default function HomeScreen({ data, still = false }: Props) {
           })}
         </section>
 
-        <section className="resume-bar">
-          <span className="resume-folder">
-            <FolderIcon />
-          </span>
-          <div className="resume-copy">
-            <p>{data.resume.kicker}</p>
-            <h2>{data.resume.title}</h2>
-          </div>
-          <button className="resume-btn" type="button">
-            <span>{data.resume.action}</span>
-            <PlayIcon />
-          </button>
-        </section>
+        {data.resume && (
+          <section className="resume-bar">
+            <span className="resume-folder">
+              <FolderIcon />
+            </span>
+            <div className="resume-copy">
+              <p>{data.resume.kicker}</p>
+              <h2>{data.resume.title}</h2>
+            </div>
+            <button className="resume-btn" type="button" onClick={() => onResume?.()}>
+              <span>{data.resume.action}</span>
+              <PlayIcon />
+            </button>
+          </section>
+        )}
       </div>
+    </div>
     </div>
   )
 }

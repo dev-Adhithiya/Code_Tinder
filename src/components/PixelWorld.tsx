@@ -1,7 +1,6 @@
 // Decorative pixel-art scenery: sun, clouds, voxel ground, and click sparks.
 import { useEffect, useState } from "react";
-import type { Topic } from "./Mascot";
-import RefMascot from "./RefMascot";
+import RefMascot, { type Topic } from "./RefMascot";
 
 const CLOUD_A = [
   "...........hhhhhh................",

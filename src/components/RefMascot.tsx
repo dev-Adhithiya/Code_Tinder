@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { useOptionalStore } from "../state/store";
 import HomeMascot from "./HomeMascot";
-import type { Topic } from "./Mascot";
+
+export type Pose = "idle" | "wave" | "think" | "explain" | "cheer" | "laptop" | "coffee" | "walk";
+export interface Topic {
+  label: string;
+  answer: string;
+  pose?: Pose;
+}
 
 export default function RefMascot({
   size = 120,

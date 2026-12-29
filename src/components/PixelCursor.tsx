@@ -158,10 +158,15 @@ export default function PixelCursor() {
 
   useEffect(() => {
     const fine = window.matchMedia('(pointer: fine)')
-    const sync = () => setEnabled(fine.matches)
+    const sync = () => setEnabled(fine.matches && document.body.dataset.homeExact !== 'on')
     sync()
     fine.addEventListener('change', sync)
-    return () => fine.removeEventListener('change', sync)
+    const observer = new MutationObserver(sync)
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-home-exact'] })
+    return () => {
+      fine.removeEventListener('change', sync)
+      observer.disconnect()
+    }
   }, [])
 
   useEffect(() => {

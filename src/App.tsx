@@ -18,10 +18,17 @@ import { PixelBackdrop } from './components/PixelWorld'
 function Router() {
   const { state } = useStore()
   const r = state.route
+  if (r.name === 'home') {
+    return (
+      <>
+        <Home />
+        <CandidateDetail />
+      </>
+    )
+  }
   return (
     <Layout>
       <div key={r.name === 'session' ? r.sessionId : r.name === 'explore' ? `explore-${r.workflow ?? ''}` : r.name} className="relative animate-rise">
-        {r.name === 'home' && <Home />}
         {r.name === 'explore' && <Explore workflow={r.workflow} />}
         {r.name === 'saved' && <Saved />}
         {r.name === 'history' && <History />}
