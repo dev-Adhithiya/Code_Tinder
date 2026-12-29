@@ -4,6 +4,7 @@ data/
 *.sqlite-wal
 *.sqlite-shm
 dist/
+.vercel/
 build/
 .cache/
 .env*

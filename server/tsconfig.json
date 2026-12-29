@@ -11,5 +11,5 @@
     "types": ["node"],
     "verbatimModuleSyntax": false
   },
-  "include": ["src", "../src/lib/types.ts"]
+  "include": ["src", "../src/lib/types.ts", "../api"]
 }
