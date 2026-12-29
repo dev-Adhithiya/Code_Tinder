@@ -2,11 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import PixelIcon, { type IconName } from './PixelIcon'
 import { defaultStage, latestRound, useStore } from '../state/store'
 import type { Route } from '../lib/types'
-import { service } from '../services/codeTinderService'
 import { useGenerationMode } from './ui'
 import { ClickSparks, PixelBackdrop } from './PixelWorld'
-import LlmSettings from './LlmSettings'
-import SpriteSettings from './SpriteSettings'
 
 const NAV: { name: Route['name']; label: string; icon: IconName }[] = [
   { name: 'home', label: 'Home', icon: 'home' },
@@ -109,7 +106,7 @@ function Sidebar() {
         </button>
       </div>
       <nav className="flex flex-col gap-1" aria-label="Main">
-        {NAV.map((n) => {
+        {SIDEBAR_NAV.map((n) => {
           const on = current === n.name
           return (
             <button
@@ -163,9 +160,8 @@ function Sidebar() {
   )
 }
 
-function TopBar({ onOpenSettings, onOpenSprite }: { onOpenSettings: () => void; onOpenSprite: () => void }) {
+function TopBar() {
   const { state, go } = useStore()
-  const recent = Object.values(state.achievements).filter((d) => Date.now() - new Date(d).getTime() < 3600000).length
   const generation = useGenerationMode()
   return (
     <header className="sticky top-0 z-30 flex items-center gap-3 bg-white/55 px-4 py-3 backdrop-blur-md sm:px-6 lg:bg-transparent lg:px-8 lg:py-5 lg:backdrop-blur-none">
@@ -179,32 +175,6 @@ function TopBar({ onOpenSettings, onOpenSprite }: { onOpenSettings: () => void; 
         >
           <PixelIcon name={generation.mode === 'grok' ? 'sparkle' : 'flask'} size={10} /> {generation.mode === 'grok' ? generation.label : 'LLM REQUIRED'}
         </span>
-        <button
-          onClick={onOpenSprite}
-          className="grid h-10 w-10 place-items-center rounded-full bg-white/70 text-ink-soft hover:text-violet"
-          aria-label="Sprite settings"
-        >
-          <PixelIcon name="loop" size={17} />
-        </button>
-        <button
-          onClick={onOpenSettings}
-          className="grid h-10 w-10 place-items-center rounded-full bg-white/70 text-ink-soft hover:text-violet"
-          aria-label="LLM settings"
-        >
-          <PixelIcon name="gear" size={17} />
-        </button>
-        <button
-          onClick={() => go({ name: 'profile' })}
-          className="relative grid h-10 w-10 place-items-center rounded-full bg-white/70 text-ink-soft hover:text-violet"
-          aria-label={`Achievements${recent ? `, ${recent} new` : ''}`}
-        >
-          <PixelIcon name="trophy" size={17} />
-          {recent > 0 && (
-            <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-pink px-1 text-[11px] font-black text-white ring-2 ring-white">
-              {recent}
-            </span>
-          )}
-        </button>
         <button
           onClick={() => go({ name: 'profile' })}
           className="pixel-corners grid h-10 w-10 place-items-center bg-gradient-to-br from-peach to-pink font-pixel text-lg text-white"
@@ -221,9 +191,9 @@ function BottomNav() {
   const { state, go } = useStore()
   const current = activeNav(state.route)
   return (
-    <nav className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-3xl border border-white bg-white/90 p-1.5 shadow-[0_12px_30px_-10px_rgba(91,61,216,0.4)] backdrop-blur-xl lg:hidden" aria-label="Main">
-      {NAV.map((n) => {
-        const on = current === n.name
+    <nav className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-6 rounded-3xl border border-white bg-white/90 p-1.5 shadow-[0_12px_30px_-10px_rgba(91,61,216,0.4)] backdrop-blur-xl lg:hidden" aria-label="Main">
+      {[...NAV, { name: 'settings' as const, label: 'Settings', icon: 'gear' as const }].map((n) => {
+        const on = n.name === 'settings' ? state.route.name === 'settings' : current === n.name
         return (
           <button
             key={n.name}
@@ -267,21 +237,17 @@ function Toasts() {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [spriteOpen, setSpriteOpen] = useState(false)
   return (
     <div className="relative flex min-h-screen">
       <PixelBackdrop />
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <TopBar onOpenSettings={() => setSettingsOpen(true)} onOpenSprite={() => setSpriteOpen(true)} />
+        <TopBar />
         <main className="flex-1 px-4 pb-28 sm:px-6 lg:px-8 lg:pb-10">{children}</main>
       </div>
       <BottomNav />
       <Toasts />
       <ClickSparks />
-      <LlmSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <SpriteSettings open={spriteOpen} onClose={() => setSpriteOpen(false)} />
     </div>
   )
 }

@@ -7,6 +7,12 @@ import cheer from '../assets/mascot/cheer.webp'
 import laptop from '../assets/mascot/laptop.webp'
 import coffee from '../assets/mascot/coffee.webp'
 import walk from '../assets/mascot/walk.webp'
+import wave1 from '../assets/mascot/wave-1.webp'
+import wave2 from '../assets/mascot/wave-2.webp'
+import walk1 from '../assets/mascot/walk-1.webp'
+import walk2 from '../assets/mascot/walk-2.webp'
+import explain1 from '../assets/mascot/explain-1.webp'
+import cheer1 from '../assets/mascot/cheer-1.webp'
 import { useOptionalStore } from '../state/store'
 import type { Decision, Outcome } from '../lib/types'
 import PixelIcon from './PixelIcon'
@@ -21,6 +27,15 @@ export interface Topic {
 }
 
 const POSES: Record<Pose, string> = { idle, wave, think, explain, cheer, laptop, coffee, walk }
+
+// Dedicated limb frames: hands, arms, or legs change between frames. Idle is never part of a cycle.
+const FRAME_CYCLES: Partial<Record<Pose, string[]>> = {
+  wave: [wave, wave1, wave2, wave1],
+  walk: [walk, walk1, walk2, walk1],
+  explain: [explain, explain1],
+  cheer: [cheer, cheer1],
+}
+const FRAME_MS: Partial<Record<Pose, number>> = { wave: 260, walk: 200, explain: 280, cheer: 240 }
 
 // Weighted random idle routine for ambient mode: mostly working, with coffee breaks and strolls.
 const ROUTINE: { pose: Pose; weight: number; ms: [number, number] }[] = [
@@ -83,7 +98,7 @@ export default function Mascot({
   topics,
   dialogSide = 'top',
   ambient = false,
-  walkRange = 0,
+  walkRange: _walkRange = 0,
   reaction = null,
 }: {
   message?: string
@@ -119,10 +134,16 @@ export default function Mascot({
   const timers = useRef<number[]>([])
   const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms))
   const [act, setAct] = useState<{ pose: Pose; ms: number } | null>(ambient ? { pose: 'laptop', ms: 6000 } : null)
-  const [walkX, setWalkX] = useState(0)
-  const [facing, setFacing] = useState<1 | -1>(1)
+  const [frame, setFrame] = useState(0)
 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
+  useEffect(() => {
+    for (const src of Object.values(FRAME_CYCLES).flat()) {
+      const img = new Image()
+      img.src = src
+    }
+  }, [])
 
   useEffect(() => {
     if (greet) later(() => setGesture((g) => (g === 'wave' ? null : g)), 2200)
@@ -153,11 +174,6 @@ export default function Mascot({
   // Ambient routine: schedule the next random action; pause while chatting.
   useEffect(() => {
     if (!ambient || open || !act) return
-    if (act.pose === 'walk' && walkRange > 0) {
-      const target = Math.round((Math.random() * 2 - 1) * walkRange)
-      setFacing(target >= walkX ? 1 : -1)
-      setWalkX(target)
-    }
     const t = window.setTimeout(() => {
       const next = pickAction(act.pose)
       setAct({ pose: next.pose, ms: next.ms[0] + Math.random() * (next.ms[1] - next.ms[0]) })
@@ -178,6 +194,16 @@ export default function Mascot({
     if (answer && !talking) later(() => setGesture((g) => (g === answer.pose ? null : g)), 1600)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [talking])
+
+  const pose: Pose = gesture ?? (reaction ? REACTION_POSE[reaction] : undefined) ?? (open ? undefined : act?.pose) ?? poseProp ?? moodPose[mood]
+  const frames = FRAME_CYCLES[pose]
+
+  useEffect(() => {
+    setFrame(0)
+    if (!frames || frames.length < 2) return
+    const id = window.setInterval(() => setFrame((n) => n + 1), FRAME_MS[pose] ?? 240)
+    return () => clearInterval(id)
+  }, [pose, frames])
 
   if (!mascotOn) return null
 
@@ -229,33 +255,24 @@ export default function Mascot({
     later(() => setGesture((g) => (g === 'wave' ? null : g)), 1200)
   }
 
-  const pose: Pose = gesture ?? (reaction ? REACTION_POSE[reaction] : undefined) ?? (open ? undefined : act?.pose) ?? poseProp ?? moodPose[mood]
-  const walking = pose === 'walk'
   const list = [...(topics ?? []), ...DEFAULT_TOPICS].slice(0, 4)
   const rotY = tilt.x + lean * 18
   const anim = talking
     ? 'animate-talk'
     : reaction
       ? REACTION_ANIM[reaction]
-      : pose === 'wave'
-        ? 'animate-wave'
-        : pose === 'cheer'
-          ? 'animate-float'
-          : pose === 'walk'
-            ? 'animate-step'
-            : pose === 'laptop'
-              ? 'animate-type'
-              : pose === 'coffee'
-                ? 'animate-sip'
-                : mood === 'concerned'
-                  ? 'animate-wiggle'
-                  : 'animate-breathe'
+      : frames
+        ? ''
+        : pose === 'laptop'
+          ? 'animate-type'
+          : pose === 'coffee'
+            ? 'animate-sip'
+            : mood === 'concerned'
+              ? 'animate-wiggle'
+              : 'animate-breathe'
 
   const figure = (
-    <div
-      className="relative shrink-0"
-      style={{ width: size, transform: `translateX(${walkX}px)`, transition: `transform ${walking ? act?.ms ?? 3000 : 600}ms linear` }}
-    >
+    <div className="relative shrink-0" style={{ width: size }}>
       <button
         ref={ref}
         type="button"
@@ -269,12 +286,15 @@ export default function Mascot({
           transition: 'transform .25s ease-out',
         }}
       >
-        <div className="w-full transition-transform duration-300" style={{ transform: walking && facing < 0 ? 'scaleX(-1)' : undefined }}>
+        <div className="w-full">
         <div className={`relative w-full origin-bottom transition-transform duration-200 group-hover:scale-[1.04] group-active:scale-y-90 ${anim}`} style={{ aspectRatio: '560 / 620' }}>
-          {(Object.keys(POSES) as Pose[]).map((p) => (
+          {(Object.keys(POSES) as Pose[]).map((p) => {
+            const cycle = FRAME_CYCLES[p]
+            const src = p === pose && cycle ? cycle[frame % cycle.length] : POSES[p]
+            return (
             <img
               key={p}
-              src={POSES[p]}
+              src={src}
               alt=""
               draggable={false}
               className="absolute inset-0 h-full w-full select-none transition-opacity duration-200"
@@ -288,7 +308,8 @@ export default function Mascot({
                     : 'drop-shadow(0 12px 12px rgba(91,61,216,0.22))',
               }}
             />
-          ))}
+            )
+          })}
           <span className="mascot-antenna left-[18%] top-[8%]" aria-hidden />
           <span className="mascot-antenna right-[18%] top-[8%]" style={{ animationDelay: '0.4s' }} aria-hidden />
           {pose === 'coffee' && <Steam />}

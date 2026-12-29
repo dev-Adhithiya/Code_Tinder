@@ -10,9 +10,11 @@ import {
   type SpriteSettingsView,
 } from '../api/client'
 import PixelIcon from '../components/PixelIcon'
-import { Button, Chip, ProviderBadge, SectionTitle } from '../components/ui'
+import { Button, Chip, ProviderBadge, SectionTitle, toneSoft } from '../components/ui'
 import { PROVIDERS } from '../lib/providers'
 import type { Provider } from '../lib/types'
+import { useStore } from '../state/store'
+import { ACHIEVEMENTS } from '../lib/achievements'
 
 const inputClass = 'w-full rounded-2xl bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-violet'
 
@@ -27,6 +29,8 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 export default function Settings() {
+  const { state } = useStore()
+  const unlocked = ACHIEVEMENTS.filter((a) => state.achievements[a.id]).length
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div>
@@ -38,6 +42,31 @@ export default function Settings() {
       <LlmCard />
       <SpriteCard />
       <RepoCards />
+      <section>
+        <SectionTitle eyebrow="RETRO TROPHY CASE" title="Achievements" />
+        <p className="mb-4 text-sm text-ink-soft">
+          {unlocked}/{ACHIEVEMENTS.length} achievements unlocked
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {ACHIEVEMENTS.map((a) => {
+            const at = state.achievements[a.id]
+            return (
+              <div key={a.id} className={`soft-card relative overflow-hidden rounded-[26px] p-5 ${at ? '' : 'opacity-60 grayscale'}`}>
+                <div className="flex items-center gap-4">
+                  <span className={`grid h-16 w-16 place-items-center rounded-2xl ${at ? toneSoft[a.tone] : 'bg-lav-100 text-ink-faint'}`}>
+                    <PixelIcon name={at ? a.icon : 'lock'} size={30} />
+                  </span>
+                  <div>
+                    <div className="font-black">{a.title}</div>
+                    <div className="text-sm text-ink-soft">{a.description}</div>
+                  </div>
+                </div>
+                <div className="mt-3 font-pixel text-xs text-ink-faint">{at ? `UNLOCKED ${new Date(at).toLocaleDateString()}` : 'LOCKED'}</div>
+              </div>
+            )
+          })}
+        </div>
+      </section>
     </div>
   )
 }
@@ -378,7 +407,6 @@ function SpriteCard() {
 
 function RepoCards() {
   const [connections, setConnections] = useState<Partial<Record<Provider, RepoConnectionView | null>>>({})
-  const [routesMissing, setRoutesMissing] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -390,13 +418,8 @@ function RepoCards() {
           if (item) next[item.provider] = item
         })
         setConnections(next)
-        setRoutesMissing(false)
       })
       .catch((err) => {
-        if (err instanceof ApiError && err.status === 404) {
-          setRoutesMissing(true)
-          return
-        }
         setError(err instanceof ApiError ? err.message : 'Could not load repository connections')
       })
   }, [])
@@ -404,14 +427,9 @@ function RepoCards() {
   return (
     <section className="space-y-4">
       <SectionTitle eyebrow="REPOSITORIES" title="GitHub, GitLab, and Bitbucket" />
-      {routesMissing && (
-        <p className="rounded-2xl bg-sun-soft px-4 py-3 text-sm font-bold text-sun-deep">
-          Repository connection routes are not registered yet. The fields below call the client methods; the fallback/provider agent owns the HTTP routes.
-        </p>
-      )}
       {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
       {PROVIDERS.map((provider) => (
-        <RepoCard key={provider.id} provider={provider.id} connection={connections[provider.id] ?? null} routesMissing={routesMissing} />
+        <RepoCard key={provider.id} provider={provider.id} connection={connections[provider.id] ?? null} />
       ))}
     </section>
   )
@@ -420,11 +438,9 @@ function RepoCards() {
 function RepoCard({
   provider,
   connection,
-  routesMissing,
 }: {
   provider: Provider
   connection: RepoConnectionView | null
-  routesMissing: boolean
 }) {
   const meta = PROVIDERS.find((item) => item.id === provider)!
   const [url, setUrl] = useState(connection?.url ?? '')
@@ -465,11 +481,7 @@ function RepoCard({
       setClearToken(false)
       setNotice(`${meta.name} connection saved.`)
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        setError('Repository connection routes are owned by the fallback/provider agent and are not available on this branch yet.')
-      } else {
-        setError(err instanceof ApiError || err instanceof Error ? err.message : `Could not save ${meta.name}`)
-      }
+      setError(err instanceof ApiError || err instanceof Error ? err.message : `Could not save ${meta.name}`)
     } finally {
       setBusy(false)
     }
@@ -495,7 +507,7 @@ function RepoCard({
             className={inputClass}
           />
         </Field>
-        <Field label="Access token" hint={routesMissing ? 'Saved through the repository connection client once the routes exist.' : 'Leave blank to keep the current token.'}>
+        <Field label="Access token" hint="Leave blank to keep the current token.">
           <input
             value={token}
             onChange={(e) => setToken(e.target.value)}
