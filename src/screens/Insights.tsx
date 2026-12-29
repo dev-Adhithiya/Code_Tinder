@@ -33,7 +33,7 @@ export default function Insights() {
         </Ring>
         <div className="flex-1 text-center sm:text-left">
           <h1 className="text-[34px] font-black tracking-tight text-[#1d1848]">
-            Your coding taste
+            TraceMemory
           </h1>
           <p className="mt-1 text-ink-soft">
             The approaches you reach for, and what you've shipped.

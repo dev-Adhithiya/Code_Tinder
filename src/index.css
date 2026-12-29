@@ -365,6 +365,7 @@
     .sky-cloud,
     .sky-spark,
     .home-mascot-cloud,
+    .home-mascot-wrap,
     .home-mascot-body,
     .home-mascot-eyes,
     .home-mascot-hands,
@@ -425,21 +426,54 @@
       4px 4px 0 rgba(123, 92, 245, 0.18);
   }
   .sky-stage {
-    background: linear-gradient(180deg, #b7c6fd 0%, #cfc6fb 34%, #f0ccec 68%, #f6e3f6 100%);
+    background: linear-gradient(180deg, #b7c7fb 0%, #c9c4fb 28%, #e8c8f4 58%, #f3d4f0 78%, #f6e3f6 100%);
   }
   .sky-wash {
     position: absolute;
     inset: 0;
     background:
       radial-gradient(720px 420px at 8% 0%, rgba(255, 255, 255, 0.28), transparent 60%),
-      radial-gradient(560px 360px at 86% 18%, rgba(255, 214, 186, 0.42), transparent 64%),
-      radial-gradient(900px 380px at 50% 100%, rgba(255, 255, 255, 0.28), transparent 58%);
+      radial-gradient(620px 380px at 84% 16%, rgba(255, 214, 186, 0.48), transparent 64%),
+      radial-gradient(900px 380px at 50% 100%, rgba(255, 255, 255, 0.32), transparent 58%);
   }
   .sky-sun {
     position: absolute;
-    top: 16%;
-    right: 5.5%;
+    top: 13.5%;
+    right: 6.2%;
     animation: breathe 7s ease-in-out infinite;
+  }
+  .home-shipping {
+    background: linear-gradient(90deg, #8b4de0 0%, #b44de0 48%, #d456c8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .home-card-project {
+    background: linear-gradient(165deg, #8b5cf6 0%, #9b5cf0 38%, #d46ae8 72%, #f08adf 100%);
+    box-shadow: 0 18px 28px -16px rgba(124, 58, 237, 0.72);
+  }
+  .home-card-issue {
+    background: linear-gradient(165deg, #2ad4c4 0%, #22c3d0 42%, #3aa4f0 100%);
+    box-shadow: 0 18px 28px -16px rgba(14, 116, 144, 0.7);
+  }
+  .home-card-code {
+    background: linear-gradient(165deg, #ffb14a 0%, #ff9a3c 46%, #ffc14d 100%);
+    box-shadow: 0 18px 28px -16px rgba(194, 110, 20, 0.62);
+  }
+  .home-mascot-wrap {
+    display: inline-flex;
+    filter: drop-shadow(0 10px 12px rgba(91, 61, 216, 0.16));
+  }
+  .home-hero-mascot {
+    margin-bottom: -6px;
+  }
+  @media (min-width: 1024px) {
+    .home-shell {
+      padding-top: 2px;
+    }
+    .home-card {
+      min-height: 252px;
+    }
   }
   @media (max-width: 1023px) {
     .sky-sun {
@@ -498,8 +532,11 @@
   .home-mascot-cloud {
     animation: cloud-bob 3.6s ease-in-out infinite;
   }
-  .home-mascot-body {
+  .home-mascot-wrap {
     animation: mascot-bob 3.6s ease-in-out infinite;
+  }
+  .home-mascot-body {
+    animation: none;
   }
   .home-mascot-eyes {
     transform-box: fill-box;

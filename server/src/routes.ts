@@ -18,8 +18,10 @@ import { rateLimit } from "./rateLimit.ts";
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from "./validate.ts";
 import type { Decision, Shipment, ValidationReport } from "../../src/lib/types.ts";
 import {
+  identifyAccount,
   isRepoProvider,
   listIssues,
+  listRepos,
   lookupRepo,
   pushFile,
   type RepoProvider,
@@ -369,6 +371,43 @@ export function registerRoutes(router: Router, domain: Domain) {
     if (connected.private && !token)
       throw unauthorized("Save a provider token before reading a private repository");
     return { repo: connected };
+  });
+
+  router.post("/api/repos/:provider/account", async (ctx) => {
+    if (!rateLimit(`repos-account:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany();
+    const provider = requireRepoProvider(ctx.params.provider);
+    const body = asObject(ctx.body ?? {});
+    const current = getConnection(ctx.userId!, provider);
+    if (body.clearToken === true) {
+      if (current?.fullName) return { connection: saveProviderToken(ctx.userId!, provider, null), account: current.account };
+      deleteConnection(ctx.userId!, provider);
+      return { connection: null, account: "" };
+    }
+    const incoming = optionalStr(body.token, "token", 500);
+    const token = incoming || current?.token || null;
+    if (!token) throw badRequest("token is required");
+    const account = await identifyAccount(provider, token);
+    const connection = saveConnection(ctx.userId!, {
+      provider,
+      account,
+      fullName: current?.fullName || "",
+      defaultBranch: current?.defaultBranch || "main",
+      language: current?.language || "Unknown",
+      url: current?.url || "",
+      token,
+      keepToken: false,
+    });
+    return { connection, account };
+  });
+
+  router.get("/api/repos/:provider/list", async (ctx) => {
+    if (!rateLimit(`repos-list:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
+    const provider = requireRepoProvider(ctx.params.provider);
+    const token = getConnection(ctx.userId!, provider)?.token || null;
+    const label = provider === "github" ? "GitHub" : provider === "gitlab" ? "GitLab" : "Bitbucket";
+    if (!token)
+      throw badRequest(`Save a ${label} access token in Settings before listing repositories`);
+    return { repos: await listRepos(provider, token) };
   });
 
   router.get("/api/repos/:provider/issues", async (ctx) => {

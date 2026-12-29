@@ -16,7 +16,7 @@ const NAV: { name: Route["name"]; label: string; icon: IconName }[] = [
 function NavGlyph({ name, className = "" }: { name: IconName | "gear"; className?: string }) {
   const common = {
     viewBox: "0 0 24 24",
-    className: `h-[18px] w-[18px] ${className}`,
+    className: `h-[17px] w-[17px] ${className}`,
     fill: "none",
     stroke: "currentColor",
     strokeWidth: 1.8,
@@ -124,13 +124,13 @@ export function PixelHeart({ px = 3.4, className = "" }: { px?: number; classNam
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="group flex items-center gap-3">
+    <div className="group flex items-center gap-2.5">
       <PixelHeart
-        px={compact ? 2.6 : 2.8}
+        px={compact ? 2.5 : 2.55}
         className="transition-transform group-hover:scale-110 group-hover:animate-heartbeat"
       />
       <div
-        className={`font-logo font-bold leading-[0.92] tracking-tight text-[#1d1848] ${compact ? "text-[19px]" : "text-[22px]"}`}
+        className={`font-logo font-bold leading-[0.92] tracking-tight text-[#1f1a56] ${compact ? "text-[18px]" : "text-[20px]"}`}
       >
         Code
         <br />
@@ -147,14 +147,13 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
   const active = state.sessionOrder
     .map((id) => state.sessions[id])
     .find((s) => s?.status === "active" || s?.status === "paused");
-  const toggle = onToggle;
 
   return (
     <aside
-      className={`sticky top-0 z-20 hidden h-screen shrink-0 flex-col lg:flex ${collapsed ? "w-[92px] px-2.5 py-3" : "w-[188px] px-3 py-3"}`}
+      className={`sticky top-0 z-20 hidden h-screen shrink-0 flex-col lg:flex ${collapsed ? "w-[88px] px-2 py-3" : "w-[176px] px-2.5 py-3"}`}
     >
       <div
-        className={`flex min-h-[calc(100vh-1.5rem)] w-full flex-col rounded-[26px] border border-white/60 bg-white/45 py-4 shadow-[0_16px_36px_-24px_rgba(91,61,216,0.28)] backdrop-blur-xl ${
+        className={`flex min-h-[calc(100vh-1.5rem)] w-full flex-col rounded-[28px] border border-white/70 bg-[rgba(244,238,255,0.62)] py-4 shadow-[0_18px_40px_-26px_rgba(91,61,216,0.35)] backdrop-blur-xl ${
           collapsed ? "px-2" : "px-2.5"
         }`}
       >
@@ -163,15 +162,15 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
         >
           <button
             onClick={() => go({ name: "home" })}
-            className={collapsed ? "" : "px-1.5 text-left"}
+            className={collapsed ? "" : "px-1 text-left"}
             aria-label="Code Tinder home"
           >
-            {collapsed ? <PixelHeart px={2.4} /> : <Logo />}
+            {collapsed ? <PixelHeart px={2.3} /> : <Logo />}
           </button>
           <button
             type="button"
-            onClick={toggle}
-            className="grid h-7 w-7 place-items-center rounded-full bg-white/70 text-[#7b74a8] hover:text-violet"
+            onClick={onToggle}
+            className="grid h-7 w-7 place-items-center rounded-full bg-white/80 text-[#8b84b0] shadow-[0_4px_10px_-8px_rgba(70,50,140,0.5)] hover:text-violet"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
           >
@@ -191,7 +190,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
             </svg>
           </button>
         </div>
-        <nav className="flex w-full flex-col gap-0.5" aria-label="Main">
+        <nav className="flex w-full flex-col gap-[6px]" aria-label="Main">
           {NAV.map((n) => {
             const on = current === n.name;
             return (
@@ -201,11 +200,11 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
                 aria-current={on ? "page" : undefined}
                 title={n.label}
                 aria-label={n.label}
-                className={`flex h-10 items-center rounded-full text-[14px] font-bold transition ${
+                className={`flex h-[36px] items-center rounded-full text-[13.5px] font-bold transition ${
                   collapsed ? "w-full justify-center px-0" : "gap-2.5 px-3"
-                } ${on ? "bg-[#7b5cf5] text-white shadow-[0_8px_16px_-10px_rgba(90,61,216,0.95)]" : "text-[#6d6794] hover:bg-white/50 hover:text-[#1d1848]"}`}
+                } ${on ? "bg-[#7b5cf5] text-white shadow-[0_10px_18px_-10px_rgba(90,61,216,0.95)]" : "text-[#6d6794] hover:bg-white/55 hover:text-[#1f1a56]"}`}
               >
-                <NavGlyph name={n.icon} />
+                <NavGlyph name={n.icon} className={on ? "text-white" : ""} />
                 {!collapsed && n.label}
               </button>
             );
@@ -217,10 +216,10 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
               onClick={() =>
                 go({ name: "session", sessionId: active.id, stage: defaultStage(active) })
               }
-              className={`flex w-full items-center rounded-2xl bg-white/55 text-left transition hover:-translate-y-0.5 ${collapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-2"}`}
+              className={`flex w-full items-center rounded-[16px] bg-white/70 text-left shadow-[0_8px_16px_-14px_rgba(91,61,216,0.45)] transition hover:-translate-y-0.5 ${collapsed ? "justify-center p-2" : "gap-2 px-2 py-2"}`}
               title={`${active.status === "paused" ? "Paused" : "Resume"} #${active.number}`}
             >
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#fff4d2] text-[#e0a325]">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-[#fff4d2] text-[#e0a325]">
                 <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
                   <path
                     d="M4 8.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V10a1.5 1.5 0 0 0-1.5-1.5H12L10 6.5H5.5A1.5 1.5 0 0 0 4 8.5Z"
@@ -233,16 +232,16 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
               </span>
               {!collapsed && (
                 <span className="min-w-0 flex-1">
-                  <span className="block whitespace-nowrap text-[13px] font-black text-[#1d1848]">
+                  <span className="block whitespace-nowrap text-[12.5px] font-black text-[#1f1a56]">
                     {active.status === "paused" ? "Paused" : "Resume"} #{active.number}
                   </span>
-                  <span className="block truncate text-[11px] text-[#9a93c0]">
+                  <span className="block truncate text-[10.5px] font-semibold text-[#9a93c0]">
                     Round {latestRound(active).index + 1}
                   </span>
                 </span>
               )}
               {!collapsed && (
-                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-[#9a93c0]" aria-hidden>
+                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-[#b7b0d4]" aria-hidden>
                   <path
                     d="M6 3.5 10.5 8 6 12.5"
                     fill="none"
@@ -260,9 +259,9 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
             aria-current={settingsOn ? "page" : undefined}
             title="Settings"
             aria-label="Settings"
-            className={`flex h-10 items-center rounded-full text-[14px] font-bold transition ${
+            className={`flex h-[36px] items-center rounded-full text-[13.5px] font-bold transition ${
               collapsed ? "w-full justify-center px-0" : "gap-2.5 px-3"
-            } ${settingsOn ? "bg-[#7b5cf5] text-white shadow-[0_8px_16px_-10px_rgba(90,61,216,0.95)]" : "text-[#6d6794] hover:bg-white/50 hover:text-[#1d1848]"}`}
+            } ${settingsOn ? "bg-[#7b5cf5] text-white shadow-[0_10px_18px_-10px_rgba(90,61,216,0.95)]" : "text-[#6d6794] hover:bg-white/55 hover:text-[#1f1a56]"}`}
           >
             <NavGlyph name="gear" />
             {!collapsed && "Settings"}
@@ -277,13 +276,13 @@ function TopBar() {
   const { state, go } = useStore();
   const generation = useGenerationMode();
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 bg-white/55 px-4 py-3 backdrop-blur-md sm:px-6 lg:bg-transparent lg:px-5 lg:py-3 lg:backdrop-blur-none">
+    <header className="sticky top-0 z-30 flex items-center gap-3 bg-white/40 px-4 py-3 backdrop-blur-md sm:px-6 lg:bg-transparent lg:px-4 lg:pt-4 lg:pb-1 lg:backdrop-blur-none">
       <button onClick={() => go({ name: "home" })} className="lg:hidden" aria-label="Home">
         <Logo compact />
       </button>
       <div className="ml-auto flex items-center gap-2">
         <span
-          className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-extrabold shadow-sm sm:flex ${generation.mode === "grok" ? "bg-white/80 text-violet-deep" : "bg-[#fff6dc] text-[#c4922a]"}`}
+          className={`hidden items-center gap-1.5 rounded-full px-3 py-[6px] text-[11px] font-extrabold tracking-wide shadow-[0_8px_16px_-12px_rgba(160,120,20,0.45)] sm:flex ${generation.mode === "grok" ? "bg-white/85 text-violet-deep" : "bg-[#fff6d4] text-[#c4922a]"}`}
           title={
             generation.mode === "grok"
               ? "Implementations are generated by the configured LLM."
@@ -298,7 +297,7 @@ function TopBar() {
           className="grid h-9 w-9 place-items-center rounded-[12px] bg-white font-black text-[#7b5cf5] shadow-[0_8px_16px_-10px_rgba(90,61,216,0.35)]"
           aria-label="Profile"
         >
-          {state.settings.name.slice(0, 1)}
+          {state.settings.name.slice(0, 1).toUpperCase()}
         </button>
       </div>
     </header>
@@ -374,7 +373,9 @@ function Toasts() {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
+  const { state } = useStore();
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
+  const isHome = state.route.name === "home";
   const toggle = () => {
     setCollapsed((value) => {
       const next = !value;
@@ -393,12 +394,16 @@ export default function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("ct-collapse-sidebar", onCollapse);
   }, []);
   return (
-    <div className="relative flex min-h-screen">
+    <div className={`relative flex min-h-screen ${isHome ? "home-layout" : ""}`}>
       <PixelBackdrop />
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main className="flex-1 px-4 pb-36 sm:px-6 lg:px-5 lg:pb-6">{children}</main>
+        <main
+          className={`flex-1 px-4 pb-36 sm:px-6 lg:px-4 lg:pb-5 ${isHome ? "lg:pt-1" : ""}`}
+        >
+          {children}
+        </main>
       </div>
       <BottomNav />
       <Toasts />

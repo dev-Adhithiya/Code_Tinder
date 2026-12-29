@@ -4,7 +4,6 @@ import RefMascot from "../components/RefMascot";
 import { Button, SectionTitle } from "../components/ui";
 import { api } from "../api/client";
 import TasteMemory from "../components/TasteMemory";
-import RepoConnections from "../components/RepoConnections";
 
 export default function Profile() {
   const { state, dispatch, reload, go } = useStore();
@@ -47,15 +46,6 @@ export default function Profile() {
       <TasteMemory compact />
 
       <section className="soft-card rounded-[28px] p-5">
-        <SectionTitle title="Repositories" />
-        <p className="mb-4 text-sm text-ink-soft">
-          Connect a public repository by URL. Add a provider token when you need private reads or
-          pushes.
-        </p>
-        <RepoConnections />
-      </section>
-
-      <section className="soft-card rounded-[28px] p-5">
         <SectionTitle title="Settings" />
         <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/80 p-4">
           <div>
@@ -84,8 +74,8 @@ export default function Profile() {
             <div className="text-sm text-ink-soft">
               Account, challenges, sessions, decisions, saved implementations and versions are
               stored on the server. Generation uses the configured LLM provider when an API key is
-              saved. Validation runs on Sprite. Repositories connect through GitHub, GitLab, or
-              Bitbucket.
+              saved. Validation runs on Sprite. GitHub, GitLab, and Bitbucket accounts connect in
+              Settings.
             </div>
           </div>
           <div className="flex gap-2">

@@ -127,7 +127,7 @@ export class MemoryEngine {
 
   private requirePinecone() {
     if (!pineconeConfigured()) {
-      throw new HttpError(503, "PINECONE_NOT_CONFIGURED", "Add a Pinecone API key, index, and environment before using taste memory");
+      throw new HttpError(503, "PINECONE_NOT_CONFIGURED", "Add a Pinecone API key, index, and environment before using TraceMemory");
     }
   }
 
@@ -406,7 +406,7 @@ export class MemoryEngine {
     language?: string | null,
   ): TasteMatch {
     if (!context.matchedMemoryCount) {
-      return { score: 50, reason: "No taste memory yet", matchedMemoryCount: 0 };
+      return { score: 50, reason: "No TraceMemory yet", matchedMemoryCount: 0 };
     }
     const signals = extractTasteSignals({
       title: candidate.title,
@@ -449,12 +449,12 @@ export class MemoryEngine {
     const matchedPreferred = signals.traits.filter((trait) => preferred.has(trait)).slice(0, 3);
     const matchedAvoided = signals.traits.filter((trait) => avoided.has(trait)).slice(0, 2);
     const reason = matchedPreferred.length
-      ? `Matches ${matchedPreferred.join(", ")} from your taste memory`
+      ? `Matches ${matchedPreferred.join(", ")} from your TraceMemory`
       : matchedAvoided.length
         ? `Overlaps avoided traits: ${matchedAvoided.join(", ")}`
         : context.positive[0]
-          ? `Compared with ${context.matchedMemoryCount} taste memories`
-          : "Scored against stored taste memories";
+          ? `Compared with ${context.matchedMemoryCount} TraceMemory entries`
+          : "Scored against stored TraceMemory";
     return { score, reason, matchedMemoryCount: context.matchedMemoryCount };
   }
 }

@@ -145,7 +145,7 @@ export default function Swipe({ session }: { session: Session }) {
                 {current.origin === "user" && <Chip tone="mint">Submitted</Chip>}
                 {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
                   <Chip tone={current.tasteMatch.score >= 60 ? "mint" : "lav"}>
-                    Taste {current.tasteMatch.score}
+                    TraceMemory {current.tasteMatch.score}
                   </Chip>
                 )}
                 {current.latestValidation && (
@@ -209,7 +209,7 @@ export default function Swipe({ session }: { session: Session }) {
                 : hint === "reject"
                   ? "Passing on this one?"
                   : current.tasteMatch && current.tasteMatch.score >= 60
-                    ? "This one matches your taste!"
+                    ? "This one matches your TraceMemory!"
                     : "Tap me for help!"
           }
           topics={[

@@ -27,7 +27,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
 
   useEffect(() => {
     void load().catch((err) =>
-      setError(err instanceof ApiError ? err.message : "Could not load taste memory"),
+      setError(err instanceof ApiError ? err.message : "Could not load TraceMemory"),
     );
   }, []);
 
@@ -41,7 +41,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
       setDescription("");
       setCode("");
       await load();
-      setNotice("Past PR saved to taste memory.");
+      setNotice("Past PR saved to TraceMemory.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save that PR");
     } finally {
@@ -55,7 +55,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
     <section className="soft-card scroll-mt-24 rounded-[28px] p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 font-black">
-          <PixelIcon name="sparkle" size={15} className="text-violet" /> Taste memory
+          <PixelIcon name="sparkle" size={15} className="text-violet" /> TraceMemory
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={profile?.backendMode === "pinecone" ? "violet" : "mint"}>{backendLabel}</Chip>
@@ -68,7 +68,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
         </div>
       </div>
       <p className="text-sm text-ink-soft">
-        Swipes, validation verdicts, and past PRs teach Code Tinder your coding taste. Generation
+        Swipes, validation verdicts, and past PRs teach TraceMemory your coding style. Generation
         uses this memory on the next session.
       </p>
 
@@ -119,7 +119,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
             void ingest();
           }}
         >
-          <div className="font-black">Add Past PR / Code Taste</div>
+          <div className="font-black">Add past PR to TraceMemory</div>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -159,7 +159,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
             type="submit"
             disabled={busy || title.trim().length < 3 || `${description}${code}`.trim().length < 8}
           >
-            {busy ? "Saving…" : "Save to taste memory"}
+            {busy ? "Saving…" : "Save to TraceMemory"}
           </Button>
         </form>
       )}
@@ -177,7 +177,7 @@ export default function TasteMemory({ compact = false }: { compact?: boolean }) 
                 size="sm"
                 icon="trash"
                 onClick={async () => {
-                  if (!confirm("Clear all taste memories for this account?")) return;
+                  if (!confirm("Clear all TraceMemory entries for this account?")) return;
                   await api.resetMemory();
                   await load();
                 }}

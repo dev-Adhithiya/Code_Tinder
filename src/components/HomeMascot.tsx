@@ -1,24 +1,26 @@
 import mascotRef from "../assets/home/mascot-ref.png";
 
-/** Reference robot artwork, kept at its native size and animated as a live figure. */
+/** Reference robot on its cloud, bobbing as a live figure. */
 export default function HomeMascot({
-  size = 160,
+  size = 156,
   className = "",
 }: {
   size?: number;
   className?: string;
 }) {
-  const width = Math.min(182, Math.round(size * 1.05));
+  const width = Math.round(size * (182 / 156));
   return (
-    <img
-      src={mascotRef}
-      alt=""
-      draggable={false}
-      width={182}
-      height={174}
-      className={`home-mascot home-mascot-body object-contain ${className}`}
-      style={{ width, height: "auto" }}
-      aria-hidden
-    />
+    <span className={`home-mascot-wrap ${className}`}>
+      <img
+        src={mascotRef}
+        alt=""
+        draggable={false}
+        width={182}
+        height={174}
+        className="home-mascot object-contain"
+        style={{ width, height: "auto" }}
+        aria-hidden
+      />
+    </span>
   );
 }

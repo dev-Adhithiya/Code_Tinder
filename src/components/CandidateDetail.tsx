@@ -69,7 +69,7 @@ export default function CandidateDetail() {
                 report && <OutcomeBadge outcome={report.outcome} size="sm" />
               )}
               {c.tasteMatch && c.tasteMatch.matchedMemoryCount > 0 && (
-                <Chip tone="mint">Taste {c.tasteMatch.score}</Chip>
+                <Chip tone="mint">TraceMemory {c.tasteMatch.score}</Chip>
               )}
             </div>
             <h2 className="text-2xl font-black tracking-tight">{c.title}</h2>

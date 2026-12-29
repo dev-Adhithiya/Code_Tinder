@@ -135,43 +135,55 @@ const SPARKLES = [
   { x: "8%", y: "74%", c: "#ff9fbd" },
 ];
 
-function SoftCloud({ className = "", width = 180 }: { className?: string; width?: number }) {
+function SoftCloud({
+  className = "",
+  width = 180,
+  tone = "white",
+}: {
+  className?: string;
+  width?: number;
+  tone?: "white" | "pink" | "lav";
+}) {
+  const fill = tone === "pink" ? "#ffe8f6" : tone === "lav" ? "#f4eeff" : "#ffffff";
+  const shade = tone === "pink" ? "#ffd4ee" : tone === "lav" ? "#e6dcff" : "#f3eeff";
   return (
     <svg viewBox="0 0 180 78" width={width} height={width * 0.43} className={className} aria-hidden>
-      <ellipse cx="48" cy="48" rx="34" ry="22" fill="#ffffff" />
-      <ellipse cx="86" cy="36" rx="40" ry="28" fill="#ffffff" />
-      <ellipse cx="128" cy="48" rx="36" ry="22" fill="#f7f2ff" />
-      <ellipse cx="78" cy="56" rx="58" ry="16" fill="#ffffff" />
-      <ellipse cx="92" cy="30" rx="22" ry="14" fill="#ffffff" opacity="0.9" />
+      <ellipse cx="50" cy="50" rx="36" ry="22" fill={shade} />
+      <ellipse cx="88" cy="38" rx="42" ry="28" fill={fill} />
+      <ellipse cx="130" cy="50" rx="36" ry="22" fill={fill} />
+      <ellipse cx="80" cy="56" rx="60" ry="16" fill={fill} />
+      <ellipse cx="96" cy="30" rx="24" ry="14" fill="#ffffff" opacity="0.92" />
+      <ellipse cx="58" cy="40" rx="18" ry="12" fill="#ffffff" opacity="0.7" />
     </svg>
   );
 }
 
 function SoftSun({ compact = false }: { compact?: boolean }) {
-  const size = compact ? 52 : 168;
+  const size = compact ? 56 : 176;
   return (
-    <svg viewBox="0 0 168 168" width={size} height={size} aria-hidden>
+    <svg viewBox="0 0 176 176" width={size} height={size} aria-hidden>
       <defs>
         <radialGradient id="sun-glow" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#fff8d8" />
-          <stop offset="62%" stopColor="#ffe7a8" stopOpacity="0.55" />
+          <stop offset="58%" stopColor="#ffe7a8" stopOpacity="0.5" />
           <stop offset="100%" stopColor="#ffd98a" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="sun-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fffbe8" />
-          <stop offset="55%" stopColor="#fff3c4" />
-          <stop offset="100%" stopColor="#ffe7a0" />
+          <stop offset="0%" stopColor="#fffdf0" />
+          <stop offset="48%" stopColor="#fff4c8" />
+          <stop offset="100%" stopColor="#ffe39a" />
         </linearGradient>
         <clipPath id="sun-clip">
-          <circle cx="84" cy="84" r="52" />
+          <circle cx="88" cy="88" r="54" />
         </clipPath>
       </defs>
-      <circle cx="84" cy="84" r="80" fill="url(#sun-glow)" />
-      <circle cx="84" cy="84" r="52" fill="url(#sun-body)" />
+      <circle cx="88" cy="88" r="84" fill="url(#sun-glow)" />
+      <circle cx="88" cy="88" r="54" fill="url(#sun-body)" />
       <g clipPath="url(#sun-clip)">
-        <rect x="24" y="78" width="120" height="3" fill="#fff" opacity="0.7" />
-        <rect x="24" y="88" width="120" height="3" fill="#fff6d2" opacity="0.85" />
-        <rect x="24" y="98" width="120" height="2.5" fill="#f3d48a" opacity="0.45" />
+        <rect x="22" y="78" width="132" height="3.2" fill="#fff" opacity="0.72" />
+        <rect x="22" y="88" width="132" height="3.2" fill="#fff6d2" opacity="0.88" />
+        <rect x="22" y="98" width="132" height="2.8" fill="#f3d48a" opacity="0.5" />
+        <rect x="22" y="107" width="132" height="2.2" fill="#f0cc78" opacity="0.28" />
       </g>
     </svg>
   );
@@ -203,17 +215,17 @@ export function PixelBackdrop() {
       <div className="sky-sun">
         <SoftSun compact={compact} />
       </div>
-      <div className="sky-cloud sky-cloud-a absolute top-[7%] left-[46%] opacity-95">
-        <SoftCloud width={compact ? 90 : 150} />
+      <div className="sky-cloud sky-cloud-a absolute top-[6%] left-[48%] opacity-95">
+        <SoftCloud width={compact ? 90 : 148} />
       </div>
-      <div className="sky-cloud sky-cloud-b absolute top-[18%] left-[16%] opacity-90">
-        <SoftCloud width={compact ? 100 : 170} />
+      <div className="sky-cloud sky-cloud-b absolute top-[16%] left-[14%] opacity-90">
+        <SoftCloud width={compact ? 110 : 188} tone="lav" />
       </div>
-      <div className="sky-cloud sky-cloud-c absolute top-[22%] right-[1%] z-[1]">
-        <SoftCloud width={compact ? 130 : 230} />
+      <div className="sky-cloud sky-cloud-c absolute top-[20%] right-[-1%] z-[1]">
+        <SoftCloud width={compact ? 140 : 248} />
       </div>
-      <div className="sky-cloud sky-cloud-d absolute top-[34%] right-[8%] opacity-90">
-        <SoftCloud width={compact ? 80 : 140} />
+      <div className="sky-cloud sky-cloud-d absolute top-[32%] right-[6%] opacity-90">
+        <SoftCloud width={compact ? 86 : 150} tone="pink" />
       </div>
       {[
         ["18%", "12%", "0s"],
@@ -230,19 +242,19 @@ export function PixelBackdrop() {
       ))}
       <div className="absolute inset-x-0 bottom-0 h-40">
         <div className="sky-cloud sky-cloud-bank absolute -bottom-3 -left-10">
-          <SoftCloud width={compact ? 200 : 320} />
+          <SoftCloud width={compact ? 200 : 330} tone="lav" />
         </div>
         <div className="sky-cloud sky-cloud-bank-slow absolute -bottom-8 left-[18%]">
-          <SoftCloud width={compact ? 190 : 300} />
+          <SoftCloud width={compact ? 190 : 310} tone="pink" />
         </div>
         <div className="sky-cloud sky-cloud-bank absolute -bottom-2 left-[40%]">
-          <SoftCloud width={compact ? 200 : 330} />
+          <SoftCloud width={compact ? 200 : 340} />
         </div>
         <div className="sky-cloud sky-cloud-bank-slow absolute -bottom-7 right-[12%]">
-          <SoftCloud width={compact ? 190 : 310} />
+          <SoftCloud width={compact ? 190 : 320} tone="pink" />
         </div>
         <div className="sky-cloud sky-cloud-bank absolute -right-12 -bottom-3">
-          <SoftCloud width={compact ? 180 : 280} />
+          <SoftCloud width={compact ? 180 : 290} tone="lav" />
         </div>
       </div>
     </div>

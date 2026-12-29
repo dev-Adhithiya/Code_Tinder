@@ -96,12 +96,18 @@ export const api = {
   repo: (provider: string) => request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`),
   saveRepoToken: (provider: string, body: { token?: string; clearToken?: boolean }) =>
     request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`, { method: 'PUT', body: JSON.stringify(body) }),
+  connectAccount: (provider: string, body: { token?: string; clearToken?: boolean }) =>
+    request<{ connection: RepoConnectionView | null; account: string }>(`/api/repos/${provider}/account`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   saveRepoConnection: (provider: string, body: { repo: string; token?: string }) =>
     request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`, { method: 'PUT', body: JSON.stringify(body) }),
   connectRepo: (provider: string, body: { repo: string; token?: string }) =>
     request<{ connection: RepoConnectionView | null; repo: ConnectedRepoView }>(`/api/repos/${provider}/connect`, { method: 'POST', body: JSON.stringify(body) }),
   lookupRepo: (provider: string, repo: string) =>
     request<{ repo: ConnectedRepoView }>(`/api/repos/${provider}/lookup`, { method: 'POST', body: JSON.stringify({ repo }) }),
+  listRepos: (provider: string) => request<{ repos: ConnectedRepoView[] }>(`/api/repos/${provider}/list`),
   repoIssues: (provider: string, repo?: string) =>
     request<{ repo: ConnectedRepoView; connection: RepoConnectionView | null; issues: RepoIssueView[] }>(`/api/repos/${provider}/issues${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`),
   disconnectRepo: (provider: string) => request<{ ok: boolean; provider: string }>(`/api/repos/${provider}`, { method: 'DELETE' }),

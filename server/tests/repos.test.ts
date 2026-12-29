@@ -321,4 +321,314 @@ describe('repository provider routes', () => {
     delete process.env.PINECONE_API_KEY
     delete process.env.PINECONE_HOST
   })
+
+  it('lists connected-account repositories from real provider APIs and surfaces provider errors', async () => {
+    let mode:
+      | 'github-list'
+      | 'github-401'
+      | 'github-403'
+      | 'gitlab-list'
+      | 'gitlab-401'
+      | 'bitbucket-list'
+      | 'bitbucket-401'
+      | 'bitbucket-fallback'
+      | 'bitbucket-repo-403' = 'github-list'
+    const githubPages: string[] = []
+
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      const headers = new Headers(init?.headers)
+      if (url.includes('api.github.com/user/repos')) {
+        if (mode === 'github-401') {
+          return new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401, headers: { 'content-type': 'application/json' } })
+        }
+        if (mode === 'github-403') {
+          return new Response(JSON.stringify({ message: 'Resource not accessible by personal access token' }), {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        githubPages.push(url)
+        expect(headers.get('Authorization')).toBe('Bearer ghp_list_token')
+        if (!url.includes('page=2')) {
+          return new Response(
+            JSON.stringify([
+              {
+                full_name: 'octocat/hello',
+                default_branch: 'main',
+                language: 'TypeScript',
+                html_url: 'https://github.com/octocat/hello',
+                private: false,
+                owner: { login: 'octocat' },
+              },
+            ]),
+            {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+                link: '<https://api.github.com/user/repos?per_page=100&page=2>; rel="next"',
+              },
+            },
+          )
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              full_name: 'octocat/secret',
+              default_branch: 'main',
+              language: 'Go',
+              html_url: 'https://github.com/octocat/secret',
+              private: true,
+              owner: { login: 'octocat' },
+            },
+          ]),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (url.includes('gitlab.com/api/v4/projects?membership=true')) {
+        if (mode === 'gitlab-401') {
+          return new Response(JSON.stringify({ message: 'invalid_token' }), { status: 401, headers: { 'content-type': 'application/json' } })
+        }
+        expect(headers.get('PRIVATE-TOKEN')).toBe('glpat-list')
+        const page = new URL(url).searchParams.get('page')
+        if (page === '2') {
+          return new Response(
+            JSON.stringify([
+              {
+                path_with_namespace: 'group/second',
+                default_branch: 'main',
+                web_url: 'https://gitlab.com/group/second',
+                visibility: 'private',
+                namespace: { full_path: 'group' },
+              },
+            ]),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+        return new Response(
+          JSON.stringify([
+            {
+              path_with_namespace: 'group/first',
+              default_branch: 'main',
+              web_url: 'https://gitlab.com/group/first',
+              visibility: 'public',
+              namespace: { full_path: 'group' },
+            },
+          ]),
+          { status: 200, headers: { 'content-type': 'application/json', 'x-next-page': '2' } },
+        )
+      }
+      if (url.includes('api.bitbucket.org')) {
+        if (mode === 'bitbucket-401') {
+          return new Response(JSON.stringify({ error: { message: 'Token is invalid' } }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (mode === 'bitbucket-fallback' && url.includes('/2.0/user/workspaces')) {
+          return new Response(JSON.stringify({ error: { message: 'Not found' } }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (mode === 'bitbucket-fallback' && url.includes('/2.0/workspaces?role=member')) {
+          return new Response(JSON.stringify({ values: [{ slug: 'alt-ws' }] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (mode === 'bitbucket-fallback' && url.includes('/2.0/repositories/alt-ws')) {
+          return new Response(
+            JSON.stringify({
+              values: [
+                {
+                  full_name: 'alt-ws/service',
+                  is_private: false,
+                  language: 'python',
+                  mainbranch: { name: 'main' },
+                  workspace: { slug: 'alt-ws' },
+                  links: { html: { href: 'https://bitbucket.org/alt-ws/service' } },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+        if (mode === 'bitbucket-repo-403' && url.includes('/2.0/user/workspaces')) {
+          return new Response(JSON.stringify({ values: [{ slug: 'team' }] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (mode === 'bitbucket-repo-403' && url.includes('/2.0/repositories/team')) {
+          return new Response(JSON.stringify({ error: { message: 'Repository access denied' } }), {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('/2.0/user/workspaces')) {
+          return new Response(JSON.stringify({ values: [{ slug: 'team' }], next: null }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        if (url.includes('/2.0/repositories/team')) {
+          return new Response(
+            JSON.stringify({
+              values: [
+                {
+                  full_name: 'team/app',
+                  is_private: true,
+                  language: 'javascript',
+                  mainbranch: { name: 'main' },
+                  workspace: { slug: 'team' },
+                  links: { html: { href: 'https://bitbucket.org/team/app' } },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
+      }
+      return originalFetch(input, init)
+    }
+
+    const user = new Client(base)
+    await register(user, 'list-repos@example.com')
+    expect((await user.get('/api/repos/github/list')).status).toBe(400)
+    expect((await user.get('/api/repos/github/list')).data.error.message).toMatch(/Settings/)
+
+    await user.put('/api/repos/github', { token: 'ghp_list_token' })
+    const github = await user.get('/api/repos/github/list')
+    expect(github.status).toBe(200)
+    expect(github.data.repos).toEqual([
+      expect.objectContaining({ fullName: 'octocat/hello', private: false }),
+      expect.objectContaining({ fullName: 'octocat/secret', private: true, language: 'Go' }),
+    ])
+    expect(githubPages.some((url) => url.includes('page=2'))).toBe(true)
+    expect(JSON.stringify(github.data)).not.toContain('ghp_list_token')
+
+    mode = 'github-401'
+    await user.put('/api/repos/github', { token: 'ghp_bad_token' })
+    const github401 = await user.get('/api/repos/github/list')
+    expect(github401.status).toBe(401)
+    expect(github401.data.error.message).toBe('GitHub: Bad credentials')
+
+    mode = 'github-403'
+    await user.put('/api/repos/github', { token: 'ghp_forbidden' })
+    const github403 = await user.get('/api/repos/github/list')
+    expect(github403.status).toBe(403)
+    expect(github403.data.error.message).toBe('GitHub: Resource not accessible by personal access token')
+
+    mode = 'gitlab-list'
+    await user.put('/api/repos/gitlab', { token: 'glpat-list' })
+    const gitlab = await user.get('/api/repos/gitlab/list')
+    expect(gitlab.status).toBe(200)
+    expect(gitlab.data.repos.map((repo: { fullName: string }) => repo.fullName)).toEqual(['group/first', 'group/second'])
+    expect(gitlab.data.repos[1].private).toBe(true)
+
+    mode = 'gitlab-401'
+    await user.put('/api/repos/gitlab', { token: 'glpat-fail' })
+    const gitlab401 = await user.get('/api/repos/gitlab/list')
+    expect(gitlab401.status).toBe(401)
+    expect(gitlab401.data.error.message).toBe('GitLab: invalid_token')
+
+    mode = 'bitbucket-list'
+    await user.put('/api/repos/bitbucket', { token: 'bb_list_token' })
+    const bitbucket = await user.get('/api/repos/bitbucket/list')
+    expect(bitbucket.status).toBe(200)
+    expect(bitbucket.data.repos).toEqual([expect.objectContaining({ fullName: 'team/app', private: true, account: 'team' })])
+
+    mode = 'bitbucket-401'
+    const bitbucket401 = await user.get('/api/repos/bitbucket/list')
+    expect(bitbucket401.status).toBe(401)
+    expect(bitbucket401.data.error.message).toBe('Bitbucket: Token is invalid')
+    expect(bitbucket401.data.repos).toBeUndefined()
+
+    mode = 'bitbucket-fallback'
+    const bitbucketFallback = await user.get('/api/repos/bitbucket/list')
+    expect(bitbucketFallback.status).toBe(200)
+    expect(bitbucketFallback.data.repos[0].fullName).toBe('alt-ws/service')
+
+    mode = 'bitbucket-repo-403'
+    const bitbucket403 = await user.get('/api/repos/bitbucket/list')
+    expect(bitbucket403.status).toBe(403)
+    expect(bitbucket403.data.error.message).toBe('Bitbucket: Repository access denied')
+    expect(bitbucket403.data.repos).toBeUndefined()
+  })
+
+  it('identifies a provider account from a real token check and stores no repository', async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const headers = new Headers(init?.headers)
+      const auth = headers.get('authorization') || ''
+      if (auth.includes('ghp_wrong_token')) {
+        return new Response(JSON.stringify({ message: 'Bad credentials' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url === 'https://api.github.com/user') {
+        return new Response(JSON.stringify({ login: 'octocat' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url === 'https://gitlab.com/api/v4/user') {
+        return new Response(JSON.stringify({ username: 'gitlab-user' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url === 'https://api.bitbucket.org/2.0/user') {
+        return new Response(JSON.stringify({ username: 'bitbucket-user' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return originalFetch(input, init)
+    }) as typeof fetch
+
+    const user = new Client(base)
+    await register(user, 'accounts@example.com')
+    expect((await new Client(base).post('/api/repos/github/account', { token: 'ghp_account_token' })).status).toBe(401)
+
+    const denied = await user.post('/api/repos/github/account', { token: 'ghp_wrong_token' })
+    expect(denied.status).toBe(401)
+    expect(denied.data.error.message).toMatch(/GitHub/)
+    expect((await user.get('/api/repos/github')).data.connection).toBeNull()
+
+    const github = await user.post('/api/repos/github/account', { token: 'ghp_account_token' })
+    expect(github.status).toBe(200)
+    expect(github.data.account).toBe('octocat')
+    expect(github.data.connection.account).toBe('octocat')
+    expect(github.data.connection.hasToken).toBe(true)
+    expect(github.data.connection.fullName).toBe('')
+    expect(github.data.connection.tokenPreview).toBe('••••oken')
+    expect(JSON.stringify(github.data)).not.toContain('ghp_account_token')
+
+    const gitlab = await user.post('/api/repos/gitlab/account', { token: 'glpat_account_token' })
+    expect(gitlab.status).toBe(200)
+    expect(gitlab.data.account).toBe('gitlab-user')
+
+    const bitbucket = await user.post('/api/repos/bitbucket/account', { token: 'bb_account_token' })
+    expect(bitbucket.status).toBe(200)
+    expect(bitbucket.data.account).toBe('bitbucket-user')
+
+    const listed = await user.get('/api/repos')
+    expect(listed.data.connections.map((item: { account?: string } | null) => item?.account)).toEqual([
+      'octocat',
+      'gitlab-user',
+      'bitbucket-user',
+    ])
+
+    const tokenOnly = await user.put('/api/repos/github', { token: 'ghp_legacy_token_value' })
+    expect(tokenOnly.status).toBe(200)
+    expect(tokenOnly.data.connection.hasToken).toBe(true)
+    expect(tokenOnly.data.connection.account).toBe('octocat')
+
+    const cleared = await user.post('/api/repos/github/account', { clearToken: true })
+    expect(cleared.status).toBe(200)
+    expect(cleared.data.connection).toBeNull()
+  })
 })

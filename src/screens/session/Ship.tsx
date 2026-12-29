@@ -26,7 +26,6 @@ export default function Ship({ session, initialPick }: { session: Session; initi
   const [provider, setProvider] = useState<Provider>(ch.repo?.provider ?? "github");
   const [connections, setConnections] = useState<Array<RepoConnectionView | null>>([]);
   const [repo, setRepo] = useState(ch.repo?.fullName ?? "");
-  const [token, setToken] = useState("");
 
   useEffect(() => {
     void api
@@ -65,14 +64,13 @@ export default function Ship({ session, initialPick }: { session: Session; initi
     setBusy(true);
     setError("");
     try {
-      const saved = await api.saveRepoConnection(provider, { repo, token: token || undefined });
+      const saved = await api.saveRepoConnection(provider, { repo });
       setConnections((current) => {
         const next = current.length ? [...current] : PROVIDERS.map(() => null);
         const index = PROVIDERS.findIndex((item) => item.id === provider);
         next[index] = saved.connection;
         return next;
       });
-      setToken("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the repository connection");
     } finally {
@@ -170,40 +168,33 @@ export default function Ship({ session, initialPick }: { session: Session; initi
             ))}
           </div>
           <p className="text-sm text-ink-soft">
-            {selected?.fullName
-              ? `${PROVIDERS.find((item) => item.id === provider)?.name} is connected to ${selected.fullName}${selected.hasToken ? "" : ". Save an access token before pushing."}`
-              : `Save a ${PROVIDERS.find((item) => item.id === provider)?.name} repository and access token to push.`}
+            {selected?.hasToken
+              ? `${PROVIDERS.find((item) => item.id === provider)?.name} is connected${selected.fullName ? ` to ${selected.fullName}` : ""}.`
+              : `Connect ${PROVIDERS.find((item) => item.id === provider)?.name} in Settings before pushing.`}
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-bold text-ink-soft">
-              Repository
-              <input
-                value={repo}
-                onChange={(e) => setRepo(e.target.value)}
-                placeholder="owner/repository"
-                className="mt-1 w-full rounded-2xl bg-white/80 px-3 py-2 font-mono text-sm text-ink outline-none"
-              />
-            </label>
-            <label className="text-sm font-bold text-ink-soft">
-              Access token
-              <input
-                type="password"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder={
-                  selected?.hasToken ? selected.tokenPreview || "Saved token" : "Write token"
-                }
-                className="mt-1 w-full rounded-2xl bg-white/80 px-3 py-2 font-mono text-sm text-ink outline-none"
-              />
-            </label>
-          </div>
-          <Button
-            variant="soft"
-            disabled={busy || !repo.trim()}
-            onClick={() => void saveConnection()}
-          >
-            {busy ? "Working…" : "Save connection"}
-          </Button>
+          {!selected?.hasToken && (
+            <Button variant="soft" icon="gear" onClick={() => go({ name: "settings" })}>
+              Open Settings
+            </Button>
+          )}
+          <label className="text-sm font-bold text-ink-soft">
+            Repository
+            <input
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+              placeholder="owner/repository"
+              className="mt-1 w-full rounded-2xl bg-white/80 px-3 py-2 font-mono text-sm text-ink outline-none"
+            />
+          </label>
+          {selected?.hasToken ? (
+            <Button
+              variant="soft"
+              disabled={busy || !repo.trim()}
+              onClick={() => void saveConnection()}
+            >
+              {busy ? "Working…" : "Save repository"}
+            </Button>
+          ) : null}
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-3">

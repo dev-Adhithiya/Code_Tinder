@@ -1,4 +1,4 @@
-import { badRequest, HttpError, notFound, unauthorized } from '../errors.ts'
+import { badRequest, forbidden, HttpError, notFound, unauthorized } from '../errors.ts'
 
 export type RepoProvider = 'github' | 'gitlab' | 'bitbucket'
 
@@ -35,10 +35,18 @@ export function isRepoProvider(value: unknown): value is RepoProvider {
 }
 
 function providerError(status: number, message: string) {
-  if (status === 401 || status === 403) return unauthorized(message)
+  if (status === 401) return unauthorized(message)
+  if (status === 403) return forbidden(message)
   if (status === 404) return notFound(message)
   return new HttpError(502, 'PROVIDER_ERROR', message)
 }
+
+function providerLabel(provider: RepoProvider) {
+  return provider === 'github' ? 'GitHub' : provider === 'gitlab' ? 'GitLab' : 'Bitbucket'
+}
+
+const LIST_PAGE_SIZE = 100
+const LIST_MAX_PAGES = 20
 
 function providerDetail(data: unknown, label: string) {
   if (data && typeof data === 'object') {
@@ -53,7 +61,7 @@ function providerDetail(data: unknown, label: string) {
   return `${label} request failed`
 }
 
-async function providerFetch(url: string, init: RequestInit, label: string) {
+async function providerRequest(url: string, init: RequestInit, label: string) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 15000)
   try {
@@ -70,13 +78,18 @@ async function providerFetch(url: string, init: RequestInit, label: string) {
     if (!res.ok) {
       throw providerError(res.status, `${label}: ${providerDetail(data, label)}`)
     }
-    return data
+    return { data, headers: res.headers }
   } catch (err) {
     if (err instanceof HttpError) throw err
     throw new HttpError(502, 'PROVIDER_ERROR', `${label} could not be reached`)
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function providerFetch(url: string, init: RequestInit, label: string) {
+  const { data } = await providerRequest(url, init, label)
+  return data
 }
 
 async function providerFetchOrNull(url: string, init: RequestInit, label: string) {
@@ -90,6 +103,11 @@ async function providerFetchOrNull(url: string, init: RequestInit, label: string
 
 function requireIssueList(data: unknown, label: string): unknown[] {
   if (!Array.isArray(data)) throw new HttpError(502, 'PROVIDER_ERROR', `${label}: issues response was not a list`)
+  return data
+}
+
+function requireRepoList(data: unknown, label: string): unknown[] {
+  if (!Array.isArray(data)) throw new HttpError(502, 'PROVIDER_ERROR', `${label}: repositories response was not a list`)
   return data
 }
 
@@ -251,6 +269,171 @@ export async function listIssues(provider: RepoProvider, fullName: string, token
   })
 }
 
+function nextUrl(raw: string | null | undefined, hostname: string) {
+  if (!raw) return null
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'https:' || url.hostname !== hostname) return null
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
+function githubNextUrl(header: string | null) {
+  if (!header) return null
+  for (const part of header.split(',')) {
+    const match = part.match(/<([^>]+)>\s*;\s*rel="?next"?/i)
+    if (match) return nextUrl(match[1], 'api.github.com')
+  }
+  return null
+}
+
+function mapListedGithubRepo(item: unknown): ConnectedRepo | null {
+  if (!item || typeof item !== 'object') return null
+  const data = item as Record<string, unknown>
+  const fullName = String(data.full_name || '')
+  if (!fullName.includes('/')) return null
+  const owner = data.owner && typeof data.owner === 'object' ? String((data.owner as { login?: string }).login || fullName.split('/')[0]) : fullName.split('/')[0]
+  return {
+    provider: 'github',
+    account: owner,
+    fullName,
+    defaultBranch: String(data.default_branch || 'main'),
+    language: String(data.language || 'Unknown'),
+    url: String(data.html_url || `https://github.com/${fullName}`),
+    private: Boolean(data.private),
+  }
+}
+
+function mapListedGitlabRepo(item: unknown): ConnectedRepo | null {
+  if (!item || typeof item !== 'object') return null
+  const data = item as Record<string, unknown>
+  const fullName = String(data.path_with_namespace || '')
+  if (!fullName.includes('/')) return null
+  const namespace = data.namespace && typeof data.namespace === 'object' ? String((data.namespace as { full_path?: string }).full_path || fullName.split('/').slice(0, -1).join('/')) : fullName.split('/').slice(0, -1).join('/')
+  return {
+    provider: 'gitlab',
+    account: namespace,
+    fullName,
+    defaultBranch: String(data.default_branch || 'main'),
+    language: 'Unknown',
+    url: String(data.web_url || `https://gitlab.com/${fullName}`),
+    private: data.visibility !== 'public',
+  }
+}
+
+function mapListedBitbucketRepo(item: unknown): ConnectedRepo | null {
+  if (!item || typeof item !== 'object') return null
+  const data = item as Record<string, unknown>
+  const fullName = String(data.full_name || '')
+  if (!fullName.includes('/')) return null
+  const workspace = data.workspace && typeof data.workspace === 'object' ? String((data.workspace as { slug?: string }).slug || fullName.split('/')[0]) : fullName.split('/')[0]
+  const main = data.mainbranch && typeof data.mainbranch === 'object' ? String((data.mainbranch as { name?: string }).name || 'main') : 'main'
+  const links = data.links && typeof data.links === 'object' ? (data.links as { html?: { href?: string } }) : null
+  return {
+    provider: 'bitbucket',
+    account: workspace,
+    fullName,
+    defaultBranch: main,
+    language: String(data.language || 'Unknown'),
+    url: String(links?.html?.href || `https://bitbucket.org/${fullName}`),
+    private: Boolean(data.is_private),
+  }
+}
+
+async function listGithubRepos(token: string): Promise<ConnectedRepo[]> {
+  const repos: ConnectedRepo[] = []
+  let url: string | null = `https://api.github.com/user/repos?per_page=${LIST_PAGE_SIZE}`
+  for (let page = 0; url && page < LIST_MAX_PAGES; page++) {
+    const { data, headers } = await providerRequest(url, { headers: githubHeaders(token) }, 'GitHub')
+    for (const item of requireRepoList(data, 'GitHub')) {
+      const mapped = mapListedGithubRepo(item)
+      if (mapped) repos.push(mapped)
+    }
+    url = githubNextUrl(headers.get('link'))
+  }
+  return repos
+}
+
+async function listGitlabRepos(token: string): Promise<ConnectedRepo[]> {
+  const repos: ConnectedRepo[] = []
+  let page = 1
+  while (page && page <= LIST_MAX_PAGES) {
+    const { data, headers } = await providerRequest(
+      `https://gitlab.com/api/v4/projects?membership=true&per_page=${LIST_PAGE_SIZE}&page=${page}`,
+      { headers: gitlabHeaders(token) },
+      'GitLab',
+    )
+    for (const item of requireRepoList(data, 'GitLab')) {
+      const mapped = mapListedGitlabRepo(item)
+      if (mapped) repos.push(mapped)
+    }
+    const next = Number(headers.get('x-next-page') || '')
+    if (!Number.isInteger(next) || next <= page) break
+    page = next
+  }
+  return repos
+}
+
+function bitbucketWorkspaceSlug(item: unknown) {
+  if (!item || typeof item !== 'object') return ''
+  const slug = (item as { slug?: unknown }).slug
+  if (typeof slug === 'string' && slug.trim()) return slug.trim()
+  const nested = (item as { workspace?: { slug?: unknown } }).workspace?.slug
+  return typeof nested === 'string' ? nested.trim() : ''
+}
+
+async function bitbucketCollection(url: string, token: string) {
+  const items: unknown[] = []
+  let next: string | null = url
+  for (let page = 0; next && page < LIST_MAX_PAGES; page++) {
+    const data = (await providerFetch(next, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as { values?: unknown; next?: unknown }
+    if (!Array.isArray(data.values)) throw new HttpError(502, 'PROVIDER_ERROR', 'Bitbucket: response was not a list')
+    items.push(...data.values)
+    next = typeof data.next === 'string' ? nextUrl(data.next, 'api.bitbucket.org') : null
+  }
+  return items
+}
+
+async function listBitbucketWorkspaces(token: string) {
+  try {
+    const items = await bitbucketCollection('https://api.bitbucket.org/2.0/user/workspaces?pagelen=100', token)
+    const slugs = items.map(bitbucketWorkspaceSlug).filter(Boolean)
+    if (items.length && !slugs.length) throw new HttpError(502, 'PROVIDER_ERROR', 'Bitbucket: workspaces response was missing slugs')
+    return slugs
+  } catch (first) {
+    try {
+      const items = await bitbucketCollection('https://api.bitbucket.org/2.0/workspaces?role=member&pagelen=100', token)
+      const slugs = items.map(bitbucketWorkspaceSlug).filter(Boolean)
+      if (items.length && !slugs.length) throw new HttpError(502, 'PROVIDER_ERROR', 'Bitbucket: workspaces response was missing slugs')
+      return slugs
+    } catch (second) {
+      throw second instanceof HttpError ? second : first
+    }
+  }
+}
+
+async function listBitbucketRepos(token: string): Promise<ConnectedRepo[]> {
+  const workspaces = await listBitbucketWorkspaces(token)
+  const repos: ConnectedRepo[] = []
+  for (const workspace of workspaces) {
+    const items = await bitbucketCollection(`https://api.bitbucket.org/2.0/repositories/${encodeURIComponent(workspace)}?pagelen=100`, token)
+    for (const item of items) {
+      const mapped = mapListedBitbucketRepo(item)
+      if (mapped) repos.push(mapped)
+    }
+  }
+  return repos
+}
+
+export async function listRepos(provider: RepoProvider, token: string): Promise<ConnectedRepo[]> {
+  if (!token.trim()) throw unauthorized(`Save a ${providerLabel(provider)} access token in Settings before listing repositories`)
+  if (provider === 'github') return listGithubRepos(token)
+  if (provider === 'gitlab') return listGitlabRepos(token)
+  return listBitbucketRepos(token)
+}
+
 export async function pushFile(input: {
   provider: RepoProvider
   fullName: string
@@ -388,4 +571,24 @@ export async function githubViewer(token: string) {
   const data = (await providerFetch('https://api.github.com/user', { headers: githubHeaders(token) }, 'GitHub')) as { login?: string }
   if (!data.login) throw unauthorized('GitHub token did not identify an account')
   return data.login
+}
+
+export async function identifyAccount(provider: RepoProvider, token: string) {
+  if (!token) throw unauthorized('Save a provider token before identifying the account')
+  if (provider === 'github') return githubViewer(token)
+  if (provider === 'gitlab') {
+    const data = (await providerFetch('https://gitlab.com/api/v4/user', { headers: gitlabHeaders(token) }, 'GitLab')) as {
+      username?: string
+    }
+    if (!data.username) throw unauthorized('GitLab token did not identify an account')
+    return data.username
+  }
+  const data = (await providerFetch('https://api.bitbucket.org/2.0/user', { headers: bitbucketHeaders(token) }, 'Bitbucket')) as {
+    username?: string
+    nickname?: string
+    display_name?: string
+  }
+  const account = data.username || data.nickname || data.display_name
+  if (!account) throw unauthorized('Bitbucket token did not identify an account')
+  return account
 }

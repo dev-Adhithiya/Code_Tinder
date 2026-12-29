@@ -98,7 +98,7 @@ export function judgementPatterns(list: Entry[]): JudgementPattern[] {
     out.push({
       tone: 'mint',
       title: `${likedSurvived.length} liked implementation${likedSurvived.length > 1 ? 's' : ''} survived`,
-      detail: 'Your taste and the tests agreed on these. Survival covers tested cases only.',
+      detail: 'TraceMemory and the tests agreed on these. Survival covers tested cases only.',
     })
   if (unclear.length)
     out.push({

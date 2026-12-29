@@ -72,7 +72,7 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
                   {
                     label: "Can I import a repo?",
                     answer:
-                      "Connect GitHub, GitLab, or Bitbucket, then pick a real issue from that repository.",
+                      "Connect GitHub, GitLab, or Bitbucket in Settings, then pick a repository and a real issue.",
                   },
                 ]
         }
@@ -194,61 +194,99 @@ function ProjectForm() {
 
 function PrWizard() {
   const create = useCreate();
+  const { go } = useStore();
   const [provider, setProvider] = useState<Provider>("github");
   const [repoInput, setRepoInput] = useState("");
-  const [token, setToken] = useState("");
   const [connection, setConnection] = useState<RepoConnectionView | null>(null);
+  const [repos, setRepos] = useState<ConnectedRepoView[]>([]);
   const [repo, setRepo] = useState<ConnectedRepoView | null>(null);
   const [issues, setIssues] = useState<RepoIssueView[]>([]);
   const [issue, setIssue] = useState<RepoIssueView | null>(null);
   const [language, setLanguage] = useState<Language>("typescript");
   const [busy, setBusy] = useState(false);
+  const [listing, setListing] = useState(true);
   const [error, setError] = useState("");
+  const connected = Boolean(connection?.hasToken);
+  const providerName = PROVIDERS.find((item) => item.id === provider)?.name ?? provider;
 
-  useEffect(() => {
+  const loadIssues = async (fullName: string) => {
+    const listed = await api.repoIssues(provider, fullName);
+    setIssues(listed.issues);
+    setIssue(listed.issues[0] ?? null);
+  };
+
+  const selectRepo = async (next: ConnectedRepoView) => {
+    setBusy(true);
     setError("");
-    setRepo(null);
+    setRepo(next);
     setIssues([]);
     setIssue(null);
-    void api
-      .repo(provider)
-      .then((res) => {
+    try {
+      const connectedRepo = await api.connectRepo(provider, { repo: next.fullName });
+      setConnection(connectedRepo.connection);
+      setRepo(connectedRepo.repo);
+      const reported = connectedRepo.repo.language.toLowerCase();
+      if ((LANGUAGES as string[]).includes(reported)) setLanguage(reported as Language);
+      await loadIssues(connectedRepo.repo.fullName);
+    } catch (err) {
+      setIssues([]);
+      setIssue(null);
+      setError(err instanceof ApiError ? err.message : "Could not load that repository");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    setError("");
+    setRepo(null);
+    setRepos([]);
+    setIssues([]);
+    setIssue(null);
+    setRepoInput("");
+    setListing(true);
+    void (async () => {
+      try {
+        const res = await api.repo(provider);
+        if (cancelled) return;
         setConnection(res.connection);
-        if (res.connection?.fullName) setRepoInput(res.connection.fullName);
-      })
-      .catch((err) =>
-        setError(err instanceof ApiError ? err.message : "Could not load the saved connection"),
-      );
+        if (!res.connection?.hasToken) {
+          setListing(false);
+          return;
+        }
+        const listed = await api.listRepos(provider);
+        if (cancelled) return;
+        setRepos(listed.repos);
+      } catch (err) {
+        if (cancelled) return;
+        setRepos([]);
+        setError(err instanceof ApiError ? err.message : "Could not list repositories");
+      } finally {
+        if (!cancelled) setListing(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [provider]);
 
-  const connect = async () => {
-    if (!repoInput.trim() || busy) return;
+  const loadPublicRepo = async () => {
+    if (!repoInput.trim() || busy || connected) return;
     setBusy(true);
     setError("");
     try {
-      if (token.trim()) await api.saveRepoToken(provider, { token: token.trim() });
-      const connected = await api.connectRepo(provider, {
-        repo: repoInput.trim(),
-        token: token.trim() || undefined,
-      });
-      setConnection(connected.connection);
-      setRepo(connected.repo);
-      setToken("");
-      const reported = connected.repo.language.toLowerCase();
+      const connectedRepo = await api.connectRepo(provider, { repo: repoInput.trim() });
+      setConnection(connectedRepo.connection);
+      setRepo(connectedRepo.repo);
+      const reported = connectedRepo.repo.language.toLowerCase();
       if ((LANGUAGES as string[]).includes(reported)) setLanguage(reported as Language);
-      try {
-        const listed = await api.repoIssues(provider, connected.repo.fullName);
-        setIssues(listed.issues);
-        setIssue(listed.issues[0] ?? null);
-      } catch (err) {
-        setIssues([]);
-        setIssue(null);
-        setError(
-          err instanceof ApiError ? err.message : "Could not load issues for that repository",
-        );
-      }
+      await loadIssues(connectedRepo.repo.fullName);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not connect that repository");
+      setRepo(null);
+      setIssues([]);
+      setIssue(null);
+      setError(err instanceof ApiError ? err.message : "Could not load that repository");
     } finally {
       setBusy(false);
     }
@@ -286,8 +324,7 @@ function PrWizard() {
         Fix an issue from a real repository
       </h1>
       <p className="mt-2 text-ink-soft">
-        Public repositories can be read without a token. Private repositories and publishing need a
-        saved provider token.
+        Select a repository, then an issue. Account tokens live in Settings.
       </p>
       <div className="mt-5 flex flex-wrap gap-2">
         {PROVIDERS.map((item) => (
@@ -302,37 +339,76 @@ function PrWizard() {
           </button>
         ))}
       </div>
-      {connection?.fullName && (
+      {connected && (
         <p className="mt-3 text-sm font-bold text-ink-soft">
-          Connected {connection.fullName}
-          {connection.hasToken ? ` · token ${connection.tokenPreview}` : " · no token saved"}
+          {providerName} account connected
+          {connection?.tokenPreview ? ` · token ${connection.tokenPreview}` : ""}
         </p>
       )}
-      <input
-        value={repoInput}
-        onChange={(e) => setRepoInput(e.target.value)}
-        placeholder="owner/repository or repository URL"
-        aria-label="Repository"
-        className="mt-4 w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
-      />
-      <input
-        value={token}
-        onChange={(e) => setToken(e.target.value)}
-        type="password"
-        autoComplete="off"
-        placeholder={
-          connection?.hasToken ? `Saved token ${connection.tokenPreview}` : "Optional access token"
-        }
-        aria-label="Provider access token"
-        className="mt-3 w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
-      />
-      <div className="mt-4">
-        <Button disabled={!repoInput.trim() || busy} onClick={connect}>
-          {busy ? "Connecting…" : "Connect and load issues"}
-        </Button>
-      </div>
+      {listing && (
+        <p className="mt-4 text-sm font-bold text-ink-soft">
+          {connected ? "Loading repositories…" : "Checking account connection…"}
+        </p>
+      )}
+      {!listing && !connected && (
+        <div className="mt-4 rounded-2xl bg-white/80 p-4">
+          <p className="text-sm font-bold text-ink-soft">
+            Connect {providerName} in Settings to list your repositories. Public repositories can
+            still be entered by URL without a token.
+          </p>
+          <Button className="mt-3" variant="soft" icon="gear" onClick={() => go({ name: "settings" })}>
+            Open Settings
+          </Button>
+        </div>
+      )}
+      {connected && !listing && repos.length > 0 && (
+        <div className="mt-4 space-y-2">
+          <div className="text-xs font-extrabold tracking-wide text-ink-faint">REPOSITORY</div>
+          {repos.map((item) => (
+            <button
+              key={item.fullName}
+              onClick={() => void selectRepo(item)}
+              disabled={busy}
+              className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left ${repo?.fullName === item.fullName ? "bg-violet text-white" : "bg-white/80 text-ink"}`}
+            >
+              <ProviderBadge provider={item.provider} size={18} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-black">{item.fullName}</span>
+                <span
+                  className={`mt-1 text-sm ${repo?.fullName === item.fullName ? "text-white/80" : "text-ink-soft"}`}
+                >
+                  {item.private ? "Private" : "Public"}
+                  {item.language ? ` · ${item.language}` : ""}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {connected && !listing && repos.length === 0 && !error && (
+        <p className="mt-4 text-sm font-bold text-ink-soft">
+          {providerName} returned no repositories for this account.
+        </p>
+      )}
+      {!listing && !connected && (
+        <>
+          <input
+            value={repoInput}
+            onChange={(e) => setRepoInput(e.target.value)}
+            placeholder="owner/repository or public repository URL"
+            aria-label="Public repository"
+            className="mt-4 w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
+          />
+          <div className="mt-4">
+            <Button disabled={!repoInput.trim() || busy} onClick={() => void loadPublicRepo()}>
+              {busy ? "Loading…" : "Load public repository issues"}
+            </Button>
+          </div>
+        </>
+      )}
       {issues.length > 0 && (
         <div className="mt-5 space-y-2">
+          <div className="text-xs font-extrabold tracking-wide text-ink-faint">ISSUE</div>
           {issues.map((item) => (
             <button
               key={item.number}
