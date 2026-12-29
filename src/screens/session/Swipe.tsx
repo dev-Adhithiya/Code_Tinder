@@ -155,7 +155,7 @@ export default function Swipe({ session }: { session: Session }) {
               <PixelIcon name="eye" size={16} />
             </button>
           </div>
-          <CardBody c={current} tab={tab ?? (hasPreview(current) ? 'preview' : 'code')} setTab={setTab} />
+          <CardBody c={current} tab={hasPreview(current) ? (tab ?? 'preview') : 'code'} setTab={setTab} />
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-ink-faint">
             {current.stats.map((s) => (
               <span key={s.label}>
@@ -250,22 +250,24 @@ function CardBody({ c, tab, setTab }: { c: Candidate; tab: 'preview' | 'code'; s
   const ui = hasPreview(c)
   return (
     <div className="mt-4">
-      <div className="mb-2 flex items-center gap-1" role="tablist">
-        {(['preview', 'code'] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`pixel-corners flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold capitalize transition ${tab === t ? 'bg-ink text-white' : 'bg-lav-100 text-ink-soft hover:text-ink'}`}
-          >
-            <PixelIcon name={t === 'preview' ? 'eye' : 'code'} size={11} />
-            {t === 'preview' ? 'UI preview' : 'Code'}
-            {t === 'preview' && ui && <span className="h-1.5 w-1.5 bg-mint" />}
-          </button>
-        ))}
-      </div>
-      {tab === 'preview' ? (
+      {ui && (
+        <div className="mb-2 flex items-center gap-1" role="tablist">
+          {(['preview', 'code'] as const).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`pixel-corners flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold capitalize transition ${tab === t ? 'bg-ink text-white' : 'bg-lav-100 text-ink-soft hover:text-ink'}`}
+            >
+              <PixelIcon name={t === 'preview' ? 'eye' : 'code'} size={11} />
+              {t === 'preview' ? 'UI preview' : 'Code'}
+              {t === 'preview' && <span className="h-1.5 w-1.5 bg-mint" />}
+            </button>
+          ))}
+        </div>
+      )}
+      {ui && tab === 'preview' ? (
         <PreviewFrame candidate={c} height={188} />
       ) : (
         <div className="cursor-inspect">

@@ -40,10 +40,10 @@ async function register(client: Client) {
 }
 
 describe('grok bot generation', () => {
-  it('reports fixture generation when no API key is configured', async () => {
+  it('reports unconfigured generation when no API key is configured', async () => {
     delete process.env.XAI_API_KEY
     const health = await new Client(base).get('/api/health')
-    expect(health.data.generation).toBe('fixture')
+    expect(health.data.generation).toBe('unconfigured')
   })
 
   it('persists Grok bot implementations and does not label them as fixtures', async () => {

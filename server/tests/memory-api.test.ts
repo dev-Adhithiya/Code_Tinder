@@ -96,9 +96,48 @@ describe("memory API", () => {
       sourceFilename: "alive.js",
     });
     const session = await user.post("/api/sessions", { challengeId: challenge.data.id });
+    process.env.XAI_API_KEY = "test-key";
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (!url.includes("/responses")) return originalFetch(input, init);
+      const body = JSON.parse(String(init?.body || "{}"));
+      if (body.text?.format?.name === "approach_plan") {
+        const keys = JSON.stringify(body).includes("exactly 6")
+          ? ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
+          : ["alpha", "beta", "gamma", "delta", "epsilon"];
+        return new Response(
+          JSON.stringify({
+            output_text: JSON.stringify({
+              approaches: keys.map((key) => ({
+                key,
+                title: `Approach ${key}`,
+                family: key,
+                summary: `${key} summary`,
+                difference: `${key} is different`,
+                filename: `${key}.js`,
+                tags: [key],
+              })),
+            }),
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          output_text: JSON.stringify({
+            code: 'console.log("generated")\n',
+            strengths: ["Clear"],
+            tradeoffs: ["Short"],
+            stats: [{ label: "Lines", value: "1" }],
+          }),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    };
     const generated = await user.post(`/api/sessions/${session.data.id}/generate`, {
       roundIndex: 0,
     });
+    expect(generated.status).toBe(200);
     const first = generated.data.candidates[0];
     const second = generated.data.candidates[1];
     expect(first.tasteMatch).toBeTruthy();
@@ -290,7 +329,7 @@ describe("mocked Pinecone HTTP", () => {
     expect(calls.some((call) => call.url.endsWith("/vectors/delete"))).toBe(true);
   });
 
-  it("falls back to local vectors when Pinecone returns an error", async () => {
+  it("surfaces a Pinecone error instead of falling back to local vectors", async () => {
     process.env.PINECONE_API_KEY = "pc-test-key";
     process.env.PINECONE_HOST = "taste-index.svc.pinecone.io";
     resetPineconeSettingsForTests();
@@ -312,25 +351,14 @@ describe("mocked Pinecone HTTP", () => {
     await register(user, "pinecone-fallback@example.com");
     const ingested = await user.post("/api/memory/ingest-pr", {
       title: "Fallback modular PR",
-      description: "Local vectors should still store this taste when Pinecone fails",
+      description: "Pinecone failure should be visible instead of a local substitute",
       code: "export function safe() { return 1 }",
       language: "typescript",
     });
-    expect(ingested.status).toBe(200);
+    expect(ingested.status).toBe(502);
+    expect(ingested.data.error.code).toBe("PINECONE_ERROR");
     const profile = await user.get("/api/memory/profile");
-    expect(profile.data.memoryCount).toBe(1);
+    expect(profile.data.memoryCount).toBe(0);
     expect(profile.data.backendMode).toBe("pinecone");
-
-    const challenge = await user.post("/api/challenges", {
-      kind: "project",
-      description: "A landing page for a habit tracker app",
-      language: "typescript",
-    });
-    const session = await user.post("/api/sessions", { challengeId: challenge.data.id });
-    const generated = await user.post(`/api/sessions/${session.data.id}/generate`, {
-      roundIndex: 0,
-    });
-    expect(generated.status).toBe(200);
-    expect(generated.data.candidates[0].tasteMatch.matchedMemoryCount).toBeGreaterThan(0);
   });
 });

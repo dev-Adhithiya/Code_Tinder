@@ -256,16 +256,6 @@ async function persist(action: Action, state: State) {
       await api.startValidation(action.sessionId, action.roundIndex, action.ids)
       break
     case 'REPORT':
-      if (action.report.simulated) {
-        await api.validate(action.report.candidateId).catch(async () => {
-          await fetch(`/api/implementations/${action.report.candidateId}/reports`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(action.report),
-          })
-        })
-      }
       break
     case 'UPSERT_CANDIDATE':
       break

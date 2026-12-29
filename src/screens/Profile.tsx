@@ -82,7 +82,7 @@ export default function Profile() {
             <div className="font-black">Data mode: Live persistence</div>
             <div className="text-sm text-ink-soft">
               Account, challenges, sessions, decisions, saved implementations and versions are stored on the server.
-              Generation uses the configured LLM provider when an API key is saved. Otherwise it uses labelled fixtures. Repo access, testing and PR creation still use development fixtures.
+              Generation uses the configured LLM provider when an API key is saved. Pasted code is stored and executed in the sandbox. Repository connection and pull request publishing are unavailable.
             </div>
           </div>
           <div className="flex gap-2">

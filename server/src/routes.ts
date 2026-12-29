@@ -28,7 +28,7 @@ export function registerRoutes(router: Router, domain: Domain) {
       db = 'error'
     }
     const llm = publicLlmSettings()
-    const generation = llmEnabled() ? 'grok' : 'fixture'
+    const generation = llmEnabled() ? 'grok' : 'unconfigured'
     return {
       ok: db === 'ok',
       status: db === 'ok' ? 'ready' : 'degraded',
@@ -178,7 +178,7 @@ export function registerRoutes(router: Router, domain: Domain) {
     if (!Number.isInteger(version) || version < 1) throw badRequest('version is invalid')
     return domain.restoreVersion(ctx.userId!, ctx.params.id, version)
   })
-  router.post('/api/implementations/:id/validate', (ctx) => domain.validateFixture(ctx.userId!, ctx.params.id))
+  router.post('/api/implementations/:id/validate', () => domain.validateFixture())
   router.post('/api/implementations/:id/validations', async (ctx) => {
     if (!rateLimit(`exec:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany()
     return domain.validateExecution(ctx.userId!, ctx.params.id)
@@ -188,7 +188,7 @@ export function registerRoutes(router: Router, domain: Domain) {
     const impl = domain.getImplementation(ctx.userId!, ctx.params.id)
     const report = asObject(ctx.body) as unknown as ValidationReport
     if (!report.outcome || !Array.isArray(report.tests)) throw badRequest('report is invalid')
-    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, { ...report, candidateId: impl.id, simulated: report.simulated !== false })
+    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, { ...report, candidateId: impl.id, simulated: report.simulated === true })
   })
 
   router.get('/api/saved', (ctx) => ({ saved: domain.listSaved(ctx.userId!) }))

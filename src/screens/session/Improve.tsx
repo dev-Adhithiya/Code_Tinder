@@ -60,7 +60,7 @@ export default function Improve({ session }: { session: Session }) {
         >
           Generate round {round.index + 2}
         </Button>
-        <GenerationTag grok="Grok bots will write the next round" fixture="Development fixtures" />
+        <GenerationTag grok="Grok bots will write the next round" missing="Add an LLM API key to generate the next round" />
       </div>
     </div>
   )

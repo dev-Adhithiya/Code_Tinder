@@ -32,7 +32,7 @@ async function seedImplementation(client: Client, code: string, filename: string
   const session = await client.post('/api/sessions', { challengeId: challenge.data.id })
   const generated = await client.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
   expect(generated.status).toBe(200)
-  expect(generated.data.candidates.length).toBeGreaterThanOrEqual(5)
+  expect(generated.data.candidates.length).toBeGreaterThanOrEqual(1)
   const submitted = generated.data.candidates.find((c: { origin: string }) => c.origin === 'user')
   expect(submitted).toBeTruthy()
   return submitted as { id: string; code: string }
