@@ -63,31 +63,34 @@ describe('phase 2 journey', () => {
     const user = new Client(base)
     await register(user, 'journey@example.com', 'Journey')
 
+    const source = 'export function add(a: number, b: number) { return a + b }'
     const challenge = await user.post('/api/challenges', {
-      kind: 'project',
-      title: 'Habit tracker',
-      description: 'A landing page for a habit tracker app',
+      kind: 'code',
+      title: 'Add helper',
+      description: 'Explore this add helper implementation',
       language: 'typescript',
       stack: 'React',
+      sourceCode: source,
+      sourceFilename: 'add.ts',
     })
     const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
     const sessionId = session.data.id
 
     const generated = await user.post(`/api/sessions/${sessionId}/generate`, { roundIndex: 0 })
-    expect(generated.data.fixture).toBe(true)
-    expect(generated.data.source).toBe('fixture')
-    expect(generated.data.candidates.length).toBeGreaterThanOrEqual(5)
-    expect(generated.data.candidates.length).toBeLessThanOrEqual(6)
-    expect(generated.data.candidates.every((c: { origin: string }) => c.origin === 'fixture')).toBe(true)
+    expect(generated.status).toBe(200)
+    expect(generated.data.fixture).toBe(false)
+    expect(generated.data.source).toBe('submitted')
+    expect(generated.data.candidates).toHaveLength(1)
+    expect(generated.data.candidates[0].origin).toBe('user')
+    expect(generated.data.candidates[0].code).toBe(source)
 
     const first = generated.data.candidates[0]
-    const second = generated.data.candidates[1]
     await user.put(`/api/sessions/${sessionId}/rounds/0/decisions/${first.id}`, { decision: 'like' })
-    const afterSave = await user.put(`/api/sessions/${sessionId}/rounds/0/decisions/${second.id}`, { decision: 'save' })
-    expect(afterSave.data.rounds[0].decisions[second.id]).toBe('save')
+    const afterSave = await user.put(`/api/sessions/${sessionId}/rounds/0/decisions/${first.id}`, { decision: 'save' })
+    expect(afterSave.data.rounds[0].decisions[first.id]).toBe('save')
 
     const saved = await user.get('/api/saved')
-    expect(saved.data.saved.some((s: { candidateId: string }) => s.candidateId === second.id)).toBe(true)
+    expect(saved.data.saved.some((s: { candidateId: string }) => s.candidateId === first.id)).toBe(true)
     expect(saved.data.saved[0].session.challenge.title).toBeTruthy()
 
     const updated = await user.put(`/api/sessions/${sessionId}/rounds/0/decisions/${first.id}`, { decision: 'reject' })
@@ -128,6 +131,7 @@ describe('phase 2 journey', () => {
     })
     const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
     const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
+    expect(generated.status).toBe(200)
     const submitted = generated.data.candidates.find((c: { origin: string }) => c.origin === 'user')
     expect(submitted.code).toBe(source)
 
@@ -146,7 +150,7 @@ describe('phase 2 journey', () => {
     expect(versions.data.versions[1].code).toBe(edited)
   })
 
-  it('records fixture validation reports without claiming real execution', async () => {
+  it('refuses project generation and fixture validation when no LLM key is configured', async () => {
     const user = new Client(base)
     await register(user, 'val@example.com')
     const challenge = await user.post('/api/challenges', {
@@ -156,12 +160,24 @@ describe('phase 2 journey', () => {
     })
     const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
     const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
-    const id = generated.data.candidates[0].id
-    await user.post(`/api/sessions/${session.data.id}/rounds/0/validate`, { ids: [id] })
-    const report = await user.post(`/api/implementations/${id}/validate`)
-    expect(report.data.simulated).toBe(true)
-    expect(report.data.environment).toMatch(/simulated/i)
-    const fresh = await user.get(`/api/sessions/${session.data.id}`)
-    expect(fresh.data.rounds[0].reports[id].simulated).toBe(true)
+    expect(generated.status).toBe(503)
+    expect(generated.data.error.code).toBe('LLM_NOT_CONFIGURED')
+
+    const codeChallenge = await user.post('/api/challenges', {
+      kind: 'code',
+      description: 'Explore this runnable helper implementation',
+      language: 'javascript',
+      sourceCode: 'console.log("alive")\n',
+      sourceFilename: 'alive.js',
+    })
+    const codeSession = await user.post('/api/sessions', { challengeId: codeChallenge.data.id })
+    const codeGenerated = await user.post(`/api/sessions/${codeSession.data.id}/generate`, { roundIndex: 0 })
+    const id = codeGenerated.data.candidates[0].id
+    const fixture = await user.post(`/api/implementations/${id}/validate`)
+    expect(fixture.status).toBe(410)
+    const executed = await user.post(`/api/implementations/${id}/validations`)
+    expect(executed.status).toBe(200)
+    expect(executed.data.report.simulated).toBe(false)
+    expect(executed.data.validation.verdict).toBe('SURVIVED')
   })
 })

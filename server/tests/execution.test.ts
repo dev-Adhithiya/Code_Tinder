@@ -82,7 +82,7 @@ describe('local sandbox', () => {
   })
 })
 
-describe('sprite remote fallback', () => {
+describe('sprite remote execution', () => {
   it('uses the remote Sprite backend when SPRITE_API_URL is configured', async () => {
     process.env.SPRITE_API_URL = 'https://sprite.test/v1'
     globalThis.fetch = async (input, init) => {
@@ -98,6 +98,12 @@ describe('sprite remote fallback', () => {
     expect(result.mode).toBe('sprite-remote')
     expect(result.verdict).toBe('SURVIVED')
     expect(result.stdout).toBe('remote-ok')
+  })
+
+  it('does not fall back to the local sandbox when Sprite fails', async () => {
+    process.env.SPRITE_API_URL = 'https://sprite.test/v1'
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: 'sprite down' }), { status: 503, headers: { 'content-type': 'application/json' } })
+    await expect(executeSnippet({ code: 'console.log("remote")', filename: 'remote.js' })).rejects.toThrow(/sprite down/)
   })
 })
 

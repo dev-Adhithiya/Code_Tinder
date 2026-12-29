@@ -143,5 +143,13 @@ Desktop 1440×900 and mobile 390×844 against `http://localhost:8443/`:
 
 ## Still simulated
 
+Those earlier verification notes describe the Phase 6 branch before fallbacks were removed. Current behavior:
+
+- Generation does not substitute development fixtures. Without an LLM API key, project generation returns `LLM_NOT_CONFIGURED`. A pasted-code session still stores the submitted source.
+- Local-vector memory and the local sandbox remain real local engines when Pinecone or Sprite is not configured. If Pinecone or Sprite is configured and the remote call fails, the error is returned. The local engine is not used as a silent substitute.
+- Repository connection and pull request publishing are unavailable. Downloading the selected source is a real file download.
+
+## Still unavailable
+
 - Provider repository connection
-- Shipping a pull request, repository, or zip
+- Shipping a pull request or repository

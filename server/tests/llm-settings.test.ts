@@ -154,7 +154,7 @@ describe('LLM settings API', () => {
     const cleared = await user.put('/api/settings/llm', { clearApiKey: true })
     expect(cleared.data.hasApiKey).toBe(false)
     expect(cleared.data.apiKeyPreview).toBeNull()
-    expect((await user.get('/api/health')).data.generation).toBe('fixture')
+    expect((await user.get('/api/health')).data.generation).toBe('unconfigured')
   })
 
   it('rejects invalid provider settings and Cloudflare placeholders', async () => {

@@ -1,26 +1,22 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../../state/store'
-import type { Session, Shipment } from '../../lib/types'
+import type { Session } from '../../lib/types'
 import { entries, rankSurvivors } from '../../lib/insights'
 import PreviewFrame, { hasPreview } from '../../components/Preview'
 import { service } from '../../services/codeTinderService'
-import { unitFor } from '../../mock/repos'
 import Mascot from '../../components/Mascot'
-import PixelIcon from '../../components/PixelIcon'
 import CodeBlock from '../../components/CodeBlock'
-import { Button, ProviderBadge, SimulatedTag } from '../../components/ui'
+import { Button, ProviderBadge } from '../../components/ui'
 
 export default function Ship({ session, initialPick }: { session: Session; initialPick?: string }) {
   const { state, dispatch, go } = useStore()
   const ch = session.challenge
   const isPr = ch.kind === 'pr'
-  const unit = unitFor(ch.repo?.provider)
   const survivors = useMemo(() => rankSurvivors(entries(state.sessions, state.candidates, session.id)), [state.sessions, state.candidates, session.id])
   const [pick, setPick] = useState(initialPick ?? session.finalCandidateId ?? survivors[0]?.candidate.id)
-  const [target, setTarget] = useState<Shipment['kind']>(isPr ? (unit === 'MR' ? 'mr' : 'pr') : 'zip')
   const c = pick ? state.candidates[pick] : null
-  const [title, setTitle] = useState(isPr ? `Fix: ${ch.title.charAt(0).toLowerCase()}${ch.title.slice(1)} (#${ch.issue?.number})` : '')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
   if (session.shipped) return <Shipped session={session} />
 
@@ -37,15 +33,21 @@ export default function Ship({ session, initialPick }: { session: Session; initi
 
   const ship = async () => {
     setBusy(true)
-    const res = await service.ship(session, c, target)
-    dispatch({ type: 'SHIP', sessionId: session.id, candidateId: c.id, shipment: { ...res, at: new Date().toISOString() } })
-    setBusy(false)
+    setError('')
+    try {
+      const res = await service.ship(session, c, 'zip')
+      dispatch({ type: 'SHIP', sessionId: session.id, candidateId: c.id, shipment: { ...res, at: new Date().toISOString() } })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Download failed')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex items-center gap-4">
-        <Mascot size={80} mood="cheer" message={isPr ? `Let's open that ${unit}!` : 'Time to take it home!'} />
+        <Mascot size={80} mood="cheer" message="Download the code that survived." />
       </div>
 
       {survivors.length > 1 && (
@@ -74,50 +76,23 @@ export default function Ship({ session, initialPick }: { session: Session; initi
                 codetinder/fix-{ch.issue?.number} → {ch.repo.defaultBranch}
               </span>
             </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              aria-label={`${unit} title`}
-              className="mt-3 w-full rounded-2xl bg-white px-4 py-3 text-lg font-black outline-none focus:ring-2 focus:ring-violet"
-            />
             <p className="mt-3 text-sm text-ink-soft">
-              Closes #{ch.issue?.number}. Uses <b className="text-ink">{c.title}</b>, which passed every test.
+              Pull request publishing is not connected. You can download <b className="text-ink">{c.title}</b>.
             </p>
             {hasPreview(c) && <PreviewFrame candidate={c} height={200} className="mt-4" />}
             <CodeBlock code={c.code} lang={c.codeLang} filename={c.filename} size="sm" className="mt-4" />
           </>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {(
-                [
-                  ['zip', 'download', 'Download .zip', 'Get the files locally'],
-                  ['repo', 'repo', 'New GitHub repo', 'Push as a fresh repository'],
-                ] as const
-              ).map(([k, icon, label, sub]) => (
-                <button
-                  key={k}
-                  onClick={() => setTarget(k)}
-                  className={`flex items-center gap-3 rounded-2xl p-4 text-left transition ${target === k ? 'bg-white ring-2 ring-violet' : 'bg-white/60'}`}
-                >
-                  <span className="pixel-corners grid h-10 w-10 place-items-center bg-lav-100 text-violet">
-                    <PixelIcon name={icon} size={17} />
-                  </span>
-                  <span>
-                    <span className="block font-black">{label}</span>
-                    <span className="text-xs text-ink-faint">{sub}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <PreviewFrame candidate={c} height={240} devices className="mt-4" />
+            <p className="text-sm font-bold text-ink-soft">Download the surviving implementation. Repository publishing is not connected.</p>
+            {hasPreview(c) && <PreviewFrame candidate={c} height={240} devices className="mt-4" />}
           </>
         )}
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button size="lg" variant="mint" icon={isPr ? 'pr' : 'download'} disabled={busy || (isPr && !title.trim())} onClick={ship}>
-            {busy ? 'Working…' : isPr ? `Create ${unit === 'MR' ? 'merge request' : 'pull request'}` : target === 'zip' ? 'Download' : 'Create repo'}
+          <Button size="lg" variant="mint" icon="download" disabled={busy} onClick={ship}>
+            {busy ? 'Working…' : 'Download code'}
           </Button>
-          <SimulatedTag />
+          {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
         </div>
       </div>
     </div>
@@ -138,9 +113,7 @@ function Shipped({ session }: { session: Session }) {
       <p className="mt-2 text-ink-soft">
         {c?.title} · {session.rounds.length} round{session.rounds.length > 1 ? 's' : ''} · {list.length} candidates explored
       </p>
-      <div className="mt-2">
-        <SimulatedTag label="Simulated — nothing was pushed" />
-      </div>
+      <p className="mt-2 text-sm font-bold text-ink-soft">The selected file was downloaded.</p>
       <div className="mt-7 flex flex-wrap justify-center gap-3">
         <Button icon="plus" onClick={() => go({ name: 'explore' })}>
           New session

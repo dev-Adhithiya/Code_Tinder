@@ -106,19 +106,19 @@ export function OutcomeBadge({ outcome, size = 'md' }: { outcome: Outcome; size?
 }
 
 export function useGenerationMode() {
-  const [mode, setMode] = useState<'grok' | 'fixture'>('fixture')
-  const [label, setLabel] = useState('GROK BOTS')
+  const [mode, setMode] = useState<'grok' | 'unconfigured'>('unconfigured')
+  const [label, setLabel] = useState('LLM REQUIRED')
   useEffect(() => {
     const load = () => {
       void api
         .health()
         .then((h) => {
           setMode(h.generation)
-          setLabel(h.generation === 'grok' ? (h.provider ? h.provider.replace('-', ' ').toUpperCase() : 'GROK BOTS') : 'FIXTURES')
+          setLabel(h.generation === 'grok' ? (h.provider ? h.provider.replace('-', ' ').toUpperCase() : 'GROK BOTS') : 'LLM REQUIRED')
         })
         .catch(() => {
-          setMode('fixture')
-          setLabel('FIXTURES')
+          setMode('unconfigured')
+          setLabel('LLM REQUIRED')
         })
     }
     load()
@@ -128,18 +128,18 @@ export function useGenerationMode() {
   return { mode, label }
 }
 
-export function GenerationTag({ grok, fixture }: { grok: string; fixture: string }) {
+export function GenerationTag({ grok, missing }: { grok: string; missing: string }) {
   const { mode } = useGenerationMode()
   if (mode === 'grok') {
     return <span className="text-sm font-bold text-violet">{grok}</span>
   }
-  return <SimulatedTag label={fixture} />
+  return <SimulatedTag label={missing} />
 }
 
-export function SimulatedTag({ label = 'Development fixture' }: { label?: string }) {
+export function SimulatedTag({ label = 'Unavailable' }: { label?: string }) {
   return (
     <span
-      title="Development fixture: no real AI generation or code execution happened."
+      title={label}
       className="inline-flex items-center gap-1 rounded-md border border-dashed border-sun-deep/40 bg-sun-soft/70 px-1.5 py-0.5 font-pixel text-[11px] tracking-wide text-sun-deep"
     >
       <PixelIcon name="flask" size={9} /> {label}

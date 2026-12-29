@@ -29,7 +29,7 @@ export const api = {
       status?: 'ready' | 'degraded'
       db?: 'ok' | 'error'
       phase: number
-      generation: 'grok' | 'fixture'
+      generation: 'grok' | 'unconfigured'
       provider: string | null
       model: string | null
       execution: 'sprite-remote' | 'local-sandbox'
@@ -55,7 +55,7 @@ export const api = {
   patchSession: (id: string, body: unknown) => request<import('../lib/types').Session>(`/api/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   improve: (id: string, prompt: string) => request<import('../lib/types').Session>(`/api/sessions/${id}/improve`, { method: 'POST', body: JSON.stringify({ prompt }) }),
   generate: (id: string, roundIndex: number) =>
-    request<{ candidates: import('../lib/types').Candidate[]; fixture: boolean; source: 'grok' | 'fixture' }>(`/api/sessions/${id}/generate`, {
+    request<{ candidates: import('../lib/types').Candidate[]; fixture: boolean; source: 'grok' | 'submitted' }>(`/api/sessions/${id}/generate`, {
       method: 'POST',
       body: JSON.stringify({ roundIndex }),
     }),

@@ -1,6 +1,6 @@
 import type { Candidate, Challenge, Decision } from "../../../src/lib/types.ts";
 import type { Db } from "../db.ts";
-import { badRequest, notFound } from "../errors.ts";
+import { badRequest, HttpError, notFound } from "../errors.ts";
 import { cosineSimilarity, embedTaste } from "./embed.ts";
 import { candidateText, extractTasteSignals, polarityFor, summarizeSignals } from "./extract.ts";
 import { LocalVectorStore } from "./local.ts";
@@ -130,10 +130,7 @@ export class MemoryEngine {
     try {
       await pineconeUpsert(memory, this.pineconeOpts());
     } catch (err) {
-      console.error(
-        "Pinecone upsert failed; local vector store remains authoritative",
-        err instanceof Error ? err.message : err,
-      );
+      throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone upsert failed");
     }
   }
 
@@ -142,10 +139,7 @@ export class MemoryEngine {
     try {
       await pineconeDelete(ids, this.pineconeOpts());
     } catch (err) {
-      console.error(
-        "Pinecone delete failed; local vector store remains authoritative",
-        err instanceof Error ? err.message : err,
-      );
+      throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
     }
   }
 
@@ -188,7 +182,12 @@ export class MemoryEngine {
       metadata: { ...(input.metadata || {}), signals },
       vector: this.embedFromSignals(text, signals, input.language),
     });
-    await this.syncUpsert(memory);
+    try {
+      await this.syncUpsert(memory);
+    } catch (err) {
+      this.local.delete(memory.userId, memory.id);
+      throw err;
+    }
     return memory;
   }
 
@@ -299,8 +298,8 @@ export class MemoryEngine {
     if (pineconeConfigured()) {
       try {
         await pineconeDeleteUser(userId, this.pineconeOpts());
-      } catch {
-        await this.syncDelete(existing.map((memory) => memory.id));
+      } catch (err) {
+        throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
       }
     }
     return { ok: true, deleted: existing.length, profile: this.profile(userId) };
@@ -334,12 +333,10 @@ export class MemoryEngine {
           if (memory.userId !== userId) continue;
           hits.push({ memory, cosine: match.score, score: match.score });
         }
-        if (hits.length) return hits;
+        return hits;
       } catch (err) {
-        console.error(
-          "Pinecone query failed; falling back to local vector retrieval",
-          err instanceof Error ? err.message : err,
-        );
+        if (err instanceof HttpError) throw err;
+        throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone query failed");
       }
     }
     return this.local.query({ userId, text, language, topK, polarity, vector });
