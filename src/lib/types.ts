@@ -220,7 +220,8 @@ export type Stage =
 
 export type Route =
   | { name: 'home' }
-  | { name: 'explore'; workflow?: Workflow }
+  | { name: 'explore'; workflow?: Workflow; provider?: Provider; repo?: string }
+  | { name: 'issue'; provider: Provider; repo: string; number: number }
   | { name: 'saved' }
   | { name: 'history' }
   | { name: 'insights' }

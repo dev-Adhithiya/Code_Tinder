@@ -654,6 +654,9 @@ function SpriteSection({ onStatus }: { onStatus: (status: string) => void }) {
   return (
     <div>
       <SectionHeader title="Sprite" status={settings?.configured ? "Configured" : "Not configured"} />
+      <p className="mb-3 text-sm text-ink-soft">
+        Sprite runs each generated solution in an isolated Linux machine and marks it Survived, Broke, or Unclear. For Fly Sprites, use https://api.sprites.dev/v1 and the organization token.
+      </p>
       <div className="space-y-3">
         <Group>
           <div className="space-y-3 px-3 py-3">
@@ -662,7 +665,7 @@ function SpriteSection({ onStatus }: { onStatus: (status: string) => void }) {
                 value={apiUrl}
                 onChange={(e) => setApiUrl(e.target.value)}
                 aria-label="Sprite API URL"
-                placeholder="https://sprite.example/v1"
+                placeholder="https://api.sprites.dev/v1"
                 className={inputClass}
               />
             </Field>

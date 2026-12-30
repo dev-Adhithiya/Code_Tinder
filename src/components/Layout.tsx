@@ -8,7 +8,6 @@ import { ClickSparks } from "./PixelWorld";
 
 const NAV: { name: Route["name"]; label: string; icon: IconName }[] = [
   { name: "home", label: "Home", icon: "home" },
-  { name: "explore", label: "New", icon: "plus" },
   { name: "saved", label: "Saved", icon: "bookmark" },
   { name: "history", label: "History", icon: "clock" },
   { name: "insights", label: "Insights", icon: "chart" },
@@ -78,6 +77,7 @@ function activeNav(route: Route): Route["name"] | null {
   if (route.name === "session" || route.name === "profile" || route.name === "settings")
     return null;
   if (route.name === "compare") return "saved";
+  if (route.name === "issue" || route.name === "explore") return null;
   return route.name;
 }
 
@@ -154,41 +154,42 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
       className={`sticky top-0 z-20 hidden h-screen shrink-0 flex-col lg:flex ${collapsed ? "w-[88px] px-2 py-3" : "w-[176px] px-2.5 py-3"}`}
     >
       <div
-        className={`flex min-h-[calc(100vh-1.5rem)] w-full flex-col rounded-[28px] border border-white/70 bg-[rgba(244,238,255,0.62)] py-4 shadow-[0_18px_40px_-26px_rgba(91,61,216,0.35)] backdrop-blur-xl ${
+        className={`relative flex min-h-[calc(100vh-1.5rem)] w-full flex-col rounded-[28px] border border-white/70 bg-[rgba(244,238,255,0.62)] py-4 shadow-[0_18px_40px_-26px_rgba(91,61,216,0.35)] backdrop-blur-xl ${
           collapsed ? "px-2" : "px-2.5"
         }`}
       >
+        <button
+          type="button"
+          onClick={onToggle}
+          className="absolute top-1/2 right-1.5 z-10 flex h-16 w-3.5 -translate-y-1/2 items-center justify-center rounded-md bg-[rgba(232,224,255,0.55)] text-[#8b84b0] hover:bg-white/45 hover:text-violet"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+        >
+          <svg
+            viewBox="0 0 16 16"
+            className={`h-3.5 w-3.5 ${collapsed ? "" : "rotate-180"}`}
+            aria-hidden
+          >
+            <path
+              d="M6 3.5 10.5 8 6 12.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
         <div
-          className={`mb-5 flex items-center ${collapsed ? "flex-col gap-3" : "justify-between gap-1"}`}
+          className={`mb-5 flex items-center ${collapsed ? "justify-center" : "justify-start"}`}
         >
           <button
+            type="button"
             onClick={() => go({ name: "home" })}
             className={collapsed ? "" : "px-1 text-left"}
             aria-label="Code Tinder home"
           >
             {collapsed ? <PixelHeart px={2.3} /> : <Logo />}
-          </button>
-          <button
-            type="button"
-            onClick={onToggle}
-            className="grid h-7 w-7 place-items-center rounded-full bg-white/80 text-[#8b84b0] shadow-[0_4px_10px_-8px_rgba(70,50,140,0.5)] hover:text-violet"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-          >
-            <svg
-              viewBox="0 0 16 16"
-              className={`h-3.5 w-3.5 ${collapsed ? "" : "rotate-180"}`}
-              aria-hidden
-            >
-              <path
-                d="M6 3.5 10.5 8 6 12.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
           </button>
         </div>
         <nav className="flex w-full flex-col gap-[6px]" aria-label="Main">
@@ -310,7 +311,7 @@ function BottomNav() {
   const current = activeNav(state.route);
   return (
     <nav
-      className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-6 rounded-3xl border border-white/60 bg-white/40 p-1.5 shadow-[0_12px_30px_-10px_rgba(91,61,216,0.4)] backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-3xl border border-white/60 bg-white/40 p-1.5 shadow-[0_12px_30px_-10px_rgba(91,61,216,0.4)] backdrop-blur-xl lg:hidden"
       aria-label="Main"
     >
       {[...NAV, { name: "settings" as const, label: "Settings", icon: "gear" as const }].map(
@@ -401,7 +402,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <TopBar />
         <main
-          className={`flex-1 px-4 pb-36 sm:px-6 lg:px-4 lg:pb-5 ${isHome ? "lg:pt-1" : ""}`}
+          className={`flex-1 pb-36 ${isHome ? "px-2 pt-0 sm:px-3 lg:px-2 lg:pb-2" : "px-4 sm:px-6 lg:px-4 lg:pb-5"}`}
         >
           {children}
         </main>

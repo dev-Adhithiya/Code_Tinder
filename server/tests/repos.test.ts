@@ -123,6 +123,21 @@ describe('repository provider routes', () => {
           headers: { 'content-type': 'application/json' },
         })
       }
+      return new Response(JSON.stringify(githubRepo(false)), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const detail = await user.get('/api/repos/github/issue?repo=octocat/hello&number=21')
+    expect(detail.status).toBe(200)
+    expect(detail.data.issue).toEqual(expect.objectContaining({ number: 21, title: 'Second page bug', body: 'Fix the later issue' }))
+
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      if (!url.includes('api.github.com')) return originalFetch(input, init)
+      if (url.includes('/issues/21')) {
+        return new Response(JSON.stringify({ number: 21, title: 'Second page bug', body: 'Fix the later issue', labels: [{ name: 'bug' }], html_url: 'https://github.com/octocat/hello/issues/21', state: 'open' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
       if (url.includes('/issues')) {
         return new Response(JSON.stringify([{ number: 7, title: 'Broken cart', body: 'NaN total', labels: [], html_url: 'https://github.com/octocat/hello/issues/7' }]), {
           status: 200,

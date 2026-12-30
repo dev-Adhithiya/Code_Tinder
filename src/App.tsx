@@ -4,6 +4,7 @@ import Layout from './components/Layout'
 import CandidateDetail from './components/CandidateDetail'
 import Home from './screens/Home'
 import Explore from './screens/Explore'
+import IssueDetail from './screens/IssueDetail'
 import Saved from './screens/Saved'
 import History from './screens/History'
 import Insights from './screens/Insights'
@@ -18,18 +19,20 @@ import HomeSky from './components/HomeSky'
 function Router() {
   const { state } = useStore()
   const r = state.route
-  if (r.name === 'home' || (r.name === 'explore' && !r.workflow)) {
+  if (r.name === 'explore' && !r.workflow) {
     return (
-      <>
+      <Layout>
         <Home />
         <CandidateDetail />
-      </>
+      </Layout>
     )
   }
   return (
     <Layout>
-      <div key={r.name === 'session' ? r.sessionId : r.name === 'explore' ? `explore-${r.workflow ?? ''}` : r.name} className="relative animate-rise">
-        {r.name === 'explore' && <Explore workflow={r.workflow} />}
+      <div key={r.name === 'session' ? r.sessionId : r.name === 'explore' ? `explore-${r.workflow ?? ''}-${r.repo ?? ''}` : r.name === 'issue' ? `issue-${r.provider}-${r.repo}-${r.number}` : r.name} className="relative animate-rise">
+        {r.name === 'home' && <Home />}
+        {r.name === 'explore' && <Explore workflow={r.workflow} provider={r.provider} repo={r.repo} />}
+        {r.name === 'issue' && <IssueDetail provider={r.provider} repo={r.repo} number={r.number} />}
         {r.name === 'saved' && <Saved />}
         {r.name === 'history' && <History />}
         {r.name === 'insights' && <Insights />}

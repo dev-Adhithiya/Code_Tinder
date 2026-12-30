@@ -13,7 +13,15 @@ import { Button, GenerationTag, ProviderBadge } from "../components/ui";
 import PixelIcon from "../components/PixelIcon";
 import { MascotScene } from "../components/PixelWorld";
 
-export default function Explore({ workflow }: { workflow?: Workflow }) {
+export default function Explore({
+  workflow,
+  provider,
+  repo,
+}: {
+  workflow?: Workflow;
+  provider?: Provider;
+  repo?: string;
+}) {
   const { go } = useStore();
   useEffect(() => {
     if (!workflow) go({ name: "home" });
@@ -58,7 +66,7 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
                 ]
         }
       />
-      {workflow === "project" ? <ProjectForm /> : workflow === "code" ? <CodeForm /> : <PrWizard />}
+      {workflow === "project" ? <ProjectForm /> : workflow === "code" ? <CodeForm /> : <PrWizard initialProvider={provider} initialRepo={repo} />}
     </div>
   );
 }
@@ -183,20 +191,22 @@ function issueNumberFromInput(provider: Provider, raw: string) {
   return Number.isInteger(number) && number > 0 ? number : null;
 }
 
-function PrWizard() {
-  const create = useCreate();
+function PrWizard({
+  initialProvider,
+  initialRepo,
+}: {
+  initialProvider?: Provider;
+  initialRepo?: string;
+}) {
   const { go } = useStore();
-  const [provider, setProvider] = useState<Provider>("github");
+  const [provider, setProvider] = useState<Provider>(initialProvider ?? "github");
   const [repoInput, setRepoInput] = useState("");
   const [repoQuery, setRepoQuery] = useState("");
   const [issueQuery, setIssueQuery] = useState("");
-  const [prompt, setPrompt] = useState("");
   const [connection, setConnection] = useState<RepoConnectionView | null>(null);
   const [repos, setRepos] = useState<ConnectedRepoView[]>([]);
   const [repo, setRepo] = useState<ConnectedRepoView | null>(null);
   const [issues, setIssues] = useState<RepoIssueView[]>([]);
-  const [issue, setIssue] = useState<RepoIssueView | null>(null);
-  const [language, setLanguage] = useState<Language>("typescript");
   const [busy, setBusy] = useState(false);
   const [listing, setListing] = useState(true);
   const [loadingIssues, setLoadingIssues] = useState(false);
@@ -220,24 +230,24 @@ function PrWizard() {
     setLoadingIssues(true);
     setError("");
     setIssues([]);
-    setIssue(null);
     try {
       const connectedRepo = await api.connectRepo(provider, { repo: repoRef });
       setConnection(connectedRepo.connection);
       setRepo(connectedRepo.repo);
       setRepoInput(connectedRepo.repo.url || connectedRepo.repo.fullName);
-      const reported = connectedRepo.repo.language.toLowerCase();
-      if ((LANGUAGES as string[]).includes(reported)) setLanguage(reported as Language);
       const listed = await api.repoIssues(provider, connectedRepo.repo.fullName);
       setIssues(listed.issues);
-      const preferred = preferredIssue
-        ? listed.issues.find((item) => item.number === preferredIssue) ?? null
-        : null;
-      setIssue(preferred ?? listed.issues[0] ?? null);
+      if (preferredIssue) {
+        go({
+          name: "issue",
+          provider,
+          repo: connectedRepo.repo.fullName,
+          number: preferredIssue,
+        });
+      }
     } catch (err) {
       setRepo(null);
       setIssues([]);
-      setIssue(null);
       setError(err instanceof ApiError ? err.message : "Could not load that repository");
     } finally {
       setBusy(false);
@@ -251,11 +261,9 @@ function PrWizard() {
     setRepo(null);
     setRepos([]);
     setIssues([]);
-    setIssue(null);
     setRepoInput("");
     setRepoQuery("");
     setIssueQuery("");
-    setPrompt("");
     setListing(true);
     void (async () => {
       try {
@@ -282,40 +290,15 @@ function PrWizard() {
     };
   }, [provider]);
 
+  useEffect(() => {
+    if (!initialRepo || listing) return;
+    if (repo?.fullName === initialRepo || repoInput === initialRepo) return;
+    void applyRepo(initialRepo);
+  }, [initialRepo, listing]);
+
   const loadRepoLink = async () => {
     if (!repoInput.trim() || busy) return;
     await applyRepo(repoInput.trim(), issueNumberFromInput(provider, repoInput));
-  };
-
-  const start = async () => {
-    if (!repo || !issue || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const extra = prompt.trim();
-      const description = [issue.title, issue.body, extra ? `Developer notes: ${extra}` : ""]
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .join("\n\n");
-      await create({
-        kind: "pr",
-        title: issue.title.slice(0, 80),
-        description: description.length >= 6 ? description : `${issue.title} issue`.slice(0, 80),
-        language,
-        examples: [],
-        repo: {
-          provider,
-          fullName: repo.fullName,
-          defaultBranch: repo.defaultBranch,
-          language: repo.language,
-        },
-        issue: { number: issue.number, title: issue.title, body: issue.body, labels: issue.labels },
-      });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not start that issue");
-    } finally {
-      setBusy(false);
-    }
   };
 
   return (
@@ -325,7 +308,7 @@ function PrWizard() {
       </h1>
       <p className="mt-2 text-ink-soft">
         Connect {providerName} in Settings, then select a repository or paste a repo link. Open
-        issues load from that repository. Pick one, add an optional prompt, and generate fixes.
+        issues load from that repository. Pick one to read the details and generate fixes.
       </p>
       <div className="mt-5 flex flex-wrap gap-2">
         {PROVIDERS.map((item) => (
@@ -444,15 +427,16 @@ function PrWizard() {
             {visibleIssues.map((item) => (
               <button
                 key={item.number}
-                onClick={() => setIssue(item)}
-                className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left ${issue?.number === item.number ? "bg-violet text-white" : "bg-white/80 text-ink"}`}
+                onClick={() =>
+                  repo &&
+                  go({ name: "issue", provider, repo: repo.fullName, number: item.number })
+                }
+                className="flex w-full items-start gap-3 rounded-2xl bg-white/80 p-3 text-left text-ink hover:bg-white"
               >
                 <span className="font-black">#{item.number}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-black">{item.title}</span>
-                  <span
-                    className={`mt-1 line-clamp-2 text-sm ${issue?.number === item.number ? "text-white/80" : "text-ink-soft"}`}
-                  >
+                  <span className="mt-1 line-clamp-2 text-sm text-ink-soft">
                     {item.body || "No description"}
                   </span>
                 </span>
@@ -469,43 +453,7 @@ function PrWizard() {
           This repository returned no open issues.
         </p>
       )}
-      {repo && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {LANGUAGES.map((lang) => (
-            <button
-              key={lang}
-              onClick={() => setLanguage(lang)}
-              aria-pressed={language === lang}
-              className={`rounded-full px-3.5 py-2 text-sm font-extrabold ${language === lang ? "bg-[#7b5cf5] text-white" : "bg-white/80 text-[#6d6794]"}`}
-            >
-              {lang}
-            </button>
-          ))}
-        </div>
-      )}
-      {issue && (
-        <label className="mt-4 block">
-          <span className="text-xs font-extrabold tracking-wide text-ink-faint">LLM PROMPT</span>
-          <textarea
-            rows={3}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Optional: tell the model how you want this issue fixed"
-            aria-label="LLM prompt"
-            className="mt-2 w-full resize-none rounded-2xl bg-white/90 px-4 py-3 text-sm outline-none placeholder:text-ink-faint focus:ring-2 focus:ring-violet"
-          />
-        </label>
-      )}
       {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <Button size="lg" icon="sparkle" disabled={!repo || !issue || busy} onClick={start}>
-          {busy ? "Saving…" : "Generate fixes"}
-        </Button>
-        <GenerationTag
-          grok="Grok bots will write the fixes"
-          missing="Add an LLM API key before generating fixes"
-        />
-      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { capOutput, classifyExecution } from './classify.ts'
 import { executionOutputLimit, executionTimeoutMs, spriteApiKey, spriteApiUrl } from './config.ts'
+import { isFlySpritesUrl, runFlySprite } from './fly-sprites.ts'
 import { detectLanguage } from './language.ts'
 import type { ExecutionRequest, ExecutionResult, Verdict } from './types.ts'
 import { nowIso } from '../ids.ts'
@@ -11,6 +12,7 @@ function asVerdict(value: unknown): Verdict | null {
 export async function runSpriteRemote(req: ExecutionRequest): Promise<ExecutionResult> {
   const base = spriteApiUrl()
   if (!base) throw new Error('SPRITE_API_URL is not configured')
+  if (isFlySpritesUrl(base)) return runFlySprite(req)
   const timeoutMs = req.timeoutMs ?? executionTimeoutMs()
   const outputLimit = executionOutputLimit()
   const createdAt = nowIso()

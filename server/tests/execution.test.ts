@@ -8,6 +8,7 @@ import { handleProviderRequest } from './helpers.ts'
 
 const originalTimeout = process.env.SPRITE_TIMEOUT_MS
 const originalSprite = process.env.SPRITE_API_URL
+const originalSpriteKey = process.env.SPRITE_API_KEY
 const originalFetch = globalThis.fetch
 
 afterEach(() => {
@@ -15,6 +16,8 @@ afterEach(() => {
   else process.env.SPRITE_TIMEOUT_MS = originalTimeout
   if (originalSprite === undefined) delete process.env.SPRITE_API_URL
   else process.env.SPRITE_API_URL = originalSprite
+  if (originalSpriteKey === undefined) delete process.env.SPRITE_API_KEY
+  else process.env.SPRITE_API_KEY = originalSpriteKey
   resetSpriteSettingsForTests()
   globalThis.fetch = originalFetch
 })
@@ -81,6 +84,39 @@ describe('sprite remote execution', () => {
     const python = await executeSnippet({ code: 'print("py-ok")\nassert 1 + 1 == 2\n', filename: 'ok.py' })
     expect(python.verdict).toBe('SURVIVED')
     expect(python.stdout).toContain('py-ok')
+  })
+
+  it('runs JavaScript on Fly Sprites through the exec API', async () => {
+    process.env.SPRITE_API_URL = 'https://api.sprites.dev/v1'
+    process.env.SPRITE_API_KEY = 'fm2_test_sprites_token'
+    const calls: string[] = []
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      calls.push(`${init?.method || 'GET'} ${url}`)
+      if (url.endsWith('/sprites/code-tinder') && (init?.method || 'GET') === 'GET') {
+        return new Response(JSON.stringify({ name: 'code-tinder', generation: 'sprites_2' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/fs/write')) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })
+      if (url.endsWith('/exec')) {
+        const headers = new Headers(init?.headers)
+        expect(headers.get('Authorization')).toBe('Bearer fm2_test_sprites_token')
+        expect(headers.get('Sprites-Api-Version')).toBe('2026-12-01')
+        const body = JSON.parse(String(init?.body || '{}')) as { argv?: string[] }
+        expect(body.argv?.[0]).toBe('node')
+        return new Response('{"type":"exec","stdout":"sprite-ok\\n","stderr":"","exit_status":0}\n', {
+          status: 200,
+          headers: { 'content-type': 'application/x-ndjson' },
+        })
+      }
+      return originalFetch(input, init)
+    }
+    const result = await executeSnippet({ code: 'console.log("sprite-ok")', filename: 'sprite-check.js' })
+    expect(result.verdict).toBe('SURVIVED')
+    expect(result.stdout).toContain('sprite-ok')
+    expect(calls.some((call) => call.includes('/execute'))).toBe(false)
   })
 
   it('does not substitute a local engine when Sprite fails', async () => {

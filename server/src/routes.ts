@@ -18,6 +18,7 @@ import { rateLimit } from "./rateLimit.ts";
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from "./validate.ts";
 import type { Decision, Shipment, ValidationReport } from "../../src/lib/types.ts";
 import {
+  getIssue,
   identifyAccount,
   isRepoProvider,
   listIssues,
@@ -424,6 +425,25 @@ export function registerRoutes(router: Router, domain: Domain) {
       repo: connected,
       connection: publicConnection(getConnection(ctx.userId!, provider)),
       issues: await listIssues(provider, connected.fullName, token),
+    };
+  });
+
+  router.get("/api/repos/:provider/issue", async (ctx) => {
+    if (!rateLimit(`repos-issue:${ctx.userId}`, 60, 15 * 60_000)) throw tooMany();
+    const provider = requireRepoProvider(ctx.params.provider);
+    const repo =
+      ctx.url.searchParams.get("repo") || getConnection(ctx.userId!, provider)?.fullName || "";
+    if (!repo) throw badRequest("repo is required");
+    const number = Number(ctx.url.searchParams.get("number") || "");
+    if (!Number.isInteger(number) || number < 1) throw badRequest("issue number is required");
+    const token = getConnection(ctx.userId!, provider)?.token || null;
+    const connected = await lookupRepo(provider, repo, token);
+    if (connected.private && !token)
+      throw unauthorized("Save a provider token before reading a private repository");
+    return {
+      repo: connected,
+      connection: publicConnection(getConnection(ctx.userId!, provider)),
+      issue: await getIssue(provider, connected.fullName, number, token),
     };
   });
 

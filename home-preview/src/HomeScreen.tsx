@@ -16,14 +16,15 @@ import {
   ChartIcon,
   ChevronIcon,
   ClockIcon,
-  CodeIcon,
   FlaskIcon,
   FolderIcon,
   GearIcon,
   HomeIcon,
   PlayIcon,
   PlusIcon,
-  SwapIcon,
+  SearchIcon,
+  SparkIcon,
+  WrenchIcon,
 } from "./icons"
 
 export type HomeCard = {
@@ -33,7 +34,7 @@ export type HomeCard = {
   action: string
   tone: "violet" | "teal" | "amber"
   art: string
-  icon: "folder" | "swap" | "code"
+  icon: "spark" | "wrench" | "search"
 }
 
 export type HomeData = {
@@ -47,7 +48,7 @@ export type HomeData = {
   avatar: string
   nav: { id: string; label: string }[]
   cards: HomeCard[]
-  resume: { kicker: string; title: string; action: string } | null
+  resume: { kicker: string; title: string; action: string; meta?: string } | null
   savedResume: { title: string; round: string } | null
 }
 
@@ -74,7 +75,7 @@ export const defaultHomeData: HomeData = {
       action: "Start building",
       tone: "violet",
       art: card1,
-      icon: "folder",
+      icon: "spark",
     },
     {
       id: "fix",
@@ -83,7 +84,7 @@ export const defaultHomeData: HomeData = {
       action: "Find an issue",
       tone: "teal",
       art: card2,
-      icon: "swap",
+      icon: "wrench",
     },
     {
       id: "explore",
@@ -92,7 +93,7 @@ export const defaultHomeData: HomeData = {
       action: "Paste code",
       tone: "amber",
       art: card3,
-      icon: "code",
+      icon: "search",
     },
   ],
   resume: { kicker: "CONTINUE · ROUND 1", title: "Tab contrast check", action: "Resume" },
@@ -100,9 +101,9 @@ export const defaultHomeData: HomeData = {
 }
 
 const cardIcons = {
-  folder: FolderIcon,
-  swap: SwapIcon,
-  code: CodeIcon,
+  spark: SparkIcon,
+  wrench: WrenchIcon,
+  search: SearchIcon,
 }
 
 const navIcons: Record<string, (props: { className?: string }) => ReactNode> = {
@@ -116,6 +117,7 @@ const navIcons: Record<string, (props: { className?: string }) => ReactNode> = {
 type Props = {
   data: HomeData
   still?: boolean
+  embedded?: boolean
   activeNav?: string
   onNavigate?: (id: string) => void
   onSettings?: () => void
@@ -127,6 +129,7 @@ type Props = {
 export default function HomeScreen({
   data,
   still = false,
+  embedded = false,
   activeNav = "home",
   onNavigate,
   onSettings,
@@ -137,11 +140,11 @@ export default function HomeScreen({
   const [collapsed, setCollapsed] = useState(false)
 
   return (
-    <div className="home-exact">
+    <div className={embedded ? "home-exact embedded" : "home-exact"}>
     <div className={still ? "viewport still" : "viewport"}>
-      <div className="sky-fill" style={{ backgroundImage: `url(${sky})` }} />
       <div className={collapsed ? "stage collapsed" : "stage"}>
-        <img className="sky" src={sky} alt="" />
+      <div className="canvas">
+        {!embedded && <img className="sky" src={sky} alt="" />}
         <img className="cloud cloud-top" src={cloudTop} alt="" />
         <img className="cloud cloud-ur" src={cloudUr} alt="" />
         <img className="cloud cloud-left" src={cloudLeft} alt="" />
@@ -153,6 +156,9 @@ export default function HomeScreen({
         <span className="spark spark-a" />
         <span className="spark spark-b" />
         <span className="spark spark-c" />
+        <span className="spark spark-d" />
+        <span className="spark spark-e" />
+        <span className="spark spark-f" />
 
         <aside className="sidebar">
           <div className="brand">
@@ -238,13 +244,29 @@ export default function HomeScreen({
                 key={card.id}
                 className={`card tone-${card.tone}`}
                 style={{ backgroundImage: `url(${card.art})` } as CSSProperties}
+                role="button"
+                tabIndex={0}
+                onClick={() => onCard?.(card.id)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault()
+                    onCard?.(card.id)
+                  }
+                }}
               >
                 <div className="tile">
                   <Icon />
                 </div>
                 <h2>{card.title}</h2>
                 <p>{card.body}</p>
-                <button className="card-btn" type="button" onClick={() => onCard?.(card.id)}>
+                <button
+                  className="card-btn"
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onCard?.(card.id)
+                  }}
+                >
                   <span>{card.action}</span>
                   <ArrowIcon />
                 </button>
@@ -261,6 +283,7 @@ export default function HomeScreen({
             <div className="resume-copy">
               <p>{data.resume.kicker}</p>
               <h2>{data.resume.title}</h2>
+              {data.resume.meta && <span className="resume-meta">{data.resume.meta}</span>}
             </div>
             <button className="resume-btn" type="button" onClick={() => onResume?.()}>
               <span>{data.resume.action}</span>
@@ -268,6 +291,7 @@ export default function HomeScreen({
             </button>
           </section>
         )}
+      </div>
       </div>
     </div>
     </div>

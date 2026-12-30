@@ -110,6 +110,10 @@ export const api = {
   listRepos: (provider: string) => request<{ repos: ConnectedRepoView[] }>(`/api/repos/${provider}/list`),
   repoIssues: (provider: string, repo?: string) =>
     request<{ repo: ConnectedRepoView; connection: RepoConnectionView | null; issues: RepoIssueView[] }>(`/api/repos/${provider}/issues${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`),
+  repoIssue: (provider: string, repo: string, number: number) =>
+    request<{ repo: ConnectedRepoView; connection: RepoConnectionView | null; issue: RepoIssueView }>(
+      `/api/repos/${provider}/issue?repo=${encodeURIComponent(repo)}&number=${encodeURIComponent(String(number))}`,
+    ),
   disconnectRepo: (provider: string) => request<{ ok: boolean; provider: string }>(`/api/repos/${provider}`, { method: 'DELETE' }),
   repoConnections: () => request<{ connections: Array<RepoConnectionView | null> }>('/api/repos'),
   pushRepoFile: (provider: string, body: { path: string; content: string; message: string; branch?: string }) =>

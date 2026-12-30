@@ -65,6 +65,11 @@ export default function History() {
                     <Chip tone="sun">In progress · {r.status}</Chip>
                   )}
                 </div>
+                {s.challenge.repo && (
+                  <div className="mt-1 text-sm font-bold text-[#6d6794]">
+                    {s.challenge.repo.fullName} · {s.challenge.repo.defaultBranch}
+                  </div>
+                )}
                 <div className="mt-1 text-sm text-ink-soft">
                   {s.rounds.length} round{s.rounds.length > 1 ? "s" : ""} · {total} candidates ·
                   updated {timeAgo(s.updatedAt)}

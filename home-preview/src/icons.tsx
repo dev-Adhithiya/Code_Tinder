@@ -84,6 +84,77 @@ export function FolderIcon({ className }: IconProps) {
   )
 }
 
+function PixelGlyph({ rows, className }: { rows: string[]; className?: string }) {
+  const w = Math.max(...rows.map((row) => row.length))
+  const h = rows.length
+  return (
+    <svg className={className} viewBox={`0 0 ${w} ${h}`} shapeRendering="crispEdges" aria-hidden="true">
+      {rows.flatMap((row, y) =>
+        [...row].map((cell, x) =>
+          cell === "#" ? <rect key={`${x}-${y}`} x={x} y={y} width="1.02" height="1.02" fill="currentColor" /> : null,
+        ),
+      )}
+    </svg>
+  )
+}
+
+export function SparkIcon({ className }: IconProps) {
+  return (
+    <PixelGlyph
+      className={className}
+      rows={[
+        "....#....",
+        "....#....",
+        ".#..#..#.",
+        "..#####..",
+        "#########",
+        "..#####..",
+        ".#..#..#.",
+        "....#....",
+        "....#....",
+      ]}
+    />
+  )
+}
+
+export function WrenchIcon({ className }: IconProps) {
+  return (
+    <PixelGlyph
+      className={className}
+      rows={[
+        ".##...##.",
+        "###...###",
+        ".###.###.",
+        "...###...",
+        "...##....",
+        "..##.....",
+        ".##......",
+        "###......",
+        ".#.......",
+      ]}
+    />
+  )
+}
+
+export function SearchIcon({ className }: IconProps) {
+  return (
+    <PixelGlyph
+      className={className}
+      rows={[
+        "..####...",
+        ".#....#..",
+        "#......#.",
+        "#......#.",
+        "#......#.",
+        ".#....#..",
+        "..####.#.",
+        ".......#.",
+        "........#",
+      ]}
+    />
+  )
+}
+
 export function SwapIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden="true">

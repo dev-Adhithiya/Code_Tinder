@@ -36,6 +36,11 @@ export default function Home() {
           kicker: `CONTINUE · ROUND ${round}`,
           title: active.challenge.title,
           action: "Resume",
+          meta: active.challenge.repo
+            ? `${active.challenge.repo.fullName} · ${active.challenge.repo.defaultBranch}`
+            : active.shipped?.branch
+              ? active.shipped.branch
+              : undefined,
         }
       : null,
     savedResume: active
@@ -55,6 +60,7 @@ export default function Home() {
   return (
     <HomeScreen
       data={data}
+      embedded
       activeNav="home"
       onNavigate={(id) => {
         if (id === "home") go({ name: "home" })
