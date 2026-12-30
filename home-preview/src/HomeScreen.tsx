@@ -62,7 +62,6 @@ export const defaultHomeData: HomeData = {
   avatar: "A",
   nav: [
     { id: "home", label: "Home" },
-    { id: "new", label: "New" },
     { id: "saved", label: "Saved" },
     { id: "history", label: "History" },
     { id: "insights", label: "Insights" },
@@ -80,8 +79,8 @@ export const defaultHomeData: HomeData = {
     {
       id: "fix",
       title: "Fix an issue",
-      body: "Connect GitHub, GitLab, or Bitbucket and pick a real issue.",
-      action: "Connect repo",
+      body: "Connect GitHub, GitLab, or Bitbucket, pick a repo, and choose an open issue.",
+      action: "Find an issue",
       tone: "teal",
       art: card2,
       icon: "swap",

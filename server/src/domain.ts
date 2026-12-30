@@ -12,7 +12,7 @@ import { pickDeckSize } from './deck.ts'
 import { executeSnippet } from './execution/index.ts'
 import { MemoryEngine } from './memory/engine.ts'
 import { getConnection } from './repos/store.ts'
-import { isRepoProvider, listIssues, lookupRepo } from './repos/provider.ts'
+import { getIssue, isRepoProvider, lookupRepo } from './repos/provider.ts'
 import { pushImplementation, shipBranch } from './repos/ship.ts'
 import type { RepoProvider } from './repos/provider.ts'
 
@@ -216,9 +216,7 @@ export class Domain {
       const token = getConnection(userId, repo.provider)?.token
       const connected = await lookupRepo(repo.provider, String(repo.fullName), token)
       if (connected.private && !token) throw unauthorized('Save a provider token before reading a private repository')
-      const issues = await listIssues(repo.provider, connected.fullName, token)
-      const matched = issues.find((item) => item.number === Number(issue.number))
-      if (!matched) throw badRequest('That issue was not found on the connected repository')
+      const matched = await getIssue(repo.provider, connected.fullName, Number(issue.number), token)
       repoJson = JSON.stringify({
         provider: connected.provider,
         fullName: connected.fullName,

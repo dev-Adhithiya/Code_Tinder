@@ -47,6 +47,8 @@ function providerLabel(provider: RepoProvider) {
 
 const LIST_PAGE_SIZE = 100
 const LIST_MAX_PAGES = 20
+const ISSUE_PAGE_SIZE = 100
+const ISSUE_MAX_PAGES = 30
 
 function providerDetail(data: unknown, label: string) {
   if (data && typeof data === 'object') {
@@ -122,8 +124,14 @@ function topLanguage(data: unknown, label: string) {
   return ranked[0]?.[0] || 'Unknown'
 }
 
+function withHttps(raw: string) {
+  if (/^https?:\/\//i.test(raw)) return raw
+  if (/^(www\.)?(github\.com|gitlab\.com|bitbucket\.org)\//i.test(raw)) return `https://${raw}`
+  return raw
+}
+
 export function parseRepoRef(provider: RepoProvider, raw: string) {
-  const input = raw.trim().replace(/\.git$/, '')
+  const input = withHttps(raw.trim()).replace(/\.git$/i, '')
   if (!input) throw badRequest('Repository URL is required')
   let path = input
   if (/^https?:\/\//i.test(input)) {
@@ -141,14 +149,33 @@ export function parseRepoRef(provider: RepoProvider, raw: string) {
     if (!allowed) throw badRequest(`URL is not a ${provider} repository`)
     path = url.pathname.replace(/^\/+|\/+$/g, '')
   }
-  const parts = path.split('/').filter(Boolean)
+  const parts = path.split('/').filter(Boolean).map((part) => part.replace(/\.git$/i, ''))
   if (provider === 'github' || provider === 'bitbucket') {
-    if (parts.length !== 2) throw badRequest('Use owner/repository or a full repository URL')
+    if (parts.length < 2) throw badRequest('Use owner/repository or a full repository URL')
     return { owner: parts[0], name: parts[1], fullName: `${parts[0]}/${parts[1]}` }
   }
   const gitlabParts = parts[0] === '-' ? [] : parts.includes('-') ? parts.slice(0, parts.indexOf('-')) : parts
   if (gitlabParts.length < 2) throw badRequest('Use group/project or a full GitLab URL')
   return { owner: gitlabParts.slice(0, -1).join('/'), name: gitlabParts[gitlabParts.length - 1], fullName: gitlabParts.join('/') }
+}
+
+export function parseIssueNumber(provider: RepoProvider, raw: string) {
+  const input = withHttps(raw.trim())
+  let path = input
+  if (/^https?:\/\//i.test(input)) {
+    try {
+      path = new URL(input).pathname
+    } catch {
+      return null
+    }
+  }
+  const match =
+    provider === 'gitlab'
+      ? path.match(/\/-\/issues\/(\d+)/i) || path.match(/\/issues\/(\d+)/i)
+      : path.match(/\/issues\/(\d+)/i)
+  if (!match) return null
+  const number = Number(match[1])
+  return Number.isInteger(number) && number > 0 ? number : null
 }
 
 function githubHeaders(token?: string | null) {
@@ -220,53 +247,132 @@ export async function lookupRepo(provider: RepoProvider, repo: string, token?: s
   }
 }
 
+function mapGithubIssue(item: unknown): RepoIssue | null {
+  if (!item || typeof item !== 'object') return null
+  if ((item as { pull_request?: unknown }).pull_request) return null
+  const issue = item as { number: number; title?: string; body?: string; labels?: { name?: string }[]; html_url?: string; state?: string }
+  if (!Number.isInteger(issue.number)) return null
+  return {
+    number: issue.number,
+    title: String(issue.title || `Issue ${issue.number}`),
+    body: String(issue.body || issue.title || ''),
+    labels: (issue.labels || []).map((label) => String(label.name || '')).filter(Boolean),
+    url: String(issue.html_url || ''),
+  }
+}
+
+function mapGitlabIssue(item: unknown): RepoIssue | null {
+  if (!item || typeof item !== 'object') return null
+  const issue = item as { iid: number; title?: string; description?: string; labels?: string[]; web_url?: string }
+  if (!Number.isInteger(issue.iid)) return null
+  return {
+    number: issue.iid,
+    title: String(issue.title || `Issue ${issue.iid}`),
+    body: String(issue.description || issue.title || ''),
+    labels: (issue.labels || []).map(String),
+    url: String(issue.web_url || ''),
+  }
+}
+
+function mapBitbucketIssue(item: unknown): RepoIssue | null {
+  if (!item || typeof item !== 'object') return null
+  const issue = item as { id: number; title?: string; content?: { raw?: string }; links?: { html?: { href?: string } } }
+  if (!Number.isInteger(issue.id)) return null
+  return {
+    number: issue.id,
+    title: String(issue.title || `Issue ${issue.id}`),
+    body: String(issue.content?.raw || issue.title || ''),
+    labels: [],
+    url: String(issue.links?.html?.href || ''),
+  }
+}
+
+function gitlabNextPage(headers: Headers, current: number) {
+  const next = Number(headers.get('x-next-page') || '')
+  if (!Number.isInteger(next) || next <= current) return null
+  return next
+}
+
+function requireOpenIssue(issue: RepoIssue | null, state: string | undefined, openStates: string[], label: string) {
+  if (!issue) throw notFound(`${label}: that issue was not found`)
+  if (state && !openStates.includes(state.toLowerCase())) throw badRequest(`${label}: that issue is not open`)
+  return issue
+}
+
 export async function listIssues(provider: RepoProvider, fullName: string, token?: string | null): Promise<RepoIssue[]> {
   const ref = parseRepoRef(provider, fullName)
   if (provider === 'github') {
-    const data = requireIssueList(
-      await providerFetch(`https://api.github.com/repos/${ref.owner}/${ref.name}/issues?state=open&per_page=20`, { headers: githubHeaders(token) }, 'GitHub'),
-      'GitHub',
-    )
-    return data
-      .filter((item) => item && typeof item === 'object' && !(item as { pull_request?: unknown }).pull_request)
-      .map((item) => {
-        const issue = item as { number: number; title?: string; body?: string; labels?: { name?: string }[]; html_url?: string }
-        return {
-          number: issue.number,
-          title: String(issue.title || `Issue ${issue.number}`),
-          body: String(issue.body || issue.title || ''),
-          labels: (issue.labels || []).map((label) => String(label.name || '')).filter(Boolean),
-          url: String(issue.html_url || ''),
-        }
-      })
+    const issues: RepoIssue[] = []
+    let url: string | null = `https://api.github.com/repos/${ref.owner}/${ref.name}/issues?state=open&per_page=${ISSUE_PAGE_SIZE}`
+    for (let page = 0; url && page < ISSUE_MAX_PAGES; page++) {
+      const { data, headers } = await providerRequest(url, { headers: githubHeaders(token) }, 'GitHub')
+      for (const item of requireIssueList(data, 'GitHub')) {
+        const mapped = mapGithubIssue(item)
+        if (mapped) issues.push(mapped)
+      }
+      url = githubNextUrl(headers.get('link'))
+    }
+    return issues
   }
   if (provider === 'gitlab') {
-    const data = requireIssueList(
-      await providerFetch(`https://gitlab.com/api/v4/projects/${encodeURIComponent(ref.fullName)}/issues?state=opened&per_page=20`, { headers: gitlabHeaders(token) }, 'GitLab'),
+    const issues: RepoIssue[] = []
+    let page: number | null = 1
+    while (page && page <= ISSUE_MAX_PAGES) {
+      const { data, headers } = await providerRequest(
+        `https://gitlab.com/api/v4/projects/${encodeURIComponent(ref.fullName)}/issues?state=opened&per_page=${ISSUE_PAGE_SIZE}&page=${page}`,
+        { headers: gitlabHeaders(token) },
+        'GitLab',
+      )
+      for (const item of requireIssueList(data, 'GitLab')) {
+        const mapped = mapGitlabIssue(item)
+        if (mapped) issues.push(mapped)
+      }
+      page = gitlabNextPage(headers, page)
+    }
+    return issues
+  }
+  const issues: RepoIssue[] = []
+  let next: string | null =
+    `https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/issues?pagelen=50&q=${encodeURIComponent('state="new" OR state="open"')}`
+  for (let page = 0; next && page < ISSUE_MAX_PAGES; page++) {
+    const data = (await providerFetch(next, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as { values?: unknown[]; next?: unknown }
+    for (const item of requireIssueList(data.values, 'Bitbucket')) {
+      const mapped = mapBitbucketIssue(item)
+      if (mapped) issues.push(mapped)
+    }
+    next = typeof data.next === 'string' ? nextUrl(data.next, 'api.bitbucket.org') : null
+  }
+  return issues
+}
+
+export async function getIssue(provider: RepoProvider, fullName: string, number: number, token?: string | null): Promise<RepoIssue> {
+  const ref = parseRepoRef(provider, fullName)
+  if (!Number.isInteger(number) || number < 1) throw badRequest('issue number is invalid')
+  if (provider === 'github') {
+    const data = await providerFetch(
+      `https://api.github.com/repos/${ref.owner}/${ref.name}/issues/${number}`,
+      { headers: githubHeaders(token) },
+      'GitHub',
+    )
+    const state = data && typeof data === 'object' ? String((data as { state?: string }).state || '') : ''
+    return requireOpenIssue(mapGithubIssue(data), state, ['open'], 'GitHub')
+  }
+  if (provider === 'gitlab') {
+    const data = await providerFetch(
+      `https://gitlab.com/api/v4/projects/${encodeURIComponent(ref.fullName)}/issues/${number}`,
+      { headers: gitlabHeaders(token) },
       'GitLab',
     )
-    return data.map((item) => {
-      const issue = item as { iid: number; title?: string; description?: string; labels?: string[]; web_url?: string }
-      return {
-        number: issue.iid,
-        title: String(issue.title || `Issue ${issue.iid}`),
-        body: String(issue.description || issue.title || ''),
-        labels: (issue.labels || []).map(String),
-        url: String(issue.web_url || ''),
-      }
-    })
+    const state = data && typeof data === 'object' ? String((data as { state?: string }).state || '') : ''
+    return requireOpenIssue(mapGitlabIssue(data), state, ['opened'], 'GitLab')
   }
-  const data = (await providerFetch(`https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/issues?pagelen=20&q=${encodeURIComponent('state="new" OR state="open"')}`, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as { values?: unknown[] }
-  return requireIssueList(data.values, 'Bitbucket').map((item) => {
-    const issue = item as { id: number; title?: string; content?: { raw?: string }; links?: { html?: { href?: string } } }
-    return {
-      number: issue.id,
-      title: String(issue.title || `Issue ${issue.id}`),
-      body: String(issue.content?.raw || issue.title || ''),
-      labels: [],
-      url: String(issue.links?.html?.href || ''),
-    }
-  })
+  const data = await providerFetch(
+    `https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/issues/${number}`,
+    { headers: bitbucketHeaders(token) },
+    'Bitbucket',
+  )
+  const state = data && typeof data === 'object' ? String((data as { state?: string }).state || '') : ''
+  return requireOpenIssue(mapBitbucketIssue(data), state, ['new', 'open'], 'Bitbucket')
 }
 
 function nextUrl(raw: string | null | undefined, hostname: string) {

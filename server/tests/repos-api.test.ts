@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { parseRepoRef } from '../src/repos/provider.ts'
+import { parseIssueNumber, parseRepoRef } from '../src/repos/provider.ts'
 import { Client, startTestServer, stopTestServer } from './helpers.ts'
 
 let server: Server
@@ -28,11 +28,23 @@ describe('repository connection routes', () => {
       name: 'Hello-World',
       fullName: 'octocat/Hello-World',
     })
+    expect(parseRepoRef('github', 'https://github.com/octocat/Hello-World/issues/12')).toEqual({
+      owner: 'octocat',
+      name: 'Hello-World',
+      fullName: 'octocat/Hello-World',
+    })
+    expect(parseRepoRef('github', 'github.com/octocat/Hello-World.git')).toEqual({
+      owner: 'octocat',
+      name: 'Hello-World',
+      fullName: 'octocat/Hello-World',
+    })
+    expect(parseIssueNumber('github', 'https://github.com/octocat/Hello-World/issues/12')).toBe(12)
     expect(parseRepoRef('gitlab', 'https://gitlab.com/gitlab-org/gitlab-test/-/issues')).toEqual({
       owner: 'gitlab-org',
       name: 'gitlab-test',
       fullName: 'gitlab-org/gitlab-test',
     })
+    expect(parseIssueNumber('gitlab', 'https://gitlab.com/gitlab-org/gitlab-test/-/issues/8')).toBe(8)
     expect(parseRepoRef('bitbucket', 'atlassian/atlassian-jwt-js')).toEqual({
       owner: 'atlassian',
       name: 'atlassian-jwt-js',

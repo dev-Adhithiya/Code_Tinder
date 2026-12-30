@@ -38,14 +38,15 @@
 }
 
 .home-exact .stage {
-  --s: calc(min(calc(100vw / 1586px), calc(100vh / 992px)) * 0.88);
+  --sx: calc(100vw / 1586px);
+  --sy: calc(100vh / 992px);
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 0;
+  top: 0;
   width: 1586px;
   height: 992px;
-  transform: translate(-50%, -50%) scale(var(--s));
-  transform-origin: center center;
+  transform: scale(var(--sx), var(--sy));
+  transform-origin: top left;
   overflow: hidden;
   font-family: "Nunito", sans-serif;
   color: #2a2468;

@@ -58,7 +58,6 @@ export default function Home() {
       activeNav="home"
       onNavigate={(id) => {
         if (id === "home") go({ name: "home" })
-        else if (id === "new") go({ name: "home" })
         else if (id === "saved" || id === "history" || id === "insights") go({ name: id })
       }}
       onSettings={() => go({ name: "settings" })}

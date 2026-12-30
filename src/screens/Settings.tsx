@@ -207,7 +207,7 @@ function AccountsSection({ onStatus }: { onStatus: (status: string) => void }) {
     <div>
       <SectionHeader title="Accounts" status={PROVIDERS.filter((p) => connections[p.id]?.hasToken).length + " connected"} />
       <p className="mb-3 text-sm text-ink-soft">
-        Save a provider access token to identify the account. Pick a repository later when you fix an issue.
+        Connect GitHub, GitLab, or Bitbucket with an access token. After the account is connected, Fix an issue can list your repositories or accept a repository link and load the open issues.
       </p>
       {error && <p className="mb-3 text-sm font-bold text-pink-deep">{error}</p>}
       <Group>
@@ -312,7 +312,7 @@ function AccountRow({
               type="password"
               autoComplete="off"
               aria-label={`${meta.name} access token`}
-              placeholder={connection?.hasToken ? `Saved token ${connection.tokenPreview}` : `${meta.name} access token`}
+              placeholder={connection?.hasToken ? `Saved token ${connection.tokenPreview}` : `${meta.name} personal access token`}
               className={inputClass}
             />
           </Field>

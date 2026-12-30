@@ -79,6 +79,69 @@ describe('repository provider routes', () => {
     expect(issues.data.issues[0].title).toBe('Broken cart')
   })
 
+  it('follows provider pagination and lists every open issue', async () => {
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      if (!url.includes('api.github.com')) return originalFetch(input, init)
+      if (url.includes('/issues') && url.includes('page=2')) {
+        return new Response(JSON.stringify([{ number: 21, title: 'Second page bug', body: 'later', labels: [], html_url: 'https://github.com/octocat/hello/issues/21' }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/issues')) {
+        return new Response(
+          JSON.stringify([
+            { number: 7, title: 'Broken cart', body: 'NaN total', labels: [{ name: 'bug' }], html_url: 'https://github.com/octocat/hello/issues/7' },
+            { number: 8, title: 'Open a pull request', body: 'not an issue', pull_request: { url: 'https://api.github.com/repos/octocat/hello/pulls/8' }, html_url: 'https://github.com/octocat/hello/pull/8' },
+          ]),
+          {
+            status: 200,
+            headers: {
+              'content-type': 'application/json',
+              link: '<https://api.github.com/repos/octocat/hello/issues?state=open&per_page=100&page=2>; rel="next"',
+            },
+          },
+        )
+      }
+      return new Response(JSON.stringify(githubRepo(false)), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+
+    const user = new Client(base)
+    await register(user, 'paged-issues@example.com')
+    const issues = await user.get('/api/repos/github/issues?repo=https://github.com/octocat/hello/issues')
+    expect(issues.status).toBe(200)
+    expect(issues.data.repo.fullName).toBe('octocat/hello')
+    expect(issues.data.issues.map((item: { number: number }) => item.number)).toEqual([7, 21])
+
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      if (!url.includes('api.github.com')) return originalFetch(input, init)
+      if (url.includes('/issues/21')) {
+        return new Response(JSON.stringify({ number: 21, title: 'Second page bug', body: 'Fix the later issue', labels: [{ name: 'bug' }], html_url: 'https://github.com/octocat/hello/issues/21', state: 'open' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/issues')) {
+        return new Response(JSON.stringify([{ number: 7, title: 'Broken cart', body: 'NaN total', labels: [], html_url: 'https://github.com/octocat/hello/issues/7' }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify(githubRepo(false)), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const challenge = await user.post('/api/challenges', {
+      kind: 'pr',
+      title: 'Second page bug',
+      description: 'Fix the later issue',
+      language: 'typescript',
+      repo: { provider: 'github', fullName: 'octocat/hello', defaultBranch: 'main', language: 'TypeScript' },
+      issue: { number: 21, title: 'Second page bug', body: 'Fix the later issue', labels: ['bug'] },
+    })
+    expect(challenge.status).toBe(200)
+  })
+
   it('requires a saved token for a private repository and surfaces provider errors', async () => {
     globalThis.fetch = async (input, init) => {
       const url = String(input)
@@ -216,6 +279,12 @@ describe('repository provider routes', () => {
       const method = String(init?.method || 'GET').toUpperCase()
       if (!url.includes('api.github.com')) return originalFetch(input, init)
       pushed.push({ url, method })
+      if (url.includes('/issues/7')) {
+        return new Response(JSON.stringify({ number: 7, title: 'Broken cart', body: 'NaN total', labels: [{ name: 'bug' }], html_url: 'https://github.com/octocat/hello/issues/7', state: 'open' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
       if (url.includes('/issues')) {
         return new Response(JSON.stringify([{ number: 7, title: 'Broken cart', body: 'NaN total', labels: [{ name: 'bug' }], html_url: 'https://github.com/octocat/hello/issues/7' }]), {
           status: 200,

@@ -53,7 +53,7 @@ export default function Explore({ workflow }: { workflow?: Workflow }) {
                   {
                     label: "Can I import a repo?",
                     answer:
-                      "Connect GitHub, GitLab, or Bitbucket in Settings, then pick a repository and a real issue.",
+                      "Connect GitHub, GitLab, or Bitbucket in Settings, then select a repository or paste a repo link. Open issues load next, and the selected issue is sent to the LLM.",
                   },
                 ]
         }
@@ -173,11 +173,24 @@ function ProjectForm() {
   );
 }
 
+function issueNumberFromInput(provider: Provider, raw: string) {
+  const match =
+    provider === "gitlab"
+      ? raw.match(/\/-\/issues\/(\d+)/i) || raw.match(/\/issues\/(\d+)/i)
+      : raw.match(/\/issues\/(\d+)/i);
+  if (!match) return null;
+  const number = Number(match[1]);
+  return Number.isInteger(number) && number > 0 ? number : null;
+}
+
 function PrWizard() {
   const create = useCreate();
   const { go } = useStore();
   const [provider, setProvider] = useState<Provider>("github");
   const [repoInput, setRepoInput] = useState("");
+  const [repoQuery, setRepoQuery] = useState("");
+  const [issueQuery, setIssueQuery] = useState("");
+  const [prompt, setPrompt] = useState("");
   const [connection, setConnection] = useState<RepoConnectionView | null>(null);
   const [repos, setRepos] = useState<ConnectedRepoView[]>([]);
   const [repo, setRepo] = useState<ConnectedRepoView | null>(null);
@@ -186,35 +199,49 @@ function PrWizard() {
   const [language, setLanguage] = useState<Language>("typescript");
   const [busy, setBusy] = useState(false);
   const [listing, setListing] = useState(true);
+  const [loadingIssues, setLoadingIssues] = useState(false);
   const [error, setError] = useState("");
   const connected = Boolean(connection?.hasToken);
   const providerName = PROVIDERS.find((item) => item.id === provider)?.name ?? provider;
+  const visibleRepos = repos.filter((item) => item.fullName.toLowerCase().includes(repoQuery.trim().toLowerCase()));
+  const visibleIssues = issues.filter((item) => {
+    const query = issueQuery.trim().toLowerCase();
+    if (!query) return true;
+    return (
+      String(item.number).includes(query) ||
+      item.title.toLowerCase().includes(query) ||
+      item.body.toLowerCase().includes(query) ||
+      item.labels.some((label) => label.toLowerCase().includes(query))
+    );
+  });
 
-  const loadIssues = async (fullName: string) => {
-    const listed = await api.repoIssues(provider, fullName);
-    setIssues(listed.issues);
-    setIssue(listed.issues[0] ?? null);
-  };
-
-  const selectRepo = async (next: ConnectedRepoView) => {
+  const applyRepo = async (repoRef: string, preferredIssue?: number | null) => {
     setBusy(true);
+    setLoadingIssues(true);
     setError("");
-    setRepo(next);
     setIssues([]);
     setIssue(null);
     try {
-      const connectedRepo = await api.connectRepo(provider, { repo: next.fullName });
+      const connectedRepo = await api.connectRepo(provider, { repo: repoRef });
       setConnection(connectedRepo.connection);
       setRepo(connectedRepo.repo);
+      setRepoInput(connectedRepo.repo.url || connectedRepo.repo.fullName);
       const reported = connectedRepo.repo.language.toLowerCase();
       if ((LANGUAGES as string[]).includes(reported)) setLanguage(reported as Language);
-      await loadIssues(connectedRepo.repo.fullName);
+      const listed = await api.repoIssues(provider, connectedRepo.repo.fullName);
+      setIssues(listed.issues);
+      const preferred = preferredIssue
+        ? listed.issues.find((item) => item.number === preferredIssue) ?? null
+        : null;
+      setIssue(preferred ?? listed.issues[0] ?? null);
     } catch (err) {
+      setRepo(null);
       setIssues([]);
       setIssue(null);
       setError(err instanceof ApiError ? err.message : "Could not load that repository");
     } finally {
       setBusy(false);
+      setLoadingIssues(false);
     }
   };
 
@@ -226,6 +253,9 @@ function PrWizard() {
     setIssues([]);
     setIssue(null);
     setRepoInput("");
+    setRepoQuery("");
+    setIssueQuery("");
+    setPrompt("");
     setListing(true);
     void (async () => {
       try {
@@ -252,25 +282,9 @@ function PrWizard() {
     };
   }, [provider]);
 
-  const loadPublicRepo = async () => {
-    if (!repoInput.trim() || busy || connected) return;
-    setBusy(true);
-    setError("");
-    try {
-      const connectedRepo = await api.connectRepo(provider, { repo: repoInput.trim() });
-      setConnection(connectedRepo.connection);
-      setRepo(connectedRepo.repo);
-      const reported = connectedRepo.repo.language.toLowerCase();
-      if ((LANGUAGES as string[]).includes(reported)) setLanguage(reported as Language);
-      await loadIssues(connectedRepo.repo.fullName);
-    } catch (err) {
-      setRepo(null);
-      setIssues([]);
-      setIssue(null);
-      setError(err instanceof ApiError ? err.message : "Could not load that repository");
-    } finally {
-      setBusy(false);
-    }
+  const loadRepoLink = async () => {
+    if (!repoInput.trim() || busy) return;
+    await applyRepo(repoInput.trim(), issueNumberFromInput(provider, repoInput));
   };
 
   const start = async () => {
@@ -278,10 +292,15 @@ function PrWizard() {
     setBusy(true);
     setError("");
     try {
+      const extra = prompt.trim();
+      const description = [issue.title, issue.body, extra ? `Developer notes: ${extra}` : ""]
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .join("\n\n");
       await create({
         kind: "pr",
         title: issue.title.slice(0, 80),
-        description: issue.body || issue.title,
+        description: description.length >= 6 ? description : `${issue.title} issue`.slice(0, 80),
         language,
         examples: [],
         repo: {
@@ -305,7 +324,8 @@ function PrWizard() {
         Fix an issue from a real repository
       </h1>
       <p className="mt-2 text-ink-soft">
-        Select a repository, then an issue. Account tokens live in Settings.
+        Connect {providerName} in Settings, then select a repository or paste a repo link. Open
+        issues load from that repository. Pick one, add an optional prompt, and generate fixes.
       </p>
       <div className="mt-5 flex flex-wrap gap-2">
         {PROVIDERS.map((item) => (
@@ -323,6 +343,7 @@ function PrWizard() {
       {connected && (
         <p className="mt-3 text-sm font-bold text-ink-soft">
           {providerName} account connected
+          {connection?.account ? ` as ${connection.account}` : ""}
           {connection?.tokenPreview ? ` · token ${connection.tokenPreview}` : ""}
         </p>
       )}
@@ -334,82 +355,116 @@ function PrWizard() {
       {!listing && !connected && (
         <div className="mt-4 rounded-2xl bg-white/80 p-4">
           <p className="text-sm font-bold text-ink-soft">
-            Connect {providerName} in Settings to list your repositories. Public repositories can
-            still be entered by URL without a token.
+            Connect {providerName} in Settings to list your repositories. You can still paste a
+            public repository URL without a token.
           </p>
           <Button className="mt-3" variant="soft" icon="gear" onClick={() => go({ name: "settings" })}>
             Open Settings
           </Button>
         </div>
       )}
+      {!listing && (
+        <div className="mt-4">
+          <div className="text-xs font-extrabold tracking-wide text-ink-faint">REPOSITORY LINK</div>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <input
+              value={repoInput}
+              onChange={(e) => setRepoInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void loadRepoLink()}
+              placeholder={`${providerName} repository URL or owner/repository`}
+              aria-label={`${providerName} repository link`}
+              className="w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
+            />
+            <Button disabled={!repoInput.trim() || busy} onClick={() => void loadRepoLink()}>
+              {busy ? "Loading…" : "Load issues"}
+            </Button>
+          </div>
+        </div>
+      )}
       {connected && !listing && repos.length > 0 && (
         <div className="mt-4 space-y-2">
-          <div className="text-xs font-extrabold tracking-wide text-ink-faint">REPOSITORY</div>
-          {repos.map((item) => (
-            <button
-              key={item.fullName}
-              onClick={() => void selectRepo(item)}
-              disabled={busy}
-              className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left ${repo?.fullName === item.fullName ? "bg-violet text-white" : "bg-white/80 text-ink"}`}
-            >
-              <ProviderBadge provider={item.provider} size={18} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-black">{item.fullName}</span>
-                <span
-                  className={`mt-1 text-sm ${repo?.fullName === item.fullName ? "text-white/80" : "text-ink-soft"}`}
-                >
-                  {item.private ? "Private" : "Public"}
-                  {item.language ? ` · ${item.language}` : ""}
+          <div className="text-xs font-extrabold tracking-wide text-ink-faint">YOUR REPOSITORIES</div>
+          <input
+            value={repoQuery}
+            onChange={(e) => setRepoQuery(e.target.value)}
+            placeholder="Filter repositories"
+            aria-label="Filter repositories"
+            className="w-full rounded-2xl bg-white/90 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet"
+          />
+          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            {visibleRepos.map((item) => (
+              <button
+                key={item.fullName}
+                onClick={() => void applyRepo(item.fullName)}
+                disabled={busy}
+                className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left ${repo?.fullName === item.fullName ? "bg-violet text-white" : "bg-white/80 text-ink"}`}
+              >
+                <ProviderBadge provider={item.provider} size={18} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-black">{item.fullName}</span>
+                  <span
+                    className={`mt-1 text-sm ${repo?.fullName === item.fullName ? "text-white/80" : "text-ink-soft"}`}
+                  >
+                    {item.private ? "Private" : "Public"}
+                    {item.language ? ` · ${item.language}` : ""}
+                  </span>
                 </span>
-              </span>
-            </button>
-          ))}
+              </button>
+            ))}
+          </div>
+          {visibleRepos.length === 0 && (
+            <p className="text-sm font-bold text-ink-soft">No repositories match that filter.</p>
+          )}
         </div>
       )}
       {connected && !listing && repos.length === 0 && !error && (
         <p className="mt-4 text-sm font-bold text-ink-soft">
-          {providerName} returned no repositories for this account.
+          {providerName} returned no repositories for this account. Paste a repository link above.
         </p>
       )}
-      {!listing && !connected && (
-        <>
-          <input
-            value={repoInput}
-            onChange={(e) => setRepoInput(e.target.value)}
-            placeholder="owner/repository or public repository URL"
-            aria-label="Public repository"
-            className="mt-4 w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
-          />
-          <div className="mt-4">
-            <Button disabled={!repoInput.trim() || busy} onClick={() => void loadPublicRepo()}>
-              {busy ? "Loading…" : "Load public repository issues"}
-            </Button>
-          </div>
-        </>
+      {loadingIssues && (
+        <p className="mt-4 text-sm font-bold text-ink-soft">Loading open issues…</p>
+      )}
+      {repo && !loadingIssues && (
+        <p className="mt-4 text-sm font-bold text-ink-soft">
+          {repo.fullName} · {issues.length} open issue{issues.length === 1 ? "" : "s"}
+        </p>
       )}
       {issues.length > 0 && (
-        <div className="mt-5 space-y-2">
-          <div className="text-xs font-extrabold tracking-wide text-ink-faint">ISSUE</div>
-          {issues.map((item) => (
-            <button
-              key={item.number}
-              onClick={() => setIssue(item)}
-              className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left ${issue?.number === item.number ? "bg-violet text-white" : "bg-white/80 text-ink"}`}
-            >
-              <span className="font-black">#{item.number}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-black">{item.title}</span>
-                <span
-                  className={`mt-1 line-clamp-2 text-sm ${issue?.number === item.number ? "text-white/80" : "text-ink-soft"}`}
-                >
-                  {item.body || "No description"}
+        <div className="mt-3 space-y-2">
+          <div className="text-xs font-extrabold tracking-wide text-ink-faint">OPEN ISSUES</div>
+          <input
+            value={issueQuery}
+            onChange={(e) => setIssueQuery(e.target.value)}
+            placeholder="Filter issues"
+            aria-label="Filter issues"
+            className="w-full rounded-2xl bg-white/90 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet"
+          />
+          <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+            {visibleIssues.map((item) => (
+              <button
+                key={item.number}
+                onClick={() => setIssue(item)}
+                className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left ${issue?.number === item.number ? "bg-violet text-white" : "bg-white/80 text-ink"}`}
+              >
+                <span className="font-black">#{item.number}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-black">{item.title}</span>
+                  <span
+                    className={`mt-1 line-clamp-2 text-sm ${issue?.number === item.number ? "text-white/80" : "text-ink-soft"}`}
+                  >
+                    {item.body || "No description"}
+                  </span>
                 </span>
-              </span>
-            </button>
-          ))}
+              </button>
+            ))}
+          </div>
+          {visibleIssues.length === 0 && (
+            <p className="text-sm font-bold text-ink-soft">No issues match that filter.</p>
+          )}
         </div>
       )}
-      {repo && issues.length === 0 && !error && (
+      {repo && !loadingIssues && issues.length === 0 && !error && (
         <p className="mt-4 text-sm font-bold text-ink-soft">
           This repository returned no open issues.
         </p>
@@ -427,6 +482,19 @@ function PrWizard() {
             </button>
           ))}
         </div>
+      )}
+      {issue && (
+        <label className="mt-4 block">
+          <span className="text-xs font-extrabold tracking-wide text-ink-faint">LLM PROMPT</span>
+          <textarea
+            rows={3}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="Optional: tell the model how you want this issue fixed"
+            aria-label="LLM prompt"
+            className="mt-2 w-full resize-none rounded-2xl bg-white/90 px-4 py-3 text-sm outline-none placeholder:text-ink-faint focus:ring-2 focus:ring-violet"
+          />
+        </label>
       )}
       {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
       <div className="mt-6 flex flex-wrap items-center gap-3">
