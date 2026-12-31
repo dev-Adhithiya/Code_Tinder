@@ -255,6 +255,57 @@ describe('repository ship pipeline', () => {
     expect(bitbucketCalls[0]?.headers.get('Authorization')).toBe('Bearer bb-test')
   })
 
+  it('creates a new repository and pushes without saving the repository first', async () => {
+    const user = new Client(base)
+    await register(user, 'create-repo@example.com')
+    const boot = await user.get('/api/bootstrap')
+    saveConnection(boot.data.user.id, {
+      provider: 'github',
+      account: 'acme',
+      fullName: '',
+      defaultBranch: 'main',
+      language: 'Unknown',
+      url: '',
+      token: 'ghp_test_token',
+    })
+    const { sessionId, candidate } = await submittedSession(user)
+    const pushedUrl = 'https://github.com/acme/add-helper/blob/codetinder/ship-1/add.ts'
+    const calls = mockProviderFetch((url, init) => {
+      if (url === 'https://api.github.com/user/repos' && init?.method === 'POST') {
+        return jsonResponse(201, {
+          full_name: 'acme/add-helper',
+          html_url: 'https://github.com/acme/add-helper',
+          default_branch: 'main',
+          owner: { login: 'acme' },
+        })
+      }
+      if (url.includes('/contents/add.ts') && (!init?.method || init.method === 'GET')) return jsonResponse(404, { message: 'Not Found' })
+      if (url.includes('/git/ref/heads/main')) return jsonResponse(200, { object: { sha: 'base-sha' } })
+      if (url.includes('/git/ref/heads/')) return jsonResponse(404, { message: 'Not Found' })
+      if (url.endsWith('/git/refs') && init?.method === 'POST') return jsonResponse(201, { ref: 'refs/heads/codetinder' })
+      if (url.endsWith('/contents/add.ts') && init?.method === 'PUT') {
+        return jsonResponse(200, { content: { html_url: pushedUrl } })
+      }
+      return jsonResponse(500, { message: `unexpected ${init?.method || 'GET'} ${url}` })
+    })
+
+    const shipped = await user.post(`/api/sessions/${sessionId}/ship`, {
+      candidateId: candidate.id,
+      provider: 'github',
+      createNew: true,
+      repoName: 'Add helper',
+      shipment: { kind: 'repo', label: 'github', url: '' },
+    })
+    expect(shipped.status).toBe(200)
+    expect(shipped.data.shipped.url).toBe(pushedUrl)
+    const created = calls.find((call) => call.method === 'POST' && call.url === 'https://api.github.com/user/repos')
+    expect(created).toBeTruthy()
+    expect(JSON.parse(created!.body).name).toBe('add-helper')
+    expect(calls.some((call) => call.method === 'PUT' && call.url.includes('/repos/acme/add-helper/contents/add.ts'))).toBe(true)
+    const connection = await user.get('/api/repos/github')
+    expect(connection.data.connection.fullName).toBe('acme/add-helper')
+  })
+
   it('does not record a shipment when the provider API rejects the push', async () => {
     const user = new Client(base)
     await register(user, 'denied@example.com')

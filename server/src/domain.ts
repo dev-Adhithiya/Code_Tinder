@@ -1,4 +1,4 @@
-import type { Candidate, Challenge, Decision, ExecutionValidation, SavedItem, Session, Shipment, TasteMatch, ValidationReport } from '../../src/lib/types.ts'
+import type { Candidate, Challenge, Decision, ExecutionValidation, SavedItem, Session, SessionMessage, Shipment, TasteMatch, ValidationReport } from '../../src/lib/types.ts'
 import { hashPassword, hashToken, newToken, verifyPassword } from './crypto.ts'
 import type { Db } from './db.ts'
 import { badRequest, conflict, HttpError, notFound, unauthorized } from './errors.ts'
@@ -7,13 +7,17 @@ import { mapCandidate, mapChallenge, mapRound, mapSaved, mapSession } from './ma
 import { config } from './config.ts'
 import { llmEnabled } from './llm/settings.ts'
 import { LANGUAGES, oneOf, WORKFLOWS } from './validate.ts'
-import { runGrokBots } from './grok/bots.ts'
-import { pickDeckSize } from './deck.ts'
+import { expandSample, replySessionChat, runGrokBots, writeSessionContext } from './grok/bots.ts'
+import { resolveSamplePlan } from './deck.ts'
+import { getActiveLlmSettings } from './llm/settings.ts'
 import { executeSnippet } from './execution/index.ts'
 import { MemoryEngine } from './memory/engine.ts'
-import { getConnection } from './repos/store.ts'
-import { getIssue, isRepoProvider, lookupRepo } from './repos/provider.ts'
+import { getConnection, saveConnection } from './repos/store.ts'
+import { createRemoteRepo, getIssue, identifyAccount, isRepoProvider, lookupRepo, openChangeRequest, readRepoFile } from './repos/provider.ts'
 import { pushImplementation, shipBranch } from './repos/ship.ts'
+import { uploadImplementationToBox } from './box/client.ts'
+import { boxConfigured } from './box/settings.ts'
+import { applyUnifiedDiff, looksLikeDiff, pathFromDiff } from './execution/patch.ts'
 import type { RepoProvider } from './repos/provider.ts'
 
 type Row = Record<string, unknown>
@@ -47,7 +51,9 @@ export interface Bootstrap {
 export class Domain {
   db: Db
   memory: MemoryEngine
-  private generating = new Map<string, Promise<{ candidates: Candidate[]; fixture: boolean; source: 'grok' | 'submitted' }>>()
+  private generating = new Map<string, Promise<{ candidates: Candidate[]; source: 'generated' | 'submitted' }>>()
+  private expanding = new Map<string, Promise<Candidate>>()
+  private contexting = new Map<string, Promise<Session>>()
   constructor(db: Db) {
     this.db = db
     this.memory = new MemoryEngine(db)
@@ -139,6 +145,25 @@ export class Domain {
     this.run('DELETE FROM auth_sessions WHERE token_hash = ?', hashToken(token))
   }
 
+  async changePassword(userId: string, currentPassword: string, nextPassword: string, currentToken?: string) {
+    const row = this.one('SELECT password_hash FROM users WHERE id = ?', userId)
+    if (!row) throw unauthorized()
+    const ok = await verifyPassword(currentPassword, String(row.password_hash))
+    if (!ok) throw unauthorized('Current password is incorrect')
+    if (nextPassword.length < config.passwordMin || nextPassword.length > config.passwordMax) {
+      throw badRequest('password is invalid')
+    }
+    const passwordHash = await hashPassword(nextPassword)
+    this.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', passwordHash, nowIso(), userId)
+    if (currentToken) {
+      this.run('DELETE FROM auth_sessions WHERE user_id = ? AND token_hash != ?', userId, hashToken(currentToken))
+    } else {
+      this.run('DELETE FROM auth_sessions WHERE user_id = ?', userId)
+    }
+    this.activity(userId, 'user.password_changed', null)
+    return { ok: true }
+  }
+
   getUser(userId: string): PublicUser {
     const row = this.one('SELECT * FROM users WHERE id = ?', userId)
     if (!row) throw unauthorized()
@@ -205,9 +230,27 @@ export class Domain {
     const language = oneOf(input.language, 'language', LANGUAGES)
     const description = String(input.description ?? '').trim()
     if (description.length < 6) throw badRequest('description is too short')
-    if (kind === 'code' && String(input.sourceCode ?? '').trim().length < 8) throw badRequest('sourceCode is required when submitting existing code')
+    let sourceCode = String(input.sourceCode ?? '')
+    let sourceFilename = String(input.sourceFilename ?? '').trim()
     let repoJson: string | null = input.repo ? JSON.stringify(input.repo) : null
     let issueJson: string | null = input.issue ? JSON.stringify(input.issue) : null
+    if (kind === 'code') {
+      const repo = input.repo && typeof input.repo === 'object' ? (input.repo as Record<string, unknown>) : null
+      if (repo && isRepoProvider(repo.provider) && String(repo.fullName || '').trim() && sourceFilename) {
+        const token = getConnection(userId, repo.provider)?.token
+        const connected = await lookupRepo(repo.provider, String(repo.fullName), token)
+        if (connected.private && !token) throw unauthorized('Save a provider token before reading a private repository')
+        sourceCode = await readRepoFile(repo.provider, connected.fullName, token, connected.defaultBranch, sourceFilename)
+        repoJson = JSON.stringify({
+          provider: connected.provider,
+          fullName: connected.fullName,
+          defaultBranch: connected.defaultBranch,
+          language: connected.language,
+          url: connected.url,
+        })
+      }
+      if (sourceCode.trim().length < 8) throw badRequest('Pick a repository file or paste the existing code')
+    }
     if (kind === 'pr') {
       const repo = input.repo && typeof input.repo === 'object' ? (input.repo as Record<string, unknown>) : null
       const issue = input.issue && typeof input.issue === 'object' ? (input.issue as Record<string, unknown>) : null
@@ -247,8 +290,8 @@ export class Domain {
       description.slice(0, 8000),
       language,
       input.stack ? String(input.stack).slice(0, 40) : null,
-      input.sourceCode ? String(input.sourceCode).slice(0, 200_000) : null,
-      input.sourceFilename ? String(input.sourceFilename).slice(0, 120) : null,
+      sourceCode ? sourceCode.slice(0, 200_000) : null,
+      sourceFilename ? sourceFilename.slice(0, 120) : null,
       input.constraints ? String(input.constraints) : null,
       input.expectedBehaviour ? String(input.expectedBehaviour) : null,
       null,
@@ -301,17 +344,19 @@ export class Domain {
   }
 
   createSession(userId: string, challengeId: string) {
-    this.requireChallenge(userId, challengeId)
+    const challenge = mapChallenge(this.requireChallenge(userId, challengeId))
     const max = this.one('SELECT MAX(number) AS n FROM coding_sessions WHERE user_id = ?', userId)
     const number = Number(max?.n || 0) + 1
     const sessionId = id('sesn')
     const t = nowIso()
+    const stage = challenge.kind === 'pr' || challenge.kind === 'code' ? 'context' : 'generating'
     this.run(
-      `INSERT INTO coding_sessions (id, user_id, challenge_id, number, status, stage, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', 'generating', ?, ?)`,
+      `INSERT INTO coding_sessions (id, user_id, challenge_id, number, status, stage, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)`,
       sessionId,
       userId,
       challengeId,
       number,
+      stage,
       t,
       t,
     )
@@ -344,7 +389,22 @@ export class Domain {
       })
       return mapRound(round, candidateIds, decisionMap, reportMap)
     })
-    return mapSession(sessionRow, challenge, mappedRounds)
+    const contextRow = this.one('SELECT brief, box_url, updated_at FROM session_contexts WHERE session_id = ?', sessionRow.id)
+    const messages = this.all('SELECT id, role, content, created_at FROM session_messages WHERE session_id = ? ORDER BY created_at ASC', sessionRow.id).map((row) => ({
+      id: String(row.id),
+      role: row.role === 'user' ? 'user' as const : 'assistant' as const,
+      content: String(row.content),
+      createdAt: String(row.created_at),
+    }))
+    return mapSession(
+      sessionRow,
+      challenge,
+      mappedRounds,
+      contextRow
+        ? { brief: String(contextRow.brief), boxUrl: contextRow.box_url ? String(contextRow.box_url) : undefined, updatedAt: String(contextRow.updated_at) }
+        : undefined,
+      messages,
+    )
   }
 
   getSession(userId: string, sessionId: string) {
@@ -359,6 +419,8 @@ export class Domain {
     const row = this.requireSession(userId, sessionId)
     const status = patch.status ?? (row.status as Session['status'])
     if (!['active', 'paused', 'completed'].includes(status)) throw badRequest('status is invalid')
+    const stages = new Set(['overview', 'context', 'generating', 'swipe', 'review', 'compare', 'validating', 'reveal', 'improve', 'ship', 'versions'])
+    if (patch.stage != null && !stages.has(patch.stage)) throw badRequest('stage is invalid')
     this.run(
       'UPDATE coding_sessions SET status = ?, stage = ?, final_implementation_id = COALESCE(?, final_implementation_id), updated_at = ? WHERE id = ?',
       status,
@@ -396,8 +458,8 @@ export class Domain {
     this.run(
       `INSERT INTO implementations (
         id, session_id, round_idx, parent_id, mock_key, title, family, summary, difference, code, filename, code_lang,
-        stats_json, tags_json, strengths_json, tradeoffs_json, pattern, origin, current_version, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+        stats_json, tags_json, strengths_json, tradeoffs_json, pattern, origin, code_stage, current_version, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       implId,
       sessionId,
       roundIndex,
@@ -416,6 +478,7 @@ export class Domain {
       JSON.stringify(candidate.tradeoffs ?? []),
       candidate.pattern ?? null,
       candidate.origin ?? 'generated',
+      candidate.codeStage === 'sample' ? 'sample' : 'full',
       t,
     )
     this.run(
@@ -427,6 +490,10 @@ export class Domain {
       t,
     )
     return implId
+  }
+
+  isGenerating(userId: string, sessionId: string, roundIndex: number) {
+    return this.generating.has(`${userId}:${sessionId}:${roundIndex}`)
   }
 
   async generate(userId: string, sessionId: string, roundIndex: number) {
@@ -441,8 +508,8 @@ export class Domain {
   private existingGeneration(userId: string, sessionId: string, roundIndex: number) {
     const candidates = this.listImplementations(userId, sessionId).filter((c) => c.roundIndex === roundIndex)
     if (!candidates.length) return null
-    const source = candidates.some((c) => c.origin === 'generated') ? 'grok' : 'submitted'
-    return { candidates, fixture: false, source } as const
+    const source = candidates.some((c) => c.origin === 'generated') ? 'generated' : 'submitted'
+    return { candidates, source } as const
   }
 
   private async generateRound(userId: string, sessionId: string, roundIndex: number) {
@@ -454,39 +521,61 @@ export class Domain {
 
     const challengeRow = this.requireChallenge(userId, String(this.requireSession(userId, sessionId).challenge_id))
     const challenge = mapChallenge(challengeRow)
-    const previous = this.listImplementations(userId, sessionId)
-    const targetCount = pickDeckSize()
+    let previous = this.listImplementations(userId, sessionId)
+    const samplePlan = resolveSamplePlan(getActiveLlmSettings().sampleCount)
     const submittedOnly = roundIndex === 0 && challenge.kind === 'code' && Boolean(challenge.sourceCode)
-    const tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
+    if (challenge.kind === 'pr' || challenge.kind === 'code') await this.ensureSessionContext(userId, sessionId)
+    const contextBrief = this.getSession(userId, sessionId).context?.brief
+    const chatNotes = (this.getSession(userId, sessionId).messages || [])
+      .slice(-8)
+      .map((message) => `${message.role}: ${message.content}`)
+      .join('\n')
+    let tasteContext
+    try {
+      tasteContext = await this.memory.buildTasteContext(userId, challenge, round.prompt)
+    } catch (err) {
+      if (err instanceof HttpError && err.code === 'PINECONE_NOT_CONFIGURED') throw err
+      tasteContext = await this.memory.buildTasteContextFallback(userId)
+    }
+    if (roundIndex > 0) {
+      const liked = previous.filter((c) => session.rounds[c.roundIndex]?.decisions[c.id] === 'like' && c.codeStage === 'sample')
+      for (const item of liked) await this.expandImplementation(userId, item.id)
+      previous = this.listImplementations(userId, sessionId)
+    }
     const drafts: Array<Omit<Candidate, 'id' | 'sessionId' | 'roundIndex'> & { origin: Candidate['origin']; tasteMatch?: TasteMatch }> = []
 
     if (submittedOnly && challenge.sourceCode) {
       drafts.push({
         mockKey: 'user-submitted',
-        title: 'Submitted code',
+        title: 'Current code',
         family: 'Your code',
-        summary: 'The implementation you submitted for exploration. This is your original source, not a generated alternative.',
-        difference: 'Stored exactly as submitted.',
+        summary: 'The existing implementation before the requested feature is added.',
+        difference: 'Stored exactly as the current source.',
         code: challenge.sourceCode,
         filename: challenge.sourceFilename || `submitted.${challenge.language === 'python' ? 'py' : 'ts'}`,
         codeLang: 'tsx',
         stats: [{ label: 'Origin', value: 'Submitted' }],
         tags: ['Submitted', 'Original'],
-        strengths: ['This is the code you asked to explore'],
+        strengths: ['This is the current code before the requested feature is added'],
         tradeoffs: [llmEnabled() ? 'Alternatives are generated by the configured LLM' : 'Add an LLM API key to generate alternatives'],
         origin: 'user',
+        codeStage: 'full',
       })
     }
 
-    let source: 'grok' | 'submitted' = 'submitted'
+    let source: 'generated' | 'submitted' = 'submitted'
     if (llmEnabled()) {
       try {
         const generated = await runGrokBots({
           challenge,
           roundIndex,
           prompt: round.prompt,
-          targetCount,
+          targetCount: samplePlan.target,
+          minCount: samplePlan.min,
+          maxCount: samplePlan.max,
           tasteContext: tasteContext.promptBlock,
+          contextBrief,
+          chatNotes,
           previous: previous.map((c) => ({
             id: c.id,
             title: c.title,
@@ -495,13 +584,13 @@ export class Domain {
             code: c.code.slice(0, 4000),
           })),
         })
-        if (generated.length < 5) throw new HttpError(502, 'GROK_ERROR', 'Grok bots did not return enough implementations')
+        if (generated.length < samplePlan.min) throw new HttpError(502, 'GROK_ERROR', 'The LLM did not return enough samples')
         const parent = roundIndex > 0 ? previous.find((c) => session.rounds[c.roundIndex]?.decisions[c.id] === 'like') : undefined
-        for (const item of generated) drafts.push({ ...item, parentId: parent?.id, origin: 'generated' })
-        source = 'grok'
+        for (const item of generated) drafts.push({ ...item, parentId: parent?.id, origin: 'generated', codeStage: 'sample' })
+        source = 'generated'
       } catch (err) {
         if (err instanceof HttpError) throw err
-        throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Grok generation failed')
+        throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'LLM generation failed')
       }
     } else if (!drafts.length) {
       throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key in settings before generating implementations')
@@ -529,10 +618,9 @@ export class Domain {
       this.db.exec('ROLLBACK')
       throw err
     }
-    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source, targetCount, tasteMatches: created.map((c) => c.tasteMatch?.score ?? null) })
+    this.activity(userId, 'implementations.generated', sessionId, { roundIndex, count: created.length, source, targetCount: samplePlan.target ?? created.length, tasteMatches: created.map((c) => c.tasteMatch?.score ?? null) })
     return {
       candidates: created,
-      fixture: false,
       source,
       tasteContext: tasteContext
         ? { matchedMemoryCount: tasteContext.matchedMemoryCount, backendMode: tasteContext.backendMode, preferredTraits: tasteContext.preferredTraits, avoidedTraits: tasteContext.avoidedTraits }
@@ -598,14 +686,81 @@ export class Domain {
     return this.all('SELECT * FROM execution_validations WHERE implementation_id = ? ORDER BY created_at DESC', implementationId).map((row) => this.mapValidation(row))
   }
 
+  async expandImplementation(userId: string, implementationId: string) {
+    const pending = this.expanding.get(implementationId)
+    if (pending) return pending
+    const work = this.expandSampleNow(userId, implementationId).finally(() => this.expanding.delete(implementationId))
+    this.expanding.set(implementationId, work)
+    return work
+  }
+
+  private async expandSampleNow(userId: string, implementationId: string) {
+    const impl = this.requireImplementation(userId, implementationId)
+    if (String(impl.code_stage || 'full') !== 'sample' || String(impl.origin) !== 'generated') {
+      return this.getImplementation(userId, implementationId)
+    }
+    if (!llmEnabled()) throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key in settings before writing the full implementation')
+    const session = this.requireSession(userId, String(impl.session_id))
+    const challenge = mapChallenge(this.requireChallenge(userId, String(session.challenge_id)))
+    const round = this.one('SELECT prompt FROM rounds WHERE session_id = ? AND idx = ?', impl.session_id, impl.round_idx)
+    let draft
+    try {
+      draft = await expandSample({
+        challenge,
+        title: String(impl.title),
+        family: String(impl.family || ''),
+        summary: String(impl.summary || ''),
+        difference: String(impl.difference || ''),
+        filename: String(impl.filename || 'implementation.txt'),
+        sample: String(impl.code),
+        prompt: round?.prompt ? String(round.prompt) : undefined,
+        contextBrief: this.getSession(userId, String(impl.session_id)).context?.brief,
+        chatNotes: (this.getSession(userId, String(impl.session_id)).messages || [])
+          .slice(-8)
+          .map((message) => `${message.role}: ${message.content}`)
+          .join('\n'),
+      })
+    } catch (err) {
+      if (err instanceof HttpError) throw err
+      throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Could not write the full implementation')
+    }
+    const current = Number(impl.current_version)
+    const next = current + 1
+    const t = nowIso()
+    this.run(
+      `INSERT INTO implementation_versions (id, implementation_id, version, code, parent_version, restored_from, note, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+      id('ver'),
+      implementationId,
+      next,
+      draft.code,
+      current,
+      'Full implementation after like',
+      t,
+    )
+    this.run(
+      `UPDATE implementations SET code = ?, current_version = ?, code_stage = 'full', stats_json = ?, strengths_json = ?, tradeoffs_json = ? WHERE id = ?`,
+      draft.code,
+      next,
+      JSON.stringify(draft.stats),
+      JSON.stringify(draft.strengths),
+      JSON.stringify(draft.tradeoffs),
+      implementationId,
+    )
+    this.run('UPDATE coding_sessions SET updated_at = ? WHERE id = ?', t, impl.session_id)
+    this.activity(userId, 'implementation.expanded', String(impl.session_id), { implementationId })
+    return this.getImplementation(userId, implementationId)
+  }
+
   async validateExecution(userId: string, implementationId: string) {
+    await this.expandImplementation(userId, implementationId)
     const impl = this.requireImplementation(userId, implementationId)
     const challenge = this.requireChallenge(userId, String(this.requireSession(userId, String(impl.session_id)).challenge_id))
+    const runnable = await this.materializeImplementation(userId, impl, mapChallenge(challenge))
     let result
     try {
       result = await executeSnippet({
-        code: String(impl.code),
-        filename: impl.filename ? String(impl.filename) : undefined,
+        code: runnable.code,
+        filename: runnable.filename,
         language: challenge.language ? String(challenge.language) : undefined,
       })
     } catch (err) {
@@ -639,7 +794,11 @@ export class Domain {
       mode: validation.mode,
     })
     const candidate = this.getImplementation(userId, implementationId)
-    await this.memory.ingestValidation(userId, candidate, validation.verdict, challenge.language ? String(challenge.language) : candidate.codeLang)
+    try {
+      await this.memory.ingestValidation(userId, candidate, validation.verdict, challenge.language ? String(challenge.language) : candidate.codeLang)
+    } catch {
+      // Taste memory must not undo a completed Sprite run.
+    }
     return { validation, implementation: candidate, report }
   }
 
@@ -736,6 +895,7 @@ export class Domain {
     const round = this.one('SELECT * FROM rounds WHERE session_id = ? AND idx = ?', sessionId, roundIndex)
     if (!round) throw notFound('Round not found')
     if (round.status === 'validating' || round.status === 'validated') throw badRequest('Decisions are locked after testing starts')
+    if (decision === 'like' || decision === 'save') await this.expandImplementation(userId, implementationId)
     const existing = this.one('SELECT * FROM decisions WHERE session_id = ? AND round_idx = ? AND implementation_id = ?', sessionId, roundIndex, implementationId)
     const t = nowIso()
     if (existing) {
@@ -769,7 +929,11 @@ export class Domain {
     this.activity(userId, 'decision.recorded', sessionId, { implementationId, decision })
     const candidate = this.getImplementation(userId, implementationId)
     const challenge = this.requireChallenge(userId, String(this.requireSession(userId, sessionId).challenge_id))
-    await this.memory.ingestSwipe(userId, candidate, decision, challenge.language ? String(challenge.language) : null)
+    try {
+      await this.memory.ingestSwipe(userId, candidate, decision, challenge.language ? String(challenge.language) : null)
+    } catch {
+      // The swipe is already stored. A memory outage should not fail the decision.
+    }
     return this.getSession(userId, sessionId)
   }
 
@@ -796,6 +960,10 @@ export class Domain {
     const round = this.one('SELECT * FROM rounds WHERE session_id = ? AND idx = ?', sessionId, roundIndex)
     if (!round) throw notFound('Round not found')
     if (!idsToTest.length) throw badRequest('Select at least one implementation to test')
+    const allowed = new Set(
+      this.all('SELECT id FROM implementations WHERE session_id = ? AND round_idx = ?', sessionId, roundIndex).map((row) => String(row.id)),
+    )
+    if (idsToTest.some((id) => !allowed.has(id))) throw badRequest('Every selected implementation must belong to this round')
     const selected = [...new Set([...(JSON.parse(String(round.selected_ids_json || '[]')) as string[]), ...idsToTest])]
     this.run(`UPDATE rounds SET selected_ids_json = ?, status = 'validating' WHERE session_id = ? AND idx = ?`, JSON.stringify(selected), sessionId, roundIndex)
     this.run(`UPDATE coding_sessions SET stage = 'validating', updated_at = ? WHERE id = ?`, nowIso(), sessionId)
@@ -805,7 +973,10 @@ export class Domain {
 
   recordReport(userId: string, sessionId: string, roundIndex: number, report: ValidationReport) {
     this.requireSession(userId, sessionId)
-    this.requireImplementation(userId, report.candidateId)
+    const impl = this.requireImplementation(userId, report.candidateId)
+    if (String(impl.session_id) !== sessionId || Number(impl.round_idx) !== roundIndex) {
+      throw badRequest('That implementation does not belong to this round')
+    }
     if (report.simulated) throw badRequest('Simulated validation reports are not accepted')
     const payload = { ...report, simulated: false }
     this.run(
@@ -829,10 +1000,6 @@ export class Domain {
     }
     this.activity(userId, 'validation.recorded', sessionId, { implementationId: report.candidateId, simulated: payload.simulated })
     return this.getSession(userId, sessionId)
-  }
-
-  validateFixture() {
-    throw new HttpError(410, 'GONE', 'Fixture validation is removed. Run Sprite validation instead.')
   }
 
   save(userId: string, implementationId: string, via: SavedItem['via']) {
@@ -871,25 +1038,85 @@ export class Domain {
     }))
   }
 
-  async shipToProvider(userId: string, sessionId: string, candidateId: string, provider: RepoProvider, kind: Shipment['kind'] = 'repo') {
+  async shipToProvider(
+    userId: string,
+    sessionId: string,
+    candidateId: string,
+    provider: RepoProvider,
+    kind: Shipment['kind'] = 'repo',
+    options: { createNew?: boolean; repo?: string; repoName?: string } = {},
+  ) {
+    await this.expandImplementation(userId, candidateId)
     const session = this.getSession(userId, sessionId)
     const impl = this.requireImplementation(userId, candidateId)
     if (String(impl.session_id) !== sessionId) throw badRequest('Implementation does not belong to this session')
+    const challengeRow = this.requireChallenge(userId, String(this.requireSession(userId, sessionId).challenge_id))
+    const materialized = await this.materializeImplementation(userId, impl, mapChallenge(challengeRow))
     const issueNumber = session.challenge.repo?.provider === provider ? session.challenge.issue?.number : undefined
     const suffix = candidateId.replace(/[^a-zA-Z0-9]/g, '').slice(-6) || 'code'
+    const challengeRepo = session.challenge.repo?.provider === provider ? session.challenge.repo : undefined
+    const openRequest = session.challenge.kind === 'pr' || kind === 'pr' || kind === 'mr' || (session.challenge.kind === 'code' && Boolean(challengeRepo))
+    if ((session.challenge.kind === 'pr' || session.challenge.kind === 'code') && session.challenge.repo && !challengeRepo) {
+      throw badRequest('Ship this change to the repository attached to the session')
+    }
+    let fullName = challengeRepo?.fullName || options.repo?.trim() || ''
+    let defaultBranch = challengeRepo?.defaultBranch
+    if (options.createNew) {
+      if (session.challenge.kind !== 'project' && session.challenge.repo) {
+        throw badRequest('Create a new repository only for a new project')
+      }
+      const connection = getConnection(userId, provider)
+      if (!connection?.token) throw badRequest(`${provider === 'github' ? 'GitHub' : provider === 'gitlab' ? 'GitLab' : 'Bitbucket'} access token is not saved`)
+      const account = connection.account || (await identifyAccount(provider, connection.token))
+      const created = await createRemoteRepo(provider, connection.token, options.repoName || session.challenge.title || 'code-tinder-project', account)
+      saveConnection(userId, {
+        provider,
+        account: created.account || account,
+        fullName: created.fullName,
+        defaultBranch: created.defaultBranch,
+        language: session.challenge.language || 'Unknown',
+        url: created.url,
+        keepToken: true,
+      })
+      fullName = created.fullName
+      defaultBranch = created.defaultBranch
+    }
     const pushed = await pushImplementation({
       userId,
       provider,
       sessionNumber: session.number,
       implementationId: candidateId,
       title: String(impl.title || 'implementation'),
-      filename: String(impl.filename || 'implementation.txt'),
-      code: String(impl.code),
+      filename: materialized.filename,
+      code: materialized.code,
       branch: issueNumber ? `codetinder/fix-${issueNumber}-${suffix}` : shipBranch(session.number, candidateId),
-      message: issueNumber ? `Fix #${issueNumber}: ${session.challenge.title}` : undefined,
+      message: issueNumber ? `Fix #${issueNumber}: ${session.challenge.title}` : session.challenge.kind === 'code' ? `Feature: ${session.challenge.title}` : undefined,
+      fullName: fullName || undefined,
+      defaultBranch,
     })
+    if (openRequest) {
+      const connection = getConnection(userId, provider)
+      if (!connection?.token) throw badRequest('A repository token is required to open a pull request')
+      const opened = await openChangeRequest({
+        provider,
+        fullName: session.challenge.repo?.fullName || pushed.fullName,
+        token: connection.token,
+        title: issueNumber ? `Fix #${issueNumber}: ${session.challenge.title}` : session.challenge.title,
+        body: [session.context?.brief, session.challenge.issue?.body, `Shipped from Code Tinder session #${session.number}.`].filter(Boolean).join('\n\n'),
+        head: pushed.branch,
+        base: session.challenge.repo?.defaultBranch || connection.defaultBranch || 'main',
+      })
+      await this.storeSessionArtifact(userId, sessionId, `code-tinder-${session.number}-ship.md`, `${opened.url}\n${pushed.branch}\n${materialized.filename}\n`)
+      return this.recordShipment(userId, sessionId, candidateId, {
+        kind: opened.kind,
+        label: `${pushed.fullName} · ${opened.kind === 'mr' ? 'MR' : 'PR'} #${opened.number || ''}`.trim(),
+        url: opened.url,
+        branch: pushed.branch,
+        at: nowIso(),
+      })
+    }
     return this.recordShipment(userId, sessionId, candidateId, {
-      kind: kind === 'pr' || kind === 'mr' ? kind : 'repo',
+      kind: 'repo',
       label: `${pushed.fullName} · ${pushed.path}`,
       url: pushed.url,
       branch: pushed.branch,
@@ -897,8 +1124,166 @@ export class Domain {
     })
   }
 
-  ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
+  private localContextBrief(challenge: Challenge) {
+    return [
+      `Goal: ${challenge.title}`,
+      challenge.description,
+      challenge.repo ? `Repository: ${challenge.repo.fullName}` : '',
+      challenge.issue ? `Issue #${challenge.issue.number}: ${challenge.issue.title}\n${challenge.issue.body}` : '',
+      challenge.sourceCode ? `Current file ${challenge.sourceFilename || 'source'}:\n${challenge.sourceCode.slice(0, 4000)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+  }
+
+  private addMessage(sessionId: string, role: SessionMessage['role'], content: string) {
+    this.run(
+      'INSERT INTO session_messages (id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
+      id('msg'),
+      sessionId,
+      role,
+      content,
+      nowIso(),
+    )
+  }
+
+  private async storeSessionArtifact(userId: string, sessionId: string, filename: string, content: string) {
+    if (!boxConfigured() || !content.trim()) return null
+    try {
+      return await uploadImplementationToBox(filename, content)
+    } catch {
+      return null
+    }
+  }
+
+  async ensureSessionContext(userId: string, sessionId: string) {
+    const pending = this.contexting.get(sessionId)
+    if (pending) return pending
+    const work = this.writeSessionContext(userId, sessionId).finally(() => this.contexting.delete(sessionId))
+    this.contexting.set(sessionId, work)
+    return work
+  }
+
+  private async writeSessionContext(userId: string, sessionId: string) {
+    const session = this.getSession(userId, sessionId)
+    if (session.context?.brief) return session
+    const challenge = session.challenge
+    const files: Array<{ path: string; content: string }> = []
+    if (challenge.sourceCode) files.push({ path: challenge.sourceFilename || 'source', content: challenge.sourceCode })
+    if (challenge.repo) {
+      const token = getConnection(userId, challenge.repo.provider)?.token
+      try {
+        const readme = await readRepoFile(challenge.repo.provider, challenge.repo.fullName, token, challenge.repo.defaultBranch, 'README.md')
+        if (readme.trim()) files.push({ path: 'README.md', content: readme })
+      } catch {
+        // A missing README should not block the context brief.
+      }
+    }
+    let brief = this.localContextBrief(challenge)
+    if (llmEnabled()) {
+      try {
+        brief = await writeSessionContext({ challenge, files })
+      } catch (err) {
+        if (err instanceof HttpError) throw err
+        throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Could not write the session context')
+      }
+    }
+    const latest = this.getSession(userId, sessionId)
+    if (latest.context?.brief) return latest
+    const uploaded = await this.storeSessionArtifact(userId, sessionId, `code-tinder-${session.number}-context.md`, brief)
+    this.run(
+      `INSERT INTO session_contexts (session_id, brief, box_file_id, box_url, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(session_id) DO UPDATE SET brief = excluded.brief, box_file_id = excluded.box_file_id, box_url = excluded.box_url, updated_at = excluded.updated_at`,
+      sessionId,
+      brief,
+      uploaded?.id || null,
+      uploaded?.url || null,
+      nowIso(),
+    )
+    const existing = this.getSession(userId, sessionId)
+    if (!(existing.messages || []).some((message) => message.role === 'assistant')) this.addMessage(sessionId, 'assistant', brief)
+    this.activity(userId, 'session.context', sessionId, { boxed: Boolean(uploaded) })
+    return this.getSession(userId, sessionId)
+  }
+
+  async chatSession(userId: string, sessionId: string, content: string) {
+    const text = content.trim()
+    if (text.length < 2) throw badRequest('Ask a question or describe the change')
+    if (text.length > 4000) throw badRequest('Message is too long')
+    const session = await this.ensureSessionContext(userId, sessionId)
+    if (!llmEnabled()) throw new HttpError(503, 'LLM_NOT_CONFIGURED', 'Add an LLM API key before chatting about this session')
+    const history = [...(session.messages || []), { role: 'user' as const, content: text }]
+    let reply: string
+    try {
+      reply = await replySessionChat({
+        challenge: session.challenge,
+        brief: session.context?.brief || this.localContextBrief(session.challenge),
+        messages: history.map((message) => ({ role: message.role, content: message.content })),
+      })
+    } catch (err) {
+      if (err instanceof HttpError) throw err
+      throw new HttpError(502, 'GROK_ERROR', err instanceof Error ? err.message : 'Could not continue the chat')
+    }
+    this.addMessage(sessionId, 'user', text)
+    this.addMessage(sessionId, 'assistant', reply)
+    const next = this.getSession(userId, sessionId)
+    await this.storeSessionArtifact(
+      userId,
+      sessionId,
+      `code-tinder-${next.number}-chat.md`,
+      (next.messages || []).map((message) => `${message.role}: ${message.content}`).join('\n\n'),
+    )
+    return next
+  }
+
+  private async materializeImplementation(userId: string, impl: Row, challenge: Challenge) {
+    const code = String(impl.code)
+    const filename = String(impl.filename || challenge.sourceFilename || 'implementation.txt')
+    if (!looksLikeDiff(code) && !filename.endsWith('.diff') && !filename.endsWith('.patch')) {
+      return { code, filename }
+    }
+    const path = pathFromDiff(code) || challenge.sourceFilename || filename.replace(/\.(diff|patch)$/i, '')
+    let original = challenge.sourceCode || ''
+    if (!original && challenge.repo && path) {
+      const token = getConnection(userId, challenge.repo.provider)?.token
+      try {
+        original = await readRepoFile(challenge.repo.provider, challenge.repo.fullName, token, challenge.repo.defaultBranch, path)
+      } catch {
+        original = ''
+      }
+    }
+    const applied = applyUnifiedDiff(original, code)
+    if (!applied) throw badRequest('Could not apply this patch to the original file')
+    return { code: applied, filename: path || filename }
+  }
+
+  async storeImplementationInBox(userId: string, implementationId: string) {
+    await this.expandImplementation(userId, implementationId)
+    const impl = this.requireImplementation(userId, implementationId)
+    const session = this.getSession(userId, String(impl.session_id))
+    const uploaded = await uploadImplementationToBox(
+      `code-tinder-${session.number}-${String(impl.filename || 'implementation.txt')}`,
+      String(impl.code),
+    )
+    this.activity(userId, 'implementation.boxed', String(impl.session_id), { implementationId, fileId: uploaded.id })
+    return { file: uploaded, implementation: this.getImplementation(userId, implementationId) }
+  }
+
+  async shipToBox(userId: string, sessionId: string, candidateId: string) {
+    const impl = this.requireImplementation(userId, candidateId)
+    if (String(impl.session_id) !== sessionId) throw badRequest('Implementation does not belong to this session')
+    const stored = await this.storeImplementationInBox(userId, candidateId)
+    return this.recordShipment(userId, sessionId, candidateId, {
+      kind: 'box',
+      label: stored.file.name,
+      url: stored.file.url,
+      at: nowIso(),
+    })
+  }
+
+  async ship(userId: string, sessionId: string, candidateId: string, shipment: Shipment) {
     if (shipment.kind !== 'zip') throw badRequest('Repository shipments must be pushed through a connected provider')
+    await this.expandImplementation(userId, candidateId)
     return this.recordShipment(userId, sessionId, candidateId, {
       kind: 'zip',
       label: shipment.label || 'implementation.txt',
@@ -911,10 +1296,10 @@ export class Domain {
     this.requireSession(userId, sessionId)
     const impl = this.requireImplementation(userId, candidateId)
     if (String(impl.session_id) !== sessionId) throw badRequest('Implementation does not belong to this session')
-    if (shipment.kind !== 'zip' && shipment.kind !== 'repo' && shipment.kind !== 'pr' && shipment.kind !== 'mr') {
+    if (shipment.kind !== 'zip' && shipment.kind !== 'repo' && shipment.kind !== 'pr' && shipment.kind !== 'mr' && shipment.kind !== 'box') {
       throw badRequest('Unsupported shipment')
     }
-    if (shipment.kind !== 'zip' && !/^https:\/\//.test(shipment.url)) throw badRequest('A repository push must include the provider URL')
+    if (shipment.kind !== 'zip' && !/^https:\/\//.test(shipment.url)) throw badRequest('A stored file must include its Box or repository URL')
     this.run(
       `UPDATE coding_sessions SET final_implementation_id = ?, shipped_json = ?, status = 'completed', stage = 'ship', updated_at = ? WHERE id = ?`,
       candidateId,
@@ -995,5 +1380,17 @@ export class Domain {
     await this.memory.reset(userId)
     this.activity(userId, 'account.data_reset', null)
     return this.bootstrap(userId)
+  }
+
+  async deleteAccount(userId: string, password: string) {
+    const row = this.one('SELECT password_hash FROM users WHERE id = ?', userId)
+    if (!row) throw unauthorized()
+    const ok = await verifyPassword(password, String(row.password_hash))
+    if (!ok) throw unauthorized('Password is incorrect')
+    await this.resetUserData(userId)
+    this.run('DELETE FROM auth_sessions WHERE user_id = ?', userId)
+    this.run('DELETE FROM user_preferences WHERE user_id = ?', userId)
+    this.run('DELETE FROM users WHERE id = ?', userId)
+    return { ok: true }
   }
 }

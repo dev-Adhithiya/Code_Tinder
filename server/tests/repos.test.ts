@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, handleProviderRequest, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, handleProviderRequest, saveOwnXaiKey, startTestServer, stopTestServer } from './helpers.ts'
 
 let server: Server
 let base: string
@@ -62,6 +62,22 @@ describe('repository provider routes', () => {
           headers: { 'content-type': 'application/json' },
         })
       }
+      if (url.includes('/git/trees/')) {
+        return new Response(JSON.stringify({
+          tree: [
+            { path: 'src/add.ts', type: 'blob' },
+            { path: 'README.md', type: 'blob' },
+            { path: 'node_modules/pkg/index.js', type: 'blob' },
+          ],
+        }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      if (url.includes('/contents/src/add.ts')) {
+        return new Response(JSON.stringify({
+          type: 'file',
+          encoding: 'base64',
+          content: Buffer.from('export function add(a: number, b: number) { return a + b }\n').toString('base64'),
+        }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
       return new Response(JSON.stringify(githubRepo(false)), { status: 200, headers: { 'content-type': 'application/json' } })
     }
 
@@ -77,6 +93,26 @@ describe('repository provider routes', () => {
     expect(issues.status).toBe(200)
     expect(issues.data.issues).toHaveLength(1)
     expect(issues.data.issues[0].title).toBe('Broken cart')
+
+    const listed = await user.get('/api/repos/github/files?repo=octocat/hello')
+    expect(listed.status).toBe(200)
+    expect(listed.data.files.map((file: { path: string }) => file.path)).toEqual(['src/add.ts', 'README.md'])
+
+    const challenge = await user.post('/api/challenges', {
+      kind: 'code',
+      title: 'Add multiply',
+      description: 'Add a multiply helper next to add',
+      language: 'typescript',
+      sourceFilename: 'src/add.ts',
+      repo: { provider: 'github', fullName: 'octocat/hello' },
+    })
+    expect(challenge.status).toBe(200)
+    const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
+    expect(session.status).toBe(200)
+    expect(session.data.stage).toBe('context')
+    expect(session.data.challenge.sourceFilename).toBe('src/add.ts')
+    expect(session.data.challenge.sourceCode).toContain('export function add')
+    expect(session.data.challenge.repo.fullName).toBe('octocat/hello')
   })
 
   it('follows provider pagination and lists every open issue', async () => {
@@ -324,11 +360,18 @@ describe('repository provider routes', () => {
           headers: { 'content-type': 'application/json' },
         })
       }
+      if (url.endsWith('/pulls') && method === 'POST') {
+        return new Response(JSON.stringify({ html_url: 'https://github.com/octocat/hello/pull/12', number: 12 }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
       return new Response(JSON.stringify(githubRepo(false)), { status: 200, headers: { 'content-type': 'application/json' } })
     }
 
     const user = new Client(base)
     await register(user, 'ship-repo@example.com')
+    await saveOwnXaiKey(user)
     const connected = await user.post('/api/repos/github/connect', { repo: 'octocat/hello' })
     expect(connected.status).toBe(200)
 
@@ -343,11 +386,21 @@ describe('repository provider routes', () => {
       const url = String(input)
       if (url.includes('/responses')) {
         const body = JSON.parse(String(init?.body || '{}')) as { text?: { format?: { name?: string } } }
+        if (body.text?.format?.name === 'session_context') {
+          return new Response(
+            JSON.stringify({
+              output_text: JSON.stringify({
+                brief: 'The cart total becomes NaN when quantity is missing, and the fix should guard that input.',
+              }),
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )
+        }
         if (body.text?.format?.name === 'approach_plan') {
           return new Response(
             JSON.stringify({
               output_text: JSON.stringify({
-                approaches: ['alpha', 'beta', 'gamma', 'delta', 'epsilon'].map((key) => ({
+                approaches: ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'].map((key) => ({
                   key,
                   title: `Approach ${key}`,
                   family: key,
@@ -396,9 +449,11 @@ describe('repository provider routes', () => {
       shipment: { kind: 'pr', label: 'Approach alpha', url: '' },
     })
     expect(shipped.status).toBe(200)
-    expect(shipped.data.shipped.url).toBe('https://github.com/octocat/hello/blob/codetinder/fix-7/alpha.ts')
+    expect(shipped.data.shipped.url).toBe('https://github.com/octocat/hello/pull/12')
+    expect(shipped.data.shipped.kind).toBe('pr')
     expect(shipped.data.shipped.branch).toMatch(/^codetinder\/fix-7-/)
     expect(pushed.some((item) => item.method === 'PUT' && item.url.includes('/contents/'))).toBe(true)
+    expect(pushed.some((item) => item.method === 'POST' && item.url.endsWith('/pulls'))).toBe(true)
     expect(JSON.stringify(shipped.data)).not.toContain('ghp_publish_token')
     delete process.env.XAI_API_KEY
     delete process.env.DECK_SIZE

@@ -22,8 +22,6 @@ export function mapChallenge(row: Row): Challenge {
     sourceFilename: (row.source_filename as string) || undefined,
     constraints: (row.constraints as string) || undefined,
     expectedBehaviour: (row.expected_behaviour as string) || undefined,
-    scenario: (row.scenario as Challenge['scenario']) || undefined,
-    matchesScenario: Boolean(row.matches_scenario),
     repo: parse(row.repo_json, undefined),
     issue: parse(row.issue_json, undefined),
     examples: parse(row.examples_json, []),
@@ -50,6 +48,7 @@ export function mapCandidate(row: Row): Candidate {
     parentId: (row.parent_id as string) || undefined,
     pattern: (row.pattern as string) || undefined,
     origin: (row.origin as Candidate['origin']) || 'generated',
+    codeStage: row.code_stage === 'sample' ? 'sample' : 'full',
     currentVersion: Number(row.current_version || 1),
   }
 }
@@ -68,7 +67,13 @@ export function mapRound(row: Row, candidateIds: string[], decisions: Record<str
   }
 }
 
-export function mapSession(row: Row, challenge: Challenge, rounds: Round[]): Session {
+export function mapSession(
+  row: Row,
+  challenge: Challenge,
+  rounds: Round[],
+  context?: Session['context'],
+  messages?: Session['messages'],
+): Session {
   return {
     id: String(row.id),
     number: Number(row.number),
@@ -81,6 +86,8 @@ export function mapSession(row: Row, challenge: Challenge, rounds: Round[]): Ses
     finalCandidateId: (row.final_implementation_id as string) || undefined,
     shipped: parse<Shipment | undefined>(row.shipped_json, undefined),
     stage: (row.stage as Session['stage']) || undefined,
+    context,
+    messages,
   }
 }
 

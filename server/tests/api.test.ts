@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, enablePineconeEnv, enableSpriteEnv, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, enableSpriteEnv, installProviderFetch, resetProviderMocks, saveUserSpriteKey, startTestServer, stopTestServer } from './helpers.ts'
 import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
 import { resetSpriteSettingsForTests } from '../src/execution/settings.ts'
 
@@ -40,6 +40,7 @@ afterEach(async () => {
 async function register(client: Client, email: string, name = 'Dev') {
   const res = await client.post('/api/auth/register', { email, password: 'password1', name })
   expect(res.status).toBe(200)
+  if (process.env.SPRITE_API_URL) await saveUserSpriteKey(client)
   return res.data.user
 }
 
@@ -78,6 +79,35 @@ describe('auth and isolation', () => {
     expect((await b.get(`/api/sessions/${session.data.id}`)).status).toBe(404)
     expect((await b.get('/api/sessions')).data.sessions).toEqual([])
   })
+
+  it('changes a password, signs out other sessions, and deletes the account', async () => {
+    const user = new Client(base)
+    const other = new Client(base)
+    await register(user, 'lifecycle@example.com', 'Life')
+    const login = await other.post('/api/auth/login', { email: 'lifecycle@example.com', password: 'password1' })
+    expect(login.status).toBe(200)
+    expect((await other.get('/api/bootstrap')).status).toBe(200)
+
+    const wrong = await user.post('/api/me/password', { currentPassword: 'nope-nope', newPassword: 'password2' })
+    expect(wrong.status).toBe(401)
+
+    const changed = await user.post('/api/me/password', { currentPassword: 'password1', newPassword: 'password2' })
+    expect(changed.status).toBe(200)
+    expect((await user.get('/api/bootstrap')).status).toBe(200)
+    expect((await other.get('/api/bootstrap')).status).toBe(401)
+
+    const oldLogin = await new Client(base).post('/api/auth/login', { email: 'lifecycle@example.com', password: 'password1' })
+    expect(oldLogin.status).toBe(401)
+    const fresh = new Client(base)
+    expect((await fresh.post('/api/auth/login', { email: 'lifecycle@example.com', password: 'password2' })).status).toBe(200)
+
+    const denied = await fresh.post('/api/me/delete', { password: 'password1' })
+    expect(denied.status).toBe(401)
+    const deleted = await fresh.post('/api/me/delete', { password: 'password2' })
+    expect(deleted.status).toBe(200)
+    expect((await fresh.get('/api/bootstrap')).status).toBe(401)
+    expect((await new Client(base).post('/api/auth/login', { email: 'lifecycle@example.com', password: 'password2' })).status).toBe(401)
+  })
 })
 
 describe('phase 2 journey', () => {
@@ -100,7 +130,6 @@ describe('phase 2 journey', () => {
 
     const generated = await user.post(`/api/sessions/${sessionId}/generate`, { roundIndex: 0 })
     expect(generated.status).toBe(200)
-    expect(generated.data.fixture).toBe(false)
     expect(generated.data.source).toBe('submitted')
     expect(generated.data.candidates).toHaveLength(1)
     expect(generated.data.candidates[0].origin).toBe('user')
@@ -172,7 +201,7 @@ describe('phase 2 journey', () => {
     expect(versions.data.versions[1].code).toBe(edited)
   })
 
-  it('refuses project generation and fixture validation when no LLM key is configured', async () => {
+  it('refuses project generation when no LLM key is configured and still runs Sprite validation', async () => {
     const user = new Client(base)
     await register(user, 'val@example.com')
     const challenge = await user.post('/api/challenges', {
@@ -195,8 +224,6 @@ describe('phase 2 journey', () => {
     const codeSession = await user.post('/api/sessions', { challengeId: codeChallenge.data.id })
     const codeGenerated = await user.post(`/api/sessions/${codeSession.data.id}/generate`, { roundIndex: 0 })
     const id = codeGenerated.data.candidates[0].id
-    const fixture = await user.post(`/api/implementations/${id}/validate`)
-    expect(fixture.status).toBe(410)
     const executed = await user.post(`/api/implementations/${id}/validations`)
     expect(executed.status).toBe(200)
     expect(executed.data.report.simulated).toBe(false)
@@ -239,7 +266,7 @@ describe('phase 2 journey', () => {
     expect(generated.data.error.code).toBe('PINECONE_NOT_CONFIGURED')
 
     const reset = await user.delete('/api/memory/reset')
-    expect(reset.status).toBe(503)
-    expect(reset.data.error.code).toBe('PINECONE_NOT_CONFIGURED')
+    expect(reset.status).toBe(200)
+    expect(reset.data.ok).toBe(true)
   })
 })

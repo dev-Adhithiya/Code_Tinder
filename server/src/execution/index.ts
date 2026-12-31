@@ -10,7 +10,7 @@ export type { ExecutionMode, ExecutionRequest, ExecutionResult, ExecutionValidat
 
 export async function executeSnippet(req: ExecutionRequest): Promise<ExecutionResult> {
   if (!spriteRemoteEnabled()) {
-    throw new HttpError(503, 'SPRITE_NOT_CONFIGURED', 'Add a Sprite API URL before running validation')
+    throw new HttpError(503, 'SPRITE_NOT_CONFIGURED', 'Add your Sprite API key in Settings before running validation')
   }
   try {
     return await runSpriteRemote(req)

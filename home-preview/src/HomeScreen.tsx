@@ -10,6 +10,9 @@ import cloudBottom from "./assets/cloud-bottom.png"
 import card1 from "./assets/card1-bg.png"
 import card2 from "./assets/card2-bg.png"
 import card3 from "./assets/card3-bg.png"
+import iconNew from "./assets/icon-new-project.png"
+import iconFix from "./assets/icon-fix-issue.png"
+import iconFeatures from "./assets/icon-add-features.png"
 import {
   ArrowIcon,
   BookmarkIcon,
@@ -22,9 +25,6 @@ import {
   HomeIcon,
   PlayIcon,
   PlusIcon,
-  SearchIcon,
-  SparkIcon,
-  WrenchIcon,
 } from "./icons"
 
 export type HomeCard = {
@@ -34,7 +34,7 @@ export type HomeCard = {
   action: string
   tone: "violet" | "teal" | "amber"
   art: string
-  icon: "spark" | "wrench" | "search"
+  icon: string
 }
 
 export type HomeData = {
@@ -71,39 +71,33 @@ export const defaultHomeData: HomeData = {
     {
       id: "new",
       title: "New project",
-      body: "Describe an idea. Generation needs an LLM API key.",
+      body: "Describe an idea. Swipe short samples, then expand and export the code you like.",
       action: "Start building",
       tone: "violet",
       art: card1,
-      icon: "spark",
+      icon: iconNew,
     },
     {
       id: "fix",
       title: "Fix an issue",
-      body: "Connect GitHub, GitLab, or Bitbucket, pick a repo, and choose an open issue.",
+      body: "Pick an open issue, review context, swipe sample fixes, then open a PR or MR.",
       action: "Find an issue",
       tone: "teal",
       art: card2,
-      icon: "wrench",
+      icon: iconFix,
     },
     {
       id: "explore",
-      title: "Explore code",
-      body: "Paste existing code. Run it on\nSprite. Alternatives need an LLM\nAPI key.",
-      action: "Paste code",
+      title: "Add features",
+      body: "Pick a repo file, describe the feature, swipe sample changes, then ship a PR.",
+      action: "Pick a file",
       tone: "amber",
       art: card3,
-      icon: "search",
+      icon: iconFeatures,
     },
   ],
   resume: { kicker: "CONTINUE · ROUND 1", title: "Tab contrast check", action: "Resume" },
   savedResume: { title: "Resume #1", round: "Round 1" },
-}
-
-const cardIcons = {
-  spark: SparkIcon,
-  wrench: WrenchIcon,
-  search: SearchIcon,
 }
 
 const navIcons: Record<string, (props: { className?: string }) => ReactNode> = {
@@ -238,7 +232,6 @@ export default function HomeScreen({
 
         <section className="cards">
           {data.cards.map((card) => {
-            const Icon = cardIcons[card.icon]
             return (
               <article
                 key={card.id}
@@ -255,7 +248,7 @@ export default function HomeScreen({
                 }}
               >
                 <div className="tile">
-                  <Icon />
+                  <img src={card.icon} alt="" />
                 </div>
                 <h2>{card.title}</h2>
                 <p>{card.body}</p>

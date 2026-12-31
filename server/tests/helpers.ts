@@ -31,6 +31,24 @@ export function enablePineconeEnv() {
 
 export function enableSpriteEnv() {
   process.env.SPRITE_API_URL = process.env.SPRITE_API_URL || TEST_SPRITE_URL
+  process.env.SPRITE_API_KEY = process.env.SPRITE_API_KEY || 'sprite-test-key'
+}
+
+export async function saveUserSpriteKey(client: Client, apiKey = 'sprite-test-key') {
+  const saved = await client.put('/api/settings/sprite', { apiKey })
+  if (saved.status !== 200) throw new Error(`sprite key save failed: ${saved.status}`)
+}
+
+export async function saveOwnXaiKey(client: Client) {
+  const saved = await client.put('/api/settings/llm', {
+    mode: 'own',
+    provider: 'xai',
+    baseUrl: 'https://api.grok.com/v1',
+    model: 'grok-4.7',
+    protocol: 'responses',
+    apiKey: process.env.XAI_API_KEY || 'test-key',
+  })
+  if (saved.status !== 200) throw new Error(`llm key save failed: ${saved.status}`)
 }
 
 export function resetProviderMocks() {

@@ -44,12 +44,13 @@ describe('runtime Sprite settings', () => {
     expect(empty.data.configured).toBe(false)
     expect(empty.data.mode).toBe('unconfigured')
 
+    process.env.SPRITE_API_URL = 'https://sprite.example/v1/'
     const saved = await user.put('/api/settings/sprite', {
-      apiUrl: 'https://sprite.example/v1/',
+      apiUrl: 'https://other.example/v1',
       apiKey: 'sprite-local-test-key',
     })
     expect(saved.status).toBe(200)
-    expect(saved.data.apiUrl).toBe('https://sprite.example/v1')
+    expect(saved.data.apiUrl).toBe('')
     expect(saved.data.configured).toBe(true)
     expect(saved.data.mode).toBe('sprite-remote')
     expect(saved.data.hasApiKey).toBe(true)
@@ -62,10 +63,27 @@ describe('runtime Sprite settings', () => {
     expect(JSON.stringify(health.data)).not.toContain('sprite-local-test-key')
   })
 
+  it('does not share one user Sprite key with another user', async () => {
+    process.env.SPRITE_API_URL = 'https://sprite.example/v1'
+    const a = new Client(base)
+    const b = new Client(base)
+    await a.post('/api/auth/register', { email: 'sprite-a@example.com', password: 'password1', name: 'Ada' })
+    await b.post('/api/auth/register', { email: 'sprite-b@example.com', password: 'password1', name: 'Bea' })
+    const saved = await a.put('/api/settings/sprite', { apiKey: 'sprite-user-a-key' })
+    expect(saved.status).toBe(200)
+    expect(saved.data.configured).toBe(true)
+    const other = await b.get('/api/settings/sprite')
+    expect(other.data.configured).toBe(false)
+    expect(other.data.hasApiKey).toBe(false)
+    expect(JSON.stringify(other.data)).not.toContain('sprite-user-a-key')
+    expect((await b.get('/api/health')).data.execution).toBe('unconfigured')
+  })
+
   it('tests the saved Sprite URL and does not use the local sandbox', async () => {
     const user = new Client(base)
     await register(user)
-    await user.put('/api/settings/sprite', { apiUrl: 'https://sprite.example/v1', apiKey: 'sprite-local-test-key' })
+    process.env.SPRITE_API_URL = 'https://sprite.example/v1'
+    await user.put('/api/settings/sprite', { apiKey: 'sprite-local-test-key' })
 
     globalThis.fetch = async (input, init) => {
       const url = String(input)

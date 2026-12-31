@@ -29,7 +29,7 @@ export default function Home() {
 
   const data: HomeData = {
     ...defaultHomeData,
-    badge: generation.mode === "grok" ? generation.label : "LLM REQUIRED",
+    badge: generation.mode === "configured" ? generation.label : "LLM REQUIRED",
     avatar: name.trim().slice(0, 1).toUpperCase() || "A",
     resume: active
       ? {

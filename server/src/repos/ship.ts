@@ -41,21 +41,24 @@ export async function pushImplementation(input: {
   code: string
   branch?: string
   message?: string
+  fullName?: string
+  defaultBranch?: string
 }): Promise<PushResult> {
   const label = providerLabel(input.provider)
   const connection = getConnection(input.userId, input.provider)
   if (!connection) throw badRequest(`${label} is not connected`)
   if (!connection.token) throw badRequest(`${label} access token is not saved`)
-  if (!connection.fullName) throw badRequest(`${label} repository is not saved`)
+  const fullName = input.fullName || connection.fullName
+  if (!fullName) throw badRequest(`Enter a ${label} repository or create a new one`)
   const pushed = await pushFile({
     provider: input.provider,
-    fullName: connection.fullName,
+    fullName,
     token: connection.token,
     branch: input.branch || shipBranch(input.sessionNumber, input.implementationId),
     path: shipPath(input.filename),
     content: input.code,
     message: input.message || `Ship ${input.title} from Code Tinder`,
-    startBranch: connection.defaultBranch || 'main',
+    startBranch: input.defaultBranch || connection.defaultBranch || 'main',
   })
   if (!pushed.url) throw badRequest(`${label} did not return a URL for the pushed file`)
   return pushed

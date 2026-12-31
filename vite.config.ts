@@ -71,8 +71,8 @@ react(),
         '/api': {
           target: `http://127.0.0.1:${process.env.API_PORT || '8787'}`,
           changeOrigin: true,
-          timeout: 600_000,
-          proxyTimeout: 600_000,
+          timeout: 1_200_000,
+          proxyTimeout: 1_200_000,
         },
       },
       // Tool files are separate from application source and must not trigger preview updates.
@@ -87,8 +87,8 @@ react(),
         '/api': {
           target: `http://127.0.0.1:${process.env.API_PORT || '8787'}`,
           changeOrigin: true,
-          timeout: 600_000,
-          proxyTimeout: 600_000,
+          timeout: 1_200_000,
+          proxyTimeout: 1_200_000,
         },
       },
     },
@@ -134,7 +134,7 @@ function figmaSiteConfiguration(config: FigmaSiteConfiguration): Plugin {
     return html.replace(`<!-- ${slotName} -->`, content)
   }
 
-  const title = config.title ?? "Figma Make App"
+  const title = config.title ?? "Code Tinder"
   const description = config.description ?? ''
   // Imported HTML keeps its own favicon. New Makes use PNG because Google Search does not
   // support SVG favicons, even though browsers do.

@@ -2,12 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   api,
   ApiError,
-  type LlmProtocol,
   type LlmProviderId,
   type LlmSettingsView,
-  type PineconeSettingsView,
   type RepoConnectionView,
   type SpriteSettingsView,
+  type BoxSettingsView,
 } from "../api/client";
 import { Button, ProviderBadge } from "../components/ui";
 import { PROVIDERS } from "../lib/providers";
@@ -18,13 +17,13 @@ import { ACHIEVEMENTS } from "../lib/achievements";
 const inputClass =
   "w-full rounded-xl bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet";
 
-type SectionId = "accounts" | "llm" | "pinecone" | "sprite" | "achievements";
+type SectionId = "accounts" | "llm" | "sprite" | "box" | "achievements";
 
 const SECTIONS: { id: SectionId; label: string; hint: string }[] = [
   { id: "accounts", label: "Accounts", hint: "GitHub, GitLab, Bitbucket" },
   { id: "llm", label: "LLM", hint: "Generation provider" },
-  { id: "pinecone", label: "Pinecone", hint: "TraceMemory" },
   { id: "sprite", label: "Sprite", hint: "Remote execution" },
+  { id: "box", label: "Box", hint: "Store shipped files" },
   { id: "achievements", label: "Achievements", hint: "Unlocks" },
 ];
 
@@ -90,8 +89,8 @@ export default function Settings() {
   const [section, setSection] = useState<SectionId>("accounts");
   const [accountStatus, setAccountStatus] = useState("Checking…");
   const [llmStatus, setLlmStatus] = useState("Checking…");
-  const [pineconeStatus, setPineconeStatus] = useState("Checking…");
   const [spriteStatus, setSpriteStatus] = useState("Checking…");
+  const [boxStatus, setBoxStatus] = useState("Checking…");
   const { state } = useStore();
   const unlocked = ACHIEVEMENTS.filter((a) => state.achievements[a.id]).length;
 
@@ -105,23 +104,23 @@ export default function Settings() {
       .catch(() => setAccountStatus("Unavailable"));
     void api
       .llmSettings()
-      .then((next) => setLlmStatus(next.hasApiKey ? next.providerName : "Key required"))
+      .then((next) => setLlmStatus(next.mode === "default" && next.defaultAvailable ? "Default" : next.hasApiKey ? next.providerName : "Key required"))
       .catch(() => setLlmStatus("Unavailable"));
-    void api
-      .pineconeSettings()
-      .then((next) => setPineconeStatus(next.configured ? "Configured" : "Not configured"))
-      .catch(() => setPineconeStatus("Unavailable"));
     void api
       .spriteSettings()
       .then((next) => setSpriteStatus(next.configured ? "Configured" : "Not configured"))
       .catch(() => setSpriteStatus("Unavailable"));
+    void api
+      .boxSettings()
+      .then((next) => setBoxStatus(next.configured ? "Configured" : "Not configured"))
+      .catch(() => setBoxStatus("Unavailable"));
   }, []);
 
   const statusFor = (id: SectionId) => {
     if (id === "accounts") return accountStatus;
     if (id === "llm") return llmStatus;
-    if (id === "pinecone") return pineconeStatus;
     if (id === "sprite") return spriteStatus;
+    if (id === "box") return boxStatus;
     return `${unlocked}/${ACHIEVEMENTS.length}`;
   };
 
@@ -161,8 +160,8 @@ export default function Settings() {
         <section className="soft-card rounded-[22px] p-4">
           {section === "accounts" && <AccountsSection onStatus={setAccountStatus} />}
           {section === "llm" && <LlmSection onStatus={setLlmStatus} />}
-          {section === "pinecone" && <PineconeSection onStatus={setPineconeStatus} />}
           {section === "sprite" && <SpriteSection onStatus={setSpriteStatus} />}
+          {section === "box" && <BoxSection onStatus={setBoxStatus} />}
           {section === "achievements" && <AchievementsSection unlocked={unlocked} />}
         </section>
       </div>
@@ -333,107 +332,14 @@ function AccountRow({
   );
 }
 
-function PineconeSection({ onStatus }: { onStatus: (status: string) => void }) {
-  const [settings, setSettings] = useState<PineconeSettingsView | null>(null);
-  const [apiKey, setApiKey] = useState("");
-  const [indexName, setIndexName] = useState("");
-  const [host, setHost] = useState("");
-  const [clearApiKey, setClearApiKey] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const apply = (next: PineconeSettingsView) => {
-    setSettings(next);
-    setIndexName(next.indexName);
-    setHost(next.host);
-    setApiKey("");
-    setClearApiKey(false);
-    onStatus(next.configured ? "Configured" : "Not configured");
-  };
-
-  useEffect(() => {
-    void api
-      .pineconeSettings()
-      .then(apply)
-      .catch((err) => {
-        setError(err instanceof ApiError ? err.message : "Could not load Pinecone settings");
-        onStatus("Unavailable");
-      });
-  }, []);
-
-  const save = async () => {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      apply(await api.savePineconeSettings({ apiKey, indexName, host, clearApiKey }));
-      setNotice("Saved.");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save Pinecone settings");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div>
-      <SectionHeader title="Pinecone" status={settings?.configured ? "Configured" : "Not configured"} />
-      <div className="space-y-3">
-        <Group>
-          <div className="space-y-3 px-3 py-3">
-            <Field label="API key">
-              <input
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                type="password"
-                autoComplete="off"
-                aria-label="Pinecone API key"
-                placeholder={settings?.hasApiKey ? `Saved key ${settings.apiKeyPreview}` : "Pinecone API key"}
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Index">
-              <input
-                value={indexName}
-                onChange={(e) => setIndexName(e.target.value)}
-                aria-label="Pinecone index"
-                placeholder="Index name"
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Host">
-              <input
-                value={host}
-                onChange={(e) => setHost(e.target.value)}
-                aria-label="Pinecone environment or host"
-                placeholder="index-host.svc.pinecone.io"
-                className={inputClass}
-              />
-            </Field>
-          </div>
-        </Group>
-        <label className="flex items-center gap-2 text-xs font-bold text-ink-soft">
-          <input type="checkbox" checked={clearApiKey} onChange={(e) => setClearApiKey(e.target.checked)} />
-          Clear the stored API key
-        </label>
-        {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
-        {notice && <p className="text-sm font-bold text-mint-deep">{notice}</p>}
-        <Button disabled={busy} onClick={() => void save()}>
-          {busy ? "Saving…" : "Save"}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 function LlmSection({ onStatus }: { onStatus: (status: string) => void }) {
   const [settings, setSettings] = useState<LlmSettingsView | null>(null);
-  const [provider, setProvider] = useState<LlmProviderId>("xai");
+  const [mode, setMode] = useState<"default" | "own">("default");
+  const [provider, setProvider] = useState<LlmProviderId>("nvidia-nim");
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
-  const [protocol, setProtocol] = useState<LlmProtocol>("responses");
   const [apiKey, setApiKey] = useState("");
+  const [sampleCount, setSampleCount] = useState<LlmSettingsView["sampleCount"]>(3);
   const [clearApiKey, setClearApiKey] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -441,13 +347,14 @@ function LlmSection({ onStatus }: { onStatus: (status: string) => void }) {
 
   const apply = (next: LlmSettingsView) => {
     setSettings(next);
-    setProvider(next.provider);
+    setMode(next.mode);
+    setProvider(next.provider === "default" ? "nvidia-nim" : next.provider);
     setBaseUrl(next.baseUrl);
     setModel(next.model);
-    setProtocol(next.protocol);
     setApiKey("");
+    setSampleCount(next.sampleCount ?? 3);
     setClearApiKey(false);
-    onStatus(next.hasApiKey ? next.providerName : "Key required");
+    onStatus(next.mode === "default" && next.defaultAvailable ? "Default" : next.hasApiKey ? next.providerName : "Key required");
   };
 
   useEffect(() => {
@@ -468,7 +375,6 @@ function LlmSection({ onStatus }: { onStatus: (status: string) => void }) {
     if (!next) return;
     setBaseUrl(next.defaultBaseUrl);
     setModel(next.defaultModel);
-    setProtocol(next.protocol);
   };
 
   const save = async () => {
@@ -476,14 +382,11 @@ function LlmSection({ onStatus }: { onStatus: (status: string) => void }) {
     setError("");
     setNotice("");
     try {
-      const next = await api.saveLlmSettings({
-        provider,
-        baseUrl,
-        model,
-        protocol,
-        apiKey,
-        clearApiKey,
-      });
+      const next = await api.saveLlmSettings(
+        mode === "default"
+          ? { mode: "default", model, sampleCount }
+          : { mode: "own", provider, baseUrl, model, apiKey, clearApiKey, sampleCount },
+      );
       apply(next);
       window.dispatchEvent(new Event("ct-llm-settings"));
       setNotice("Saved.");
@@ -511,17 +414,26 @@ function LlmSection({ onStatus }: { onStatus: (status: string) => void }) {
 
   return (
     <div>
-      <SectionHeader title="LLM" status={settings?.hasApiKey ? settings.providerName : "Key required"} />
+      <SectionHeader title="LLM" status={settings?.mode === "default" && settings.defaultAvailable ? "Default" : settings?.hasApiKey ? settings.providerName : "Key required"} />
       <div className="space-y-3">
         <Group>
           <div className="space-y-3 px-3 py-3">
             <Field label="Provider">
               <select
-                value={provider}
-                onChange={(e) => chooseProvider(e.target.value as LlmProviderId)}
+                value={mode === "default" ? "default" : provider}
+                onChange={(e) => {
+                  if (e.target.value === "default") {
+                    setMode("default");
+                    setModel(settings?.model || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning");
+                    return;
+                  }
+                  setMode("own");
+                  chooseProvider(e.target.value as LlmProviderId);
+                }}
                 aria-label="LLM provider"
                 className={inputClass}
               >
+                <option value="default">Default</option>
                 {(settings?.presets ?? []).map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
@@ -530,61 +442,86 @@ function LlmSection({ onStatus }: { onStatus: (status: string) => void }) {
               </select>
             </Field>
             <Field label="Model">
-              <span>
-                <input
+              {mode === "default" ? (
+                <select
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
-                  aria-label="LLM model"
-                  list="settings-llm-models"
+                  aria-label="Default LLM model"
+                  className={inputClass}
+                >
+                  {(settings?.defaultModels ?? []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span>
+                  <input
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    aria-label="LLM model"
+                    list="settings-llm-models"
+                    className={inputClass}
+                  />
+                  <datalist id="settings-llm-models">
+                    {(preset?.suggestedModels ?? []).map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </span>
+              )}
+            </Field>
+            {mode === "own" && (
+              <Field label="API key">
+                <input
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  type="password"
+                  autoComplete="off"
+                  aria-label="LLM API key"
+                  placeholder={settings?.hasApiKey ? `Saved key ${settings.apiKeyPreview}` : preset?.keyHint || "API key"}
                   className={inputClass}
                 />
-                <datalist id="settings-llm-models">
-                  {(preset?.suggestedModels ?? []).map((item) => (
-                    <option key={item} value={item} />
-                  ))}
-                </datalist>
-              </span>
-            </Field>
-            <Field label="API key">
-              <input
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                type="password"
-                autoComplete="off"
-                aria-label="LLM API key"
-                placeholder={settings?.hasApiKey ? `Saved key ${settings.apiKeyPreview}` : preset?.keyHint || "API key"}
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Base URL">
-              <input
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                aria-label="LLM base URL"
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Protocol">
+              </Field>
+            )}
+            <Field label="Samples">
               <select
-                value={protocol}
-                onChange={(e) => setProtocol(e.target.value as LlmProtocol)}
-                aria-label="LLM protocol"
+                value={String(sampleCount)}
+                onChange={(e) => setSampleCount(e.target.value === "dynamic" ? "dynamic" : (Number(e.target.value) as LlmSettingsView["sampleCount"]))}
+                aria-label="Number of short samples"
                 className={inputClass}
               >
-                <option value="responses">responses</option>
-                <option value="chat_completions">chat/completions</option>
+                <option value="2">2 short samples</option>
+                <option value="3">3 short samples</option>
+                <option value="4">4 short samples</option>
+                <option value="5">5 short samples</option>
+                <option value="6">6 short samples</option>
+                <option value="dynamic">Dynamic, LLM decides</option>
               </select>
             </Field>
+            {mode === "own" && (
+              <Field label="Base URL">
+                <input
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  aria-label="LLM base URL"
+                  className={inputClass}
+                />
+              </Field>
+            )}
           </div>
         </Group>
-        <label className="flex items-center gap-2 text-xs font-bold text-ink-soft">
-          <input type="checkbox" checked={clearApiKey} onChange={(e) => setClearApiKey(e.target.checked)} />
-          Clear the stored API key
-        </label>
+        {mode === "own" && (
+          <label className="flex items-center gap-2 text-xs font-bold text-ink-soft">
+            <input type="checkbox" checked={clearApiKey} onChange={(e) => setClearApiKey(e.target.checked)} />
+            Clear the stored API key
+          </label>
+        )}
         {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
         {notice && <p className="text-sm font-bold text-mint-deep">{notice}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button disabled={busy || !baseUrl || !model} onClick={() => void save()}>
+          <Button disabled={busy || !model || (mode === "own" && !baseUrl)} onClick={() => void save()}>
             {busy ? "Working…" : "Save"}
           </Button>
           <Button variant="soft" disabled={busy} onClick={() => void test()}>
@@ -598,7 +535,6 @@ function LlmSection({ onStatus }: { onStatus: (status: string) => void }) {
 
 function SpriteSection({ onStatus }: { onStatus: (status: string) => void }) {
   const [settings, setSettings] = useState<SpriteSettingsView | null>(null);
-  const [apiUrl, setApiUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [clearApiKey, setClearApiKey] = useState(false);
   const [error, setError] = useState("");
@@ -607,7 +543,6 @@ function SpriteSection({ onStatus }: { onStatus: (status: string) => void }) {
 
   const apply = (next: SpriteSettingsView) => {
     setSettings(next);
-    setApiUrl(next.apiUrl);
     setApiKey("");
     setClearApiKey(false);
     onStatus(next.configured ? "Configured" : "Not configured");
@@ -628,7 +563,7 @@ function SpriteSection({ onStatus }: { onStatus: (status: string) => void }) {
     setError("");
     setNotice("");
     try {
-      apply(await api.saveSpriteSettings({ apiUrl, apiKey, clearApiKey }));
+      apply(await api.saveSpriteSettings({ apiKey, clearApiKey }));
       setNotice("Saved.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save Sprite settings");
@@ -655,20 +590,11 @@ function SpriteSection({ onStatus }: { onStatus: (status: string) => void }) {
     <div>
       <SectionHeader title="Sprite" status={settings?.configured ? "Configured" : "Not configured"} />
       <p className="mb-3 text-sm text-ink-soft">
-        Sprite runs each generated solution in an isolated Linux machine and marks it Survived, Broke, or Unclear. For Fly Sprites, use https://api.sprites.dev/v1 and the organization token.
+        Sprite runs each generated solution in an isolated Linux machine and marks it Survived, Broke, or Unclear. Save your own Sprite API key here.
       </p>
       <div className="space-y-3">
         <Group>
           <div className="space-y-3 px-3 py-3">
-            <Field label="API URL">
-              <input
-                value={apiUrl}
-                onChange={(e) => setApiUrl(e.target.value)}
-                aria-label="Sprite API URL"
-                placeholder="https://api.sprites.dev/v1"
-                className={inputClass}
-              />
-            </Field>
             <Field label="API key">
               <input
                 value={apiKey}
@@ -685,6 +611,111 @@ function SpriteSection({ onStatus }: { onStatus: (status: string) => void }) {
         <label className="flex items-center gap-2 text-xs font-bold text-ink-soft">
           <input type="checkbox" checked={clearApiKey} onChange={(e) => setClearApiKey(e.target.checked)} />
           Clear the stored API key
+        </label>
+        {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
+        {notice && <p className="text-sm font-bold text-mint-deep">{notice}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={busy} onClick={() => void save()}>
+            {busy ? "Saving…" : "Save"}
+          </Button>
+          <Button variant="soft" disabled={busy} onClick={() => void test()}>
+            Test
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BoxSection({ onStatus }: { onStatus: (status: string) => void }) {
+  const [settings, setSettings] = useState<BoxSettingsView | null>(null);
+  const [accessToken, setAccessToken] = useState("");
+  const [folderId, setFolderId] = useState("0");
+  const [clearAccessToken, setClearAccessToken] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const apply = (next: BoxSettingsView) => {
+    setSettings(next);
+    setFolderId(next.folderId || "0");
+    setAccessToken("");
+    setClearAccessToken(false);
+    onStatus(next.configured ? "Configured" : "Not configured");
+  };
+
+  useEffect(() => {
+    void api
+      .boxSettings()
+      .then(apply)
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : "Could not load Box settings");
+        onStatus("Unavailable");
+      });
+  }, []);
+
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      apply(await api.saveBoxSettings({ accessToken, folderId, clearAccessToken }));
+      setNotice("Saved.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not save Box settings");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const test = async () => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api.testBoxSettings();
+      setNotice(`Box connected as ${result.account.name || result.account.login}.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Box connection failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <SectionHeader title="Box" status={settings?.configured ? "Configured" : "Not configured"} />
+      <p className="mb-3 text-sm text-ink-soft">
+        Box stores the implementation you ship or save. Use a Box developer token or access token, and folder 0 for the root folder.
+      </p>
+      <div className="space-y-3">
+        <Group>
+          <div className="space-y-3 px-3 py-3">
+            <Field label="Access token">
+              <input
+                value={accessToken}
+                onChange={(e) => setAccessToken(e.target.value)}
+                type="password"
+                autoComplete="off"
+                aria-label="Box access token"
+                placeholder={settings?.hasAccessToken ? `Saved token ${settings.accessTokenPreview}` : "Box access token"}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Folder id">
+              <input
+                value={folderId}
+                onChange={(e) => setFolderId(e.target.value)}
+                aria-label="Box folder id"
+                placeholder="0"
+                className={inputClass}
+              />
+            </Field>
+          </div>
+        </Group>
+        <label className="flex items-center gap-2 text-xs font-bold text-ink-soft">
+          <input type="checkbox" checked={clearAccessToken} onChange={(e) => setClearAccessToken(e.target.checked)} />
+          Clear the stored access token
         </label>
         {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
         {notice && <p className="text-sm font-bold text-mint-deep">{notice}</p>}

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
-import { Client, enablePineconeEnv, enableSpriteEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from "./helpers.ts";
+import { Client, enablePineconeEnv, enableSpriteEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, saveOwnXaiKey, saveUserSpriteKey, startTestServer, stopTestServer } from "./helpers.ts";
 import { resetPineconeSettingsForTests } from "../src/memory/settings.ts";
 import { resetSpriteSettingsForTests } from "../src/execution/settings.ts";
 
@@ -45,6 +45,7 @@ afterEach(async () => {
 async function register(client: Client, email: string, name = "Dev") {
   const res = await client.post("/api/auth/register", { email, password: "password1", name });
   expect(res.status).toBe(200);
+  if (process.env.SPRITE_API_URL) await saveUserSpriteKey(client);
   return res.data.user;
 }
 
@@ -103,16 +104,25 @@ describe("memory API", () => {
     });
     const session = await user.post("/api/sessions", { challengeId: challenge.data.id });
     process.env.XAI_API_KEY = "test-key";
+    await saveOwnXaiKey(user);
     globalThis.fetch = async (input, init) => {
       const url = String(input);
       const handled = await handleProviderRequest(input, init);
       if (handled) return handled;
       if (!url.includes("/responses")) return originalFetch(input, init);
       const body = JSON.parse(String(init?.body || "{}"));
+      if (body.text?.format?.name === "session_context") {
+        return new Response(
+          JSON.stringify({
+            output_text: JSON.stringify({
+              brief: "The submitted helper prints a short status line and can be changed safely.",
+            }),
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
       if (body.text?.format?.name === "approach_plan") {
-        const keys = JSON.stringify(body).includes("exactly 6")
-          ? ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
-          : ["alpha", "beta", "gamma", "delta", "epsilon"];
+        const keys = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"];
         return new Response(
           JSON.stringify({
             output_text: JSON.stringify({
@@ -179,10 +189,18 @@ describe("memory API", () => {
       if (!url.includes("/responses")) return originalFetch(input, init);
       const body = JSON.parse(String(init?.body || "{}"));
       prompts.push(JSON.stringify(body));
+      if (body.text?.format?.name === "session_context") {
+        return new Response(
+          JSON.stringify({
+            output_text: JSON.stringify({
+              brief: "The submitted helper prints a short status line and can be changed safely.",
+            }),
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
       if (body.text?.format?.name === "approach_plan") {
-        const keys = JSON.stringify(body).includes("exactly 6")
-          ? ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
-          : ["alpha", "beta", "gamma", "delta", "epsilon"];
+        const keys = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"];
         return new Response(
           JSON.stringify({
             output_text: JSON.stringify({
@@ -215,6 +233,7 @@ describe("memory API", () => {
 
     const user = new Client(base);
     await register(user, "personalize@example.com");
+    await saveOwnXaiKey(user);
     await user.post("/api/memory/ingest-pr", {
       title: "Readable modular validators",
       description:
@@ -235,7 +254,7 @@ describe("memory API", () => {
       roundIndex: 0,
     });
     expect(generated.status).toBe(200);
-    expect(generated.data.candidates.length).toBeGreaterThanOrEqual(5);
+    expect(generated.data.candidates.length).toBe(3);
     expect(
       generated.data.candidates.every(
         (c: { tasteMatch?: { matchedMemoryCount: number; score: number; reason: string } }) =>

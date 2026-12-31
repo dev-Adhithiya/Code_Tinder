@@ -38,14 +38,10 @@ export interface Challenge {
   examples: Example[]
   constraints?: string
   expectedBehaviour?: string
-  /** Source submitted for exploration. Present when kind is `code`. */
+  /** Existing source for a feature change. Present when kind is `code`. */
   sourceCode?: string
   sourceFilename?: string
-  scenario?: ScenarioKey
-  matchesScenario?: boolean
 }
-
-export type ScenarioKey = 'landing' | 'cartNaN' | 'dashboard' | 'discount' | 'paginate'
 
 export interface Candidate {
   id: string
@@ -68,6 +64,8 @@ export interface Candidate {
   pattern?: string
   /** `user` is submitted source. `generated` is LLM output. */
   origin?: 'user' | 'generated'
+  /** `sample` is a short sketch. `full` is the complete implementation written after a like or save. */
+  codeStage?: 'sample' | 'full'
   currentVersion?: number
   latestValidation?: ExecutionValidation
   tasteMatch?: TasteMatch
@@ -160,6 +158,19 @@ export interface Round {
   createdAt: string
 }
 
+export interface SessionContext {
+  brief: string
+  boxUrl?: string
+  updatedAt: string
+}
+
+export interface SessionMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  createdAt: string
+}
+
 export interface Session {
   id: string
   number: number
@@ -172,10 +183,12 @@ export interface Session {
   finalCandidateId?: string
   shipped?: Shipment
   stage?: Stage
+  context?: SessionContext
+  messages?: SessionMessage[]
 }
 
 export interface Shipment {
-  kind: 'pr' | 'mr' | 'zip' | 'repo'
+  kind: 'pr' | 'mr' | 'zip' | 'repo' | 'box'
   label: string
   url: string
   branch?: string
@@ -208,6 +221,7 @@ export interface Achievement {
 
 export type Stage =
   | 'overview'
+  | 'context'
   | 'generating'
   | 'swipe'
   | 'review'

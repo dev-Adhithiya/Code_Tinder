@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import { latestRound, useStore } from "../../state/store";
 import type { Decision, Session } from "../../lib/types";
 import CodeBlock from "../../components/CodeBlock";
+import UiPreview from "../../components/UiPreview";
 import RefMascot from "../../components/RefMascot";
 import PixelIcon from "../../components/PixelIcon";
 import { Button, Chip, DECISIONS, OutcomeBadge } from "../../components/ui";
 
 const REACTIONS: Record<Decision, { msg: string }> = {
-  like: { msg: "Ooh, a crush! Tests come later." },
+  like: { msg: "Liked. Writing the full implementation." },
   reject: { msg: "Passed. Next!" },
   save: { msg: "Saved for later!" },
   skip: { msg: "Skipped. Revisit in review." },
@@ -141,7 +142,7 @@ export default function Swipe({ session }: { session: Session }) {
                   {idx + 1}/{cands.length}
                 </span>
                 <Chip tone="violet">{current.family}</Chip>
-                {current.origin === "generated" && <Chip tone="violet">Grok</Chip>}
+                {current.origin === "generated" && <Chip tone="violet">{current.codeStage === "sample" ? "Sample" : "Generated"}</Chip>}
                 {current.origin === "user" && <Chip tone="mint">Submitted</Chip>}
                 {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
                   <Chip tone={current.tasteMatch.score >= 60 ? "mint" : "lav"}>
@@ -166,12 +167,18 @@ export default function Swipe({ session }: { session: Session }) {
             <button
               onClick={() => dispatch({ type: "DETAIL", id: current.id })}
               className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-lav-100 text-violet hover:bg-lav-200"
-              aria-label="Inspect full implementation"
+              aria-label={current.codeStage === "sample" ? "Inspect sample" : "Inspect full implementation"}
               title="Inspect"
             >
               <PixelIcon name="eye" size={16} />
             </button>
           </div>
+          <UiPreview
+            code={current.code}
+            lang={current.codeLang}
+            filename={current.filename}
+            className="mt-4"
+          />
           <div className="mt-4 cursor-inspect">
             <CodeBlock
               code={current.code}

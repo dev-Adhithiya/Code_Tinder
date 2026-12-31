@@ -129,7 +129,7 @@ function reducer(state: State, a: Action): State {
         ...state,
         sessions: { ...state.sessions, [a.session.id]: a.session },
         sessionOrder: [a.session.id, ...state.sessionOrder.filter((id) => id !== a.session.id)],
-        route: { name: 'session', sessionId: a.session.id, stage: 'generating' },
+        route: { name: 'session', sessionId: a.session.id, stage: a.session.stage === 'context' ? 'context' : 'generating' },
       }
     case 'REPLACE_SESSION':
       return { ...state, sessions: { ...state.sessions, [a.session.id]: a.session } }
@@ -319,11 +319,27 @@ export function StoreProvider({ children, bootstrap }: { children: ReactNode; bo
   }, [state.route])
 
   const wrapped = useMemo(() => {
+    let hydrateSeq = 0
     const run: React.Dispatch<Action> = (action) => {
       dispatch(action)
-      void persist(action, stateRef.current).catch((err) => {
-        dispatch({ type: 'TOAST', toast: { kind: 'warning', title: 'Could not save', body: err instanceof Error ? err.message : 'Please retry' } })
-      })
+      void persist(action, stateRef.current)
+        .then(async () => {
+          if (action.type !== 'DECIDE' && action.type !== 'SAVE') return
+          const seq = ++hydrateSeq
+          const data = await api.bootstrap()
+          if (seq !== hydrateSeq) return
+          dispatch({ type: 'HYDRATE', data })
+        })
+        .catch((err) => {
+          dispatch({ type: 'TOAST', toast: { kind: 'warning', title: 'Could not save', body: err instanceof Error ? err.message : 'Please retry' } })
+          if (action.type === 'DECIDE' || action.type === 'SAVE') {
+            const seq = ++hydrateSeq
+            void api.bootstrap().then((data) => {
+              if (seq !== hydrateSeq) return
+              dispatch({ type: 'HYDRATE', data })
+            }).catch(() => undefined)
+          }
+        })
     }
     return run
   }, [])

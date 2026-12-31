@@ -1,6 +1,7 @@
 import type { Db } from '../db.ts'
 import { badRequest } from '../errors.ts'
 import { nowIso } from '../ids.ts'
+import { currentUserId } from '../request-user.ts'
 import { maskApiKey } from '../llm/settings.ts'
 
 export interface SpriteSettings {
@@ -24,13 +25,7 @@ export interface SpriteSettingsUpdate {
   clearApiKey?: unknown
 }
 
-interface StoredRow {
-  api_url: string | null
-  api_key: string | null
-}
-
 let boundDb: Db | null = null
-let stored: SpriteSettings | null = null
 
 function envValue(name: string) {
   return (process.env[name] || '').trim()
@@ -59,47 +54,48 @@ function parseApiKey(value: unknown) {
   return key
 }
 
-export function resolveEnvSpriteSettings(): SpriteSettings {
-  const raw = envValue('SPRITE_API_URL')
-  return {
-    apiUrl: raw ? normalizeSpriteUrl(raw) : '',
-    apiKey: envValue('SPRITE_API_KEY'),
-    source: 'env',
-  }
+export function sharedSpriteUrl() {
+  const envUrl = envValue('SPRITE_API_URL')
+  if (envUrl) return normalizeSpriteUrl(envUrl)
+  if (!boundDb) return ''
+  const row = boundDb.prepare('SELECT api_url FROM sprite_settings WHERE id = 1').get() as { api_url: string | null } | undefined
+  return row?.api_url ? normalizeSpriteUrl(row.api_url) : ''
 }
 
-function readStored(db: Db): SpriteSettings | null {
-  const row = db.prepare('SELECT api_url, api_key FROM sprite_settings WHERE id = 1').get() as StoredRow | undefined
-  if (!row) return null
-  return {
-    apiUrl: row.api_url || '',
-    apiKey: row.api_key || '',
-    source: 'runtime',
-  }
+function readUserKey(userId: string) {
+  if (!boundDb) return ''
+  const row = boundDb.prepare('SELECT api_key FROM user_sprite_settings WHERE user_id = ?').get(userId) as { api_key: string | null } | undefined
+  return row?.api_key || ''
+}
+
+function migrateExistingSpriteKeys(db: Db) {
+  const shared = db.prepare('SELECT api_key FROM sprite_settings WHERE id = 1').get() as { api_key: string | null } | undefined
+  if (!shared?.api_key) return
+  const existing = db.prepare('SELECT COUNT(*) AS n FROM user_sprite_settings').get() as { n: number }
+  if (existing.n > 0) return
+  const users = db.prepare('SELECT id FROM users').all() as Array<{ id: string }>
+  const insert = db.prepare('INSERT INTO user_sprite_settings (user_id, api_key, updated_at) VALUES (?, ?, ?)')
+  for (const user of users) insert.run(user.id, shared.api_key, nowIso())
 }
 
 export function bindSpriteSettings(db: Db) {
   boundDb = db
-  stored = readStored(db)
+  migrateExistingSpriteKeys(db)
 }
 
-export function getActiveSpriteSettings(): SpriteSettings {
-  const env = resolveEnvSpriteSettings()
-  if (stored) {
-    return {
-      apiUrl: stored.apiUrl || env.apiUrl,
-      apiKey: stored.apiKey || env.apiKey,
-      source: stored.source,
-    }
+export function getActiveSpriteSettings(userId = currentUserId()): SpriteSettings {
+  const apiUrl = sharedSpriteUrl()
+  if (userId) {
+    return { apiUrl, apiKey: readUserKey(userId), source: 'runtime' }
   }
-  return env
+  return { apiUrl, apiKey: envValue('SPRITE_API_KEY'), source: 'env' }
 }
 
-export function publicSpriteSettings(): PublicSpriteSettings {
-  const active = getActiveSpriteSettings()
-  const configured = Boolean(active.apiUrl)
+export function publicSpriteSettings(userId = currentUserId()): PublicSpriteSettings {
+  const active = getActiveSpriteSettings(userId)
+  const configured = Boolean(active.apiUrl && active.apiKey)
   return {
-    apiUrl: active.apiUrl,
+    apiUrl: '',
     hasApiKey: Boolean(active.apiKey),
     apiKeyPreview: maskApiKey(active.apiKey),
     source: active.source,
@@ -108,32 +104,23 @@ export function publicSpriteSettings(): PublicSpriteSettings {
   }
 }
 
-export function updateSpriteSettings(input: SpriteSettingsUpdate): PublicSpriteSettings {
+export function updateSpriteSettings(userId: string, input: SpriteSettingsUpdate): PublicSpriteSettings {
   if (!boundDb) throw badRequest('Sprite settings are not ready')
-  const current = getActiveSpriteSettings()
   const incomingKey = parseApiKey(input.apiKey)
   const clear = input.clearApiKey === true
-  const apiKey = clear ? '' : incomingKey || stored?.apiKey || ''
-  const urlRaw = input.apiUrl == null ? undefined : typeof input.apiUrl === 'string' ? input.apiUrl : null
-  if (urlRaw === null) throw badRequest('apiUrl must be text')
-  const apiUrl = urlRaw === undefined ? current.apiUrl : normalizeSpriteUrl(urlRaw)
-
+  const apiKey = clear ? '' : incomingKey || readUserKey(userId)
   boundDb
     .prepare(
-      `INSERT INTO sprite_settings (id, api_url, api_key, updated_at)
-       VALUES (1, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         api_url = excluded.api_url,
+      `INSERT INTO user_sprite_settings (user_id, api_key, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
          api_key = excluded.api_key,
          updated_at = excluded.updated_at`,
     )
-    .run(apiUrl || null, apiKey || null, nowIso())
-
-  stored = { apiUrl, apiKey, source: 'runtime' }
-  return publicSpriteSettings()
+    .run(userId, apiKey || null, nowIso())
+  return publicSpriteSettings(userId)
 }
 
 export function resetSpriteSettingsForTests() {
   boundDb = null
-  stored = null
 }

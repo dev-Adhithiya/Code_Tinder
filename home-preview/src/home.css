@@ -3,7 +3,7 @@
   src: url("./fonts/Nunito.ttf") format("truetype");
   font-weight: 200 1000;
   font-style: normal;
-  font-display: block;
+  font-display: swap;
 }
 
 @font-face {
@@ -11,7 +11,7 @@
   src: url("./fonts/PixelifySans.ttf") format("truetype");
   font-weight: 400 700;
   font-style: normal;
-  font-display: block;
+  font-display: swap;
 }
 
 .home-exact {
@@ -390,7 +390,8 @@
   height: 340px;
 }
 .home-exact.embedded .tile { left: 20px; top: 18px; width: 56px; height: 56px; border-radius: 16px; }
-.home-exact.embedded .tile svg { width: 30px; height: 30px; }
+.home-exact.embedded .tile svg,
+.home-exact.embedded .tile img { width: 34px; height: 34px; image-rendering: pixelated; }
 .home-exact.embedded .card h2 { left: 22px; top: 92px; font-size: 26px; line-height: 30px; }
 .home-exact.embedded .card p,
 .home-exact.embedded .card:nth-child(2) p,
@@ -545,7 +546,8 @@
   display: grid;
   place-items: center;
 }
-.home-exact .tile svg { width: 44px; height: 44px; }
+.home-exact .tile svg,
+.home-exact .tile img { width: 48px; height: 48px; image-rendering: pixelated; }
 .home-exact .tone-violet .tile { color: #7a4fe8; }
 .home-exact .tone-teal .tile { color: #0e9a92; }
 .home-exact .tone-amber .tile { color: #ef7a28; }
@@ -690,4 +692,61 @@
 
 .home-exact .avatar {
   padding: 0;
+}
+
+@media (max-width: 900px) {
+  .home-exact.embedded {
+    height: auto;
+    min-height: calc(100dvh - 4.25rem);
+    overflow: visible;
+  }
+
+  .home-exact.embedded .viewport,
+  .home-exact.embedded .stage,
+  .home-exact.embedded .canvas {
+    overflow: visible;
+    height: auto;
+  }
+
+  .home-exact.embedded .canvas {
+    justify-content: flex-start;
+    gap: 16px;
+    padding: 16px 14px 132px;
+  }
+
+  .home-exact.embedded .mascot-wrap {
+    display: none;
+  }
+
+  .home-exact.embedded .hero {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .home-exact.embedded .hero h1 {
+    font-size: clamp(32px, 10vw, 44px);
+  }
+
+  .home-exact.embedded .cards {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .home-exact.embedded .card,
+  .home-exact.embedded .card:nth-child(2),
+  .home-exact.embedded .card:nth-child(3) {
+    flex: none;
+    width: 100%;
+    height: 220px;
+  }
+
+  .home-exact.embedded .resume-bar {
+    width: 100%;
+    height: auto;
+    min-height: 84px;
+  }
+
+  .home-exact.embedded .resume-copy h2 {
+    max-width: 100%;
+  }
 }

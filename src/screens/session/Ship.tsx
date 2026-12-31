@@ -2,19 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../../state/store";
 import type { Provider, Session } from "../../lib/types";
 import { PROVIDERS } from "../../lib/providers";
-import { entries, rankSurvivors } from "../../lib/insights";
+import { entries, rankShippable } from "../../lib/insights";
 import { service } from "../../services/codeTinderService";
 import RefMascot from "../../components/RefMascot";
 import CodeBlock from "../../components/CodeBlock";
+import UiPreview from "../../components/UiPreview";
 import { Button, ProviderBadge } from "../../components/ui";
 import { api, type RepoConnectionView } from "../../api/client";
 
 export default function Ship({ session, initialPick }: { session: Session; initialPick?: string }) {
   const { state, dispatch, go } = useStore();
   const ch = session.challenge;
-  const isPr = ch.kind === "pr";
+  const isPr = ch.kind === "pr" || Boolean(ch.repo);
   const survivors = useMemo(
-    () => rankSurvivors(entries(state.sessions, state.candidates, session.id)),
+    () => rankShippable(entries(state.sessions, state.candidates, session.id)),
     [state.sessions, state.candidates, session.id],
   );
   const [pick, setPick] = useState(
@@ -26,6 +27,9 @@ export default function Ship({ session, initialPick }: { session: Session; initi
   const [provider, setProvider] = useState<Provider>(ch.repo?.provider ?? "github");
   const [connections, setConnections] = useState<Array<RepoConnectionView | null>>([]);
   const [repo, setRepo] = useState(ch.repo?.fullName ?? "");
+  const [repoName, setRepoName] = useState(
+    (ch.title || "code-tinder-project").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "code-tinder-project",
+  );
 
   useEffect(() => {
     void api
@@ -49,7 +53,7 @@ export default function Ship({ session, initialPick }: { session: Session; initi
     return (
       <div className="flex flex-col items-center py-12 text-center">
         <RefMascot size={110} mood="thinking" bubble="none" />
-        <p className="mt-4 font-bold">Nothing has survived testing yet.</p>
+        <p className="mt-4 font-bold">Nothing is ready to ship yet. Like or save a tested option first.</p>
         <Button
           className="mt-4"
           icon="loop"
@@ -60,25 +64,7 @@ export default function Ship({ session, initialPick }: { session: Session; initi
       </div>
     );
 
-  const saveConnection = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const saved = await api.saveRepoConnection(provider, { repo });
-      setConnections((current) => {
-        const next = current.length ? [...current] : PROVIDERS.map(() => null);
-        const index = PROVIDERS.findIndex((item) => item.id === provider);
-        next[index] = saved.connection;
-        return next;
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the repository connection");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const ship = async (target: "zip" | "repo") => {
+  const ship = async (target: "zip" | "repo" | "box", createNew = false) => {
     setBusy(true);
     setError("");
     try {
@@ -87,11 +73,14 @@ export default function Ship({ session, initialPick }: { session: Session; initi
         c,
         target,
         target === "repo" ? provider : undefined,
+        target === "repo"
+          ? { createNew, repo: createNew ? undefined : repo.trim() || undefined, repoName: createNew ? repoName.trim() : undefined }
+          : undefined,
       );
       dispatch({ type: "SHIP", sessionId: session.id, candidateId: c.id, shipment });
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : target === "zip" ? "Download failed" : "Push failed",
+        err instanceof Error ? err.message : target === "zip" ? "Download failed" : target === "box" ? "Box upload failed" : "Push failed",
       );
     } finally {
       setBusy(false);
@@ -106,7 +95,7 @@ export default function Ship({ session, initialPick }: { session: Session; initi
           mood="cheer"
           message={
             isPr
-              ? "Push the surviving fix, or download it."
+              ? "Open a pull request for the surviving change, or download it."
               : "Push the surviving project, or download it."
           }
         />
@@ -133,17 +122,25 @@ export default function Ship({ session, initialPick }: { session: Session; initi
           <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink-soft">
             <ProviderBadge provider={ch.repo.provider} size={22} />
             {ch.repo.fullName}
-            {ch.issue && (
+            {ch.issue ? (
               <span className="font-mono text-xs">
                 issue #{ch.issue.number} → {ch.repo.defaultBranch}
               </span>
+            ) : (
+              <span className="font-mono text-xs">feature → {ch.repo.defaultBranch}</span>
             )}
           </div>
         ) : (
           <p className="text-sm font-bold text-ink-soft">
-            Push {c.title} to a connected repository, or download the file.
+            Create a new repository for {c.title}, push it to an existing one, or download the file.
           </p>
         )}
+        <UiPreview
+          code={c.code}
+          lang={c.codeLang}
+          filename={c.filename}
+          className="mt-4"
+        />
         <CodeBlock
           code={c.code}
           lang={c.codeLang}
@@ -177,8 +174,19 @@ export default function Ship({ session, initialPick }: { session: Session; initi
               Open Settings
             </Button>
           )}
+          {!isPr && (
+            <label className="text-sm font-bold text-ink-soft">
+              New repository name
+              <input
+                value={repoName}
+                onChange={(e) => setRepoName(e.target.value)}
+                placeholder="habit-tracker"
+                className="mt-1 w-full rounded-2xl bg-white/80 px-3 py-2 font-mono text-sm text-ink outline-none"
+              />
+            </label>
+          )}
           <label className="text-sm font-bold text-ink-soft">
-            Repository
+            Existing repository
             <input
               value={repo}
               onChange={(e) => setRepo(e.target.value)}
@@ -186,26 +194,28 @@ export default function Ship({ session, initialPick }: { session: Session; initi
               className="mt-1 w-full rounded-2xl bg-white/80 px-3 py-2 font-mono text-sm text-ink outline-none"
             />
           </label>
-          {selected?.hasToken ? (
-            <Button
-              variant="soft"
-              disabled={busy || !repo.trim()}
-              onClick={() => void saveConnection()}
-            >
-              {busy ? "Working…" : "Save repository"}
-            </Button>
-          ) : null}
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-3">
+          {!isPr && (
+            <Button
+              size="lg"
+              variant="mint"
+              icon="plus"
+              disabled={busy || !repoName.trim()}
+              onClick={() => void ship("repo", true)}
+            >
+              {busy ? "Working…" : "Create new repository"}
+            </Button>
+          )}
           <Button
             size="lg"
             variant="mint"
             icon="repo"
-            disabled={busy}
+            disabled={busy || (!isPr && !repo.trim())}
             onClick={() => void ship("repo")}
           >
-            {busy ? "Working…" : `Push to ${PROVIDERS.find((item) => item.id === provider)?.name}`}
+            {busy ? "Working…" : isPr ? `Open ${provider === "gitlab" ? "merge request" : "pull request"}` : `Push to ${PROVIDERS.find((item) => item.id === provider)?.name}`}
           </Button>
           <Button
             size="lg"
@@ -215,6 +225,15 @@ export default function Ship({ session, initialPick }: { session: Session; initi
             onClick={() => void ship("zip")}
           >
             Download code
+          </Button>
+          <Button
+            size="lg"
+            variant="soft"
+            icon="folder"
+            disabled={busy}
+            onClick={() => void ship("box")}
+          >
+            Save to Box
           </Button>
           {error && <p className="text-sm font-bold text-pink-deep">{error}</p>}
         </div>
@@ -228,12 +247,13 @@ function Shipped({ session }: { session: Session }) {
   const s = session.shipped!;
   const c = session.finalCandidateId ? state.candidates[session.finalCandidateId] : null;
   const list = entries(state.sessions, state.candidates, session.id);
-  const pushed = s.kind !== "zip" && /^https:\/\//.test(s.url);
+  const stored = s.kind === "box" && /^https:\/\//.test(s.url);
+  const pushed = s.kind !== "zip" && s.kind !== "box" && /^https:\/\//.test(s.url);
   return (
     <div className="flex flex-col items-center py-8 text-center">
       <RefMascot size={150} mood="cheer" bubble="none" />
       <div className="mt-5 rounded-full bg-mint px-4 py-1.5 text-sm font-extrabold text-white">
-        {pushed ? "SHIPPED" : "EXPORTED"}
+        {stored ? "STORED" : pushed ? "SHIPPED" : "EXPORTED"}
       </div>
       <h2 className="mt-3 text-4xl font-black tracking-tight">{s.label}</h2>
       {s.branch && <p className="mt-1 font-mono text-sm text-ink-soft">{s.branch}</p>}
@@ -244,6 +264,13 @@ function Shipped({ session }: { session: Session }) {
       {pushed ? (
         <p className="mt-2 text-sm font-bold text-ink-soft">
           Pushed to{" "}
+          <a className="text-violet underline" href={s.url} target="_blank" rel="noreferrer">
+            {s.url}
+          </a>
+        </p>
+      ) : stored ? (
+        <p className="mt-2 text-sm font-bold text-ink-soft">
+          Stored in Box at{" "}
           <a className="text-violet underline" href={s.url} target="_blank" rel="noreferrer">
             {s.url}
           </a>

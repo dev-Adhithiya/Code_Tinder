@@ -19,8 +19,14 @@ export interface CodeTinderService {
   mode: 'live'
   connectProvider(provider: Provider, repo: string, token?: string): Promise<{ account: string; fullName: string }>
   generate(req: GenerateRequest): Promise<Candidate[]>
-  validate(candidate: Candidate, challenge: Challenge, onProgress: (p: ValidationProgress) => void): Promise<ValidationReport>
-  ship(session: Session, candidate: Candidate, target: Shipment['kind'], provider?: Provider): Promise<Shipment>
+  validate(candidate: Candidate, challenge: Challenge, onProgress: (p: ValidationProgress) => void): Promise<{ report: ValidationReport; implementation: Candidate }>
+  ship(
+    session: Session,
+    candidate: Candidate,
+    target: Shipment['kind'],
+    provider?: Provider,
+    extras?: { createNew?: boolean; repo?: string; repoName?: string },
+  ): Promise<Shipment>
 }
 
 export const VALIDATION_STAGES = ['Sprite', 'Result']
@@ -41,7 +47,14 @@ const liveService: CodeTinderService = {
     const result = await api.connectRepo(provider, { repo, token })
     return { account: result.connection?.account || result.repo.account, fullName: result.repo.fullName }
   },
-  async ship(session, candidate, target, provider) {
+  async ship(session, candidate, target, provider, extras) {
+    if (target === 'box') {
+      const shipped = await api.ship(session.id, candidate.id, { kind: 'box', label: candidate.filename || 'implementation.txt', url: '' })
+      if (!shipped.shipped?.url || !/^https:\/\//.test(shipped.shipped.url)) {
+        throw new Error('Box did not return a file URL')
+      }
+      return shipped.shipped
+    }
     if (target === 'zip') {
       downloadSource(candidate)
       const shipped = await api.ship(session.id, candidate.id, { kind: 'zip', label: candidate.filename || 'implementation.txt', url: '' })
@@ -50,7 +63,7 @@ const liveService: CodeTinderService = {
     }
     const chosen = provider ?? session.challenge.repo?.provider
     if (!chosen) throw new Error('Choose GitHub, GitLab, or Bitbucket')
-    const shipped = await api.ship(session.id, candidate.id, { kind: target, label: chosen, url: '' }, chosen)
+    const shipped = await api.ship(session.id, candidate.id, { kind: target, label: chosen, url: '' }, chosen, extras)
     if (!shipped.shipped?.url || !/^https:\/\//.test(shipped.shipped.url)) {
       throw new Error('The provider did not return a URL for this push')
     }
@@ -61,10 +74,10 @@ const liveService: CodeTinderService = {
     return candidates
   },
   async validate(candidate, _challenge, onProgress) {
-    onProgress({ stage: 0, log: 'Sending the snippet to Sprite' })
+    onProgress({ stage: 0, log: candidate.codeStage === 'sample' ? 'Writing the full implementation, then sending it to Sprite' : 'Sending the snippet to Sprite' })
     const result = await api.executeValidation(candidate.id)
     onProgress({ stage: VALIDATION_STAGES.length, log: `${result.validation.verdict} in ${result.validation.durationMs}ms` })
-    return result.report
+    return result
   },
 }
 

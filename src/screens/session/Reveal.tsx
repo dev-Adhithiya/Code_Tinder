@@ -5,6 +5,7 @@ import { entries, rankSurvivors, type Entry } from "../../lib/insights";
 import RefMascot from "../../components/RefMascot";
 import PixelIcon from "../../components/PixelIcon";
 import CodeBlock from "../../components/CodeBlock";
+import UiPreview from "../../components/UiPreview";
 import { Button, DecisionBadge, OutcomeBadge } from "../../components/ui";
 
 /** Results: which options work, best pick first. */
@@ -15,7 +16,7 @@ export default function Reveal({ session }: { session: Session }) {
     () => entries(state.sessions, state.candidates, session.id),
     [state.sessions, state.candidates, session.id],
   );
-  const isPr = session.challenge.kind === "pr";
+  const isPr = session.challenge.kind === "pr" || Boolean(session.challenge.repo);
 
   if (round.status !== "validated" && session.status !== "completed")
     return (
@@ -38,12 +39,20 @@ export default function Reveal({ session }: { session: Session }) {
     );
 
   const passing = rankSurvivors(list);
+  const reviewable = list.filter(
+    (e) => e.outcome === "UNCLEAR" && (e.decision === "like" || e.decision === "save"),
+  );
   const failed = list.filter(
-    (e) => e.outcome && e.outcome !== "SURVIVED" && e.roundIndex === round.index,
+    (e) =>
+      e.outcome &&
+      e.outcome !== "SURVIVED" &&
+      e.roundIndex === round.index &&
+      !(e.outcome === "UNCLEAR" && (e.decision === "like" || e.decision === "save") && !passing.length),
   );
   const tested = list.filter((e) => e.outcome).length;
   const untested = round.candidateIds.filter((id) => !round.reports[id]).length;
-  const [best, ...rest] = passing;
+  const shippable = passing.length ? passing : reviewable;
+  const [best, ...rest] = shippable;
   const ship = (c: Candidate) =>
     go({ name: "session", sessionId: session.id, stage: "ship", pick: c.id });
 
@@ -54,7 +63,7 @@ export default function Reveal({ session }: { session: Session }) {
           size={96}
           greet={!!best}
           mood={best ? "cheer" : "thinking"}
-          reaction={best ? "SURVIVED" : (failed[0]?.outcome ?? "UNCLEAR")}
+          reaction={best?.outcome ?? failed[0]?.outcome ?? "UNCLEAR"}
           bubble="none"
           topics={[
             best
@@ -79,10 +88,11 @@ export default function Reveal({ session }: { session: Session }) {
         />
         <div>
           <h2 className="text-3xl font-black tracking-tight">
-            {best ? "We have a winner!" : "No winner yet"}
+            {best ? (best.outcome === "SURVIVED" ? "We have a winner!" : "Ready to review") : "No winner yet"}
           </h2>
           <p className="text-ink-soft">
             {passing.length} of {tested} tested options work.{" "}
+            {best?.outcome === "UNCLEAR" ? "Sprite could not execute this file type, so review the code before shipping. " : ""}
             <span className="text-ink-faint">Tap Bit for advice.</span>
           </p>
         </div>
@@ -93,17 +103,22 @@ export default function Reveal({ session }: { session: Session }) {
         <div className="soft-card animate-pop overflow-hidden rounded-[30px] p-5 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex items-center gap-1.5 rounded-full bg-sun px-2.5 py-1 text-xs font-extrabold text-white">
-              <PixelIcon name="trophy" size={11} /> BEST PICK
+              <PixelIcon name="trophy" size={11} /> {best.outcome === "SURVIVED" ? "BEST PICK" : "REVIEW PICK"}
             </span>
             <DecisionBadge decision={best.decision} size="sm" />
-            <OutcomeBadge outcome="SURVIVED" size="sm" />
+            <OutcomeBadge outcome={best.outcome ?? "UNCLEAR"} size="sm" />
             {best.roundIndex > 0 && (
               <span className="text-xs font-bold text-ink-faint">Round {best.roundIndex + 1}</span>
             )}
           </div>
           <h3 className="mt-3 text-2xl font-black">{best.candidate.title}</h3>
           <p className="text-ink-soft">{best.candidate.summary}</p>
-          <div className="mt-4">
+          <div className="mt-4 space-y-4">
+            <UiPreview
+              code={best.candidate.code}
+              lang={best.candidate.codeLang}
+              filename={best.candidate.filename}
+            />
             <CodeBlock
               code={best.candidate.code}
               lang={best.candidate.codeLang}
@@ -119,7 +134,7 @@ export default function Reveal({ session }: { session: Session }) {
               icon={isPr ? "pr" : "download"}
               onClick={() => ship(best.candidate)}
             >
-              {isPr ? "Ship this as a PR" : "Export this project"}
+              {isPr || session.challenge.repo ? "Ship this as a PR" : "Export this project"}
             </Button>
             <Button
               variant="soft"

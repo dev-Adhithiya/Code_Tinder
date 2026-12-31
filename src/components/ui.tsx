@@ -184,24 +184,25 @@ export function OutcomeBadge({
 }
 
 export function useGenerationMode() {
-  const [mode, setMode] = useState<"grok" | "unconfigured">("unconfigured");
+  const [mode, setMode] = useState<"configured" | "unconfigured">("unconfigured");
   const [label, setLabel] = useState("LLM REQUIRED");
+  const [usingDefault, setUsingDefault] = useState(false);
   useEffect(() => {
     const load = () => {
       void api
         .health()
         .then((h) => {
           setMode(h.generation);
+          setUsingDefault(Boolean(h.llm?.usingDefault));
           setLabel(
-            h.generation === "grok"
-              ? h.provider
-                ? h.provider.replace("-", " ").toUpperCase()
-                : "GROK BOTS"
+            h.generation === "configured"
+              ? (h.providerName || h.provider || "LLM").toUpperCase()
               : "LLM REQUIRED",
           );
         })
         .catch(() => {
           setMode("unconfigured");
+          setUsingDefault(false);
           setLabel("LLM REQUIRED");
         });
     };
@@ -209,13 +210,13 @@ export function useGenerationMode() {
     window.addEventListener("ct-llm-settings", load);
     return () => window.removeEventListener("ct-llm-settings", load);
   }, []);
-  return { mode, label };
+  return { mode, label, usingDefault };
 }
 
-export function GenerationTag({ grok, missing }: { grok: string; missing: string }) {
+export function GenerationTag({ ready, missing }: { ready: string; missing: string }) {
   const { mode } = useGenerationMode();
-  if (mode === "grok") {
-    return <span className="text-sm font-bold text-violet">{grok}</span>;
+  if (mode === "configured") {
+    return <span className="text-sm font-bold text-violet">{ready}</span>;
   }
   return <SimulatedTag label={missing} />;
 }

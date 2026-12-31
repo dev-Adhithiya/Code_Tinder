@@ -9,7 +9,8 @@ export function spriteApiKey() {
 }
 
 export function spriteRemoteEnabled() {
-  return Boolean(spriteApiUrl())
+  const settings = getActiveSpriteSettings()
+  return Boolean(settings.apiUrl && settings.apiKey)
 }
 
 export function executionTimeoutMs() {

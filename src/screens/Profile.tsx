@@ -1,13 +1,19 @@
+import { useState } from "react";
 import { useStore } from "../state/store";
 import { ACHIEVEMENTS } from "../lib/achievements";
 import RefMascot from "../components/RefMascot";
 import { Button, SectionTitle } from "../components/ui";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import TasteMemory from "../components/TasteMemory";
 
 export default function Profile() {
   const { state, dispatch, reload, go } = useStore();
   const unlocked = ACHIEVEMENTS.filter((a) => state.achievements[a.id]).length;
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [accountError, setAccountError] = useState("");
+  const [accountNotice, setAccountNotice] = useState("");
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div className="soft-card flex flex-col items-center gap-5 rounded-[32px] p-6 sm:flex-row">
@@ -106,6 +112,75 @@ export default function Profile() {
             </Button>
           </div>
         </div>
+        <div className="mt-3 grid gap-3 rounded-2xl bg-white/80 p-4">
+          <div className="font-black">Change password</div>
+          <input
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Current password"
+            aria-label="Current password"
+            className="w-full rounded-xl bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet"
+          />
+          <input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="New password"
+            aria-label="New password"
+            className="w-full rounded-xl bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet"
+          />
+          <Button
+            variant="soft"
+            disabled={currentPassword.length < 1 || newPassword.length < 8}
+            onClick={async () => {
+              setAccountError("");
+              setAccountNotice("");
+              try {
+                await api.changePassword({ currentPassword, newPassword });
+                setCurrentPassword("");
+                setNewPassword("");
+                setAccountNotice("Password updated. Other sessions were signed out.");
+              } catch (err) {
+                setAccountError(err instanceof ApiError ? err.message : "Could not change the password");
+              }
+            }}
+          >
+            Update password
+          </Button>
+        </div>
+        <div className="mt-3 grid gap-3 rounded-2xl bg-white/80 p-4">
+          <div className="font-black">Delete account</div>
+          <p className="text-sm text-ink-soft">
+            This removes the account, sessions, saved work, repository tokens, and TraceMemory for this user.
+          </p>
+          <input
+            type="password"
+            value={deletePassword}
+            onChange={(e) => setDeletePassword(e.target.value)}
+            placeholder="Password"
+            aria-label="Password to delete account"
+            className="w-full rounded-xl bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet"
+          />
+          <Button
+            variant="soft"
+            disabled={deletePassword.length < 1}
+            onClick={async () => {
+              if (!confirm("Delete this account and all of its stored work?")) return;
+              setAccountError("");
+              try {
+                await api.deleteAccount(deletePassword);
+                window.location.reload();
+              } catch (err) {
+                setAccountError(err instanceof ApiError ? err.message : "Could not delete the account");
+              }
+            }}
+          >
+            Delete account
+          </Button>
+        </div>
+        {accountError && <p className="mt-3 text-sm font-bold text-pink-deep">{accountError}</p>}
+        {accountNotice && <p className="mt-3 text-sm font-bold text-mint-deep">{accountNotice}</p>}
       </section>
     </div>
   );

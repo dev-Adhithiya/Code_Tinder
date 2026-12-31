@@ -73,8 +73,11 @@ describe('security headers and health', () => {
     expect(health.data.status).toBe('ready')
     expect(health.data.db).toBe('ok')
     expect(health.data.phase).toBe(6)
-    expect(health.data.generation).toBe('grok')
-    expect(health.data.llm.mode).toBe('grok')
+    expect(health.data.generation).toBe('configured')
+    expect(health.data.llm.mode).toBe('configured')
+    expect(health.data.provider).toBe('default')
+    expect(health.data.model).toBeNull()
+    expect(health.data.llm.usingDefault).toBe(true)
     expect(health.data.memory).toBe('pinecone')
     expect(health.data.execution === 'unconfigured' || health.data.execution === 'sprite-remote').toBe(true)
 
@@ -137,10 +140,14 @@ describe('authorization boundaries and masked secrets', () => {
       ['PUT', '/api/settings/pinecone'],
       ['GET', '/api/settings/sprite'],
       ['PUT', '/api/settings/sprite'],
+      ['GET', '/api/settings/box'],
+      ['PUT', '/api/settings/box'],
+      ['POST', '/api/box/files'],
       ['GET', '/api/repos'],
       ['PUT', '/api/repos/github'],
       ['POST', '/api/repos/github/connect'],
       ['GET', '/api/repos/github/issues'],
+      ['GET', '/api/repos/github/files'],
     ]
     for (const [method, path] of paths) {
       const res = await anon.req(path, { method, body: method === 'GET' ? undefined : JSON.stringify({}) })
@@ -193,6 +200,7 @@ describe('authorization boundaries and masked secrets', () => {
     await register(user, 'keys@example.com', 'Keyholder')
 
     const llm = await user.put('/api/settings/llm', {
+      mode: 'own',
       provider: 'xai',
       apiKey: 'xai-super-secret-key-9999',
       model: 'grok-4.7',
@@ -207,10 +215,12 @@ describe('authorization boundaries and masked secrets', () => {
       apiKey: 'pc-super-secret-key-8888',
       host: 'taste-example.svc.pinecone.io',
     })
-    expect(pinecone.status).toBe(200)
-    expect(pinecone.data.hasApiKey).toBe(true)
-    expect(JSON.stringify(pinecone.data)).not.toContain('pc-super-secret-key-8888')
-    expect(pinecone.data.apiKey).toBeUndefined()
+    expect(pinecone.status).toBe(403)
+    const pineconeView = await user.get('/api/settings/pinecone')
+    expect(pineconeView.status).toBe(200)
+    expect(pineconeView.data.apiKeyPreview).toBeNull()
+    expect(JSON.stringify(pineconeView.data)).not.toContain('pc-super-secret-key-8888')
+    expect(pineconeView.data.apiKey).toBeUndefined()
 
     const health = await user.get('/api/health')
     const raw = JSON.stringify(health.data)

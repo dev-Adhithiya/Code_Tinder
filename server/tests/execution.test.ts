@@ -43,6 +43,7 @@ describe('execution classification', () => {
 describe('sprite remote execution', () => {
   it('refuses to run when Sprite is not configured', async () => {
     delete process.env.SPRITE_API_URL
+    delete process.env.SPRITE_API_KEY
     resetSpriteSettingsForTests()
     await expect(executeSnippet({ code: 'console.log("nope")', filename: 'nope.js' })).rejects.toMatchObject({
       status: 503,
@@ -52,6 +53,7 @@ describe('sprite remote execution', () => {
 
   it('uses the remote Sprite backend when SPRITE_API_URL is configured', async () => {
     process.env.SPRITE_API_URL = 'https://sprite.test/v1'
+    process.env.SPRITE_API_KEY = 'sprite-test-key'
     globalThis.fetch = async (input, init) => {
       expect(String(input)).toBe('https://sprite.test/v1/execute')
       const body = JSON.parse(String(init?.body || '{}'))
@@ -69,6 +71,7 @@ describe('sprite remote execution', () => {
 
   it('returns Sprite verdicts for failures, timeouts, HTML, and Python payloads', async () => {
     process.env.SPRITE_API_URL = 'https://sprite.test/v1'
+    process.env.SPRITE_API_KEY = 'sprite-test-key'
     globalThis.fetch = async (input, init) => {
       const handled = await handleProviderRequest(input, init)
       if (handled) return handled
@@ -121,17 +124,18 @@ describe('sprite remote execution', () => {
 
   it('does not substitute a local engine when Sprite fails', async () => {
     process.env.SPRITE_API_URL = 'https://sprite.test/v1'
+    process.env.SPRITE_API_KEY = 'sprite-test-key'
     globalThis.fetch = async () => new Response(JSON.stringify({ error: 'sprite down' }), { status: 503, headers: { 'content-type': 'application/json' } })
     await expect(executeSnippet({ code: 'console.log("remote")', filename: 'remote.js' })).rejects.toThrow(/sprite down/)
   })
 })
 
 describe('deck size', () => {
-  it('only returns 5 or 6', () => {
-    expect([5, 6]).toContain(pickDeckSize(() => 0.1))
-    expect([5, 6]).toContain(pickDeckSize(() => 0.9))
-    process.env.DECK_SIZE = '5'
-    expect(pickDeckSize()).toBe(5)
+  it('defaults to 3 and accepts a settings override', () => {
+    delete process.env.DECK_SIZE
+    expect(pickDeckSize()).toBe(3)
+    process.env.DECK_SIZE = '2'
+    expect(pickDeckSize()).toBe(2)
     process.env.DECK_SIZE = '6'
     expect(pickDeckSize()).toBe(6)
     delete process.env.DECK_SIZE

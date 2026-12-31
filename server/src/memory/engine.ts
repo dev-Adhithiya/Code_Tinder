@@ -304,13 +304,14 @@ export class MemoryEngine {
   }
 
   async reset(userId: string) {
-    this.requirePinecone();
     const existing = this.local.listAll(userId);
-    try {
-      await pineconeDeleteUser(userId, this.pineconeOpts());
-    } catch (err) {
-      if (err instanceof HttpError) throw err;
-      throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
+    if (pineconeConfigured()) {
+      try {
+        await pineconeDeleteUser(userId, this.pineconeOpts());
+      } catch (err) {
+        if (err instanceof HttpError) throw err;
+        throw new HttpError(502, "PINECONE_ERROR", err instanceof Error ? err.message : "Pinecone delete failed");
+      }
     }
     this.local.clear(userId);
     return { ok: true, deleted: existing.length, profile: this.profile(userId) };
@@ -391,6 +392,21 @@ export class MemoryEngine {
         outcome: hit.memory.outcome,
       })),
       matchedMemoryCount: positiveHits.length + negativeHits.length,
+    };
+    const taste = { ...ctx, promptBlock: formatTasteContext(ctx) };
+    this.lastTasteContext = taste;
+    return taste;
+  }
+
+  async buildTasteContextFallback(userId: string): Promise<TasteContext> {
+    const profile = this.profile(userId);
+    const ctx: Omit<TasteContext, "promptBlock"> = {
+      backendMode: this.backendMode(),
+      preferredTraits: profile.preferredTraits,
+      avoidedTraits: profile.avoidedTraits,
+      positive: [],
+      negative: [],
+      matchedMemoryCount: 0,
     };
     const taste = { ...ctx, promptBlock: formatTasteContext(ctx) };
     this.lastTasteContext = taste;

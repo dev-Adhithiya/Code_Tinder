@@ -2,6 +2,7 @@ import { defaultStage, latestRound, useStore } from "../../state/store";
 import type { Session, Stage } from "../../lib/types";
 import PixelIcon, { type IconName } from "../../components/PixelIcon";
 import { ProviderBadge } from "../../components/ui";
+import ContextChat from "./ContextChat";
 import Generating from "./Generating";
 import Swipe from "./Swipe";
 import Review from "./Review";
@@ -18,15 +19,20 @@ const statusRank = { generating: 1, swiping: 2, reviewing: 3, validating: 4, val
 function steps(
   session: Session,
 ): { id: Stage; label: string; icon: IconName; rank: number; also?: Stage[] }[] {
+  const contextStep =
+    session.challenge.kind === "pr" || session.challenge.kind === "code"
+      ? [{ id: "context" as const, label: "Context", icon: "list" as IconName, rank: 1 }]
+      : [];
   return [
+    ...contextStep,
     { id: "swipe", label: "Swipe", icon: "heart", rank: 2, also: ["generating"] },
     { id: "review", label: "Review", icon: "list", rank: 3, also: ["compare"] },
     { id: "validating", label: "Test", icon: "flask", rank: 4 },
     { id: "reveal", label: "Results", icon: "trophy", rank: 5, also: ["improve"] },
     {
       id: "ship",
-      label: session.challenge.kind === "pr" ? "Ship PR" : "Export",
-      icon: session.challenge.kind === "pr" ? "pr" : "download",
+      label: session.challenge.kind === "pr" || session.challenge.repo ? "Ship PR" : "Export",
+      icon: session.challenge.kind === "pr" || session.challenge.repo ? "pr" : "download",
       rank: 5,
     },
   ];
@@ -118,11 +124,13 @@ export default function SessionScreen({
           )}
           <span className="min-w-0">
             <span className="block truncate text-xs font-extrabold text-ink-faint">
-              {ch.repo
-                ? `${ch.repo.fullName} · #${ch.issue?.number}`
-                : ch.kind === "code"
-                  ? `Explore code · ${ch.language}`
-                  : `New project · ${ch.stack ?? "React"}`}
+              {ch.repo && ch.issue
+                ? `${ch.repo.fullName} · #${ch.issue.number}`
+                : ch.repo
+                  ? `${ch.repo.fullName} · Add features`
+                  : ch.kind === "code"
+                    ? `Add features · ${ch.language}`
+                    : `New project · ${ch.stack ?? "React"}`}
               {round.index > 0 && ` · Round ${round.index + 1}`}
             </span>
             <span className="block truncate text-lg font-black">{ch.title}</span>
@@ -154,6 +162,7 @@ export default function SessionScreen({
 
       <div key={`${stage}-${round.index}`} className="animate-rise">
         {stage === "overview" && <Overview session={session} />}
+        {stage === "context" && <ContextChat session={session} />}
         {stage === "generating" && <Generating session={session} />}
         {stage === "swipe" && <Swipe session={session} />}
         {stage === "review" && <Review session={session} />}

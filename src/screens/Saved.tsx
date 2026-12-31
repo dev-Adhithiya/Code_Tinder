@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { api } from "../api/client";
 import { defaultStage, timeAgo, useStore } from "../state/store";
 import PixelIcon from "../components/PixelIcon";
 import CodeBlock from "../components/CodeBlock";
+import UiPreview from "../components/UiPreview";
 import {
   Button,
   Checkbox,
@@ -16,6 +18,9 @@ export default function Saved() {
   const { state, dispatch, go } = useStore();
   const [sel, setSel] = useState<string[]>([]);
   const [filter, setFilter] = useState<string>("all");
+  const [boxNotice, setBoxNotice] = useState("");
+  const [boxError, setBoxError] = useState("");
+  const [boxing, setBoxing] = useState("");
   const items = state.saved
     .map((s) => ({ s, c: state.candidates[s.candidateId] }))
     .filter((x) => x.c && (filter === "all" || x.c.sessionId === filter));
@@ -44,6 +49,8 @@ export default function Saved() {
         <PixelIcon name="bookmark" size={14} className="text-violet" />
         Saving keeps an implementation handy. It never means approved or technically correct.
       </div>
+      {boxNotice && <p className="text-sm font-bold text-mint-deep">{boxNotice}</p>}
+      {boxError && <p className="text-sm font-bold text-pink-deep">{boxError}</p>}
       <div className="scrollbar-soft flex gap-2 overflow-x-auto">
         {["all", ...sessionIds].map((id) => (
           <button
@@ -103,6 +110,12 @@ export default function Saved() {
                     <Chip className="!py-0.5">Not validated</Chip>
                   )}
                 </div>
+                <UiPreview
+                  code={c.code}
+                  lang={c.codeLang}
+                  filename={c.filename}
+                  className="mt-4"
+                />
                 <CodeBlock
                   code={c.code}
                   lang={c.codeLang}
@@ -129,6 +142,24 @@ export default function Saved() {
                     }
                   >
                     Original session
+                  </Button>
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    icon="folder"
+                    disabled={boxing === c.id}
+                    onClick={() => {
+                      setBoxing(c.id);
+                      setBoxError("");
+                      setBoxNotice("");
+                      void api
+                        .storeInBox(c.id)
+                        .then((res) => setBoxNotice(`Stored ${res.file.name} in Box.`))
+                        .catch((err) => setBoxError(err instanceof Error ? err.message : "Box upload failed"))
+                        .finally(() => setBoxing(""));
+                    }}
+                  >
+                    {boxing === c.id ? "Saving…" : "Save to Box"}
                   </Button>
                   <span className="ml-auto text-xs text-ink-faint">Saved {timeAgo(s.savedAt)}</span>
                 </div>

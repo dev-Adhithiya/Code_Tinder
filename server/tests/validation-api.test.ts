@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, enablePineconeEnv, enableSpriteEnv, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, enableSpriteEnv, installProviderFetch, resetProviderMocks, saveUserSpriteKey, startTestServer, stopTestServer } from './helpers.ts'
 import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
 import { resetSpriteSettingsForTests } from '../src/execution/settings.ts'
 
@@ -34,6 +34,7 @@ afterEach(async () => {
 async function register(client: Client, email: string) {
   const res = await client.post('/api/auth/register', { email, password: 'password1', name: 'Val' })
   expect(res.status).toBe(200)
+  if (process.env.SPRITE_API_URL) await saveUserSpriteKey(client)
 }
 
 async function seedImplementation(client: Client, code: string, filename: string, language: string) {

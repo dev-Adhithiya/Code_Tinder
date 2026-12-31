@@ -1,3 +1,4 @@
+import { Agent, fetch as undiciFetch } from 'undici'
 import { HttpError } from '../errors.ts'
 import { getActiveLlmSettings, type LlmSettings } from '../llm/settings.ts'
 
@@ -18,7 +19,11 @@ interface ChatContentPart {
 }
 
 interface ChatChoice {
-  message?: { content?: string | ChatContentPart[] | null }
+  message?: {
+    content?: string | ChatContentPart[] | null
+    reasoning_content?: string | null
+    reasoning?: string | null
+  }
   text?: string
 }
 
@@ -54,6 +59,8 @@ function extractChatText(payload: { choices?: ChatChoice[]; output_text?: string
     if (joined) return joined
   }
   if (choice?.text) return choice.text.trim()
+  const reasoning = choice?.message?.reasoning_content || choice?.message?.reasoning
+  if (typeof reasoning === 'string' && reasoning.trim()) return reasoning.trim()
   return extractResponsesText(payload)
 }
 
@@ -89,16 +96,25 @@ function errorMessage(payload: { error?: { message?: string } | string }, status
   return `LLM request failed (${status})`
 }
 
+/** NVIDIA Nemotron can spend several minutes reasoning before the sample JSON is ready. */
+export const LLM_GENERATION_TIMEOUT_MS = 600_000
+
 function looksLikeFormatRejection(status: number, message: string) {
   if (status !== 400 && status !== 404 && status !== 422) return false
   return /response_format|json_schema|json_object|structured|unknown field|unsupported/i.test(message)
 }
 
+const llmAgent = new Agent({
+  headersTimeout: LLM_GENERATION_TIMEOUT_MS,
+  bodyTimeout: LLM_GENERATION_TIMEOUT_MS,
+  connectTimeout: 30_000,
+})
+
 async function postJson(settings: LlmSettings, path: string, body: unknown, timeoutMs: number) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetch(joinUrl(settings.baseUrl, path), {
+    const request = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${settings.apiKey}`,
@@ -107,7 +123,10 @@ async function postJson(settings: LlmSettings, path: string, body: unknown, time
       },
       signal: controller.signal,
       body: JSON.stringify(body),
-    })
+    }
+    const res = process.env.VITEST
+      ? await fetch(joinUrl(settings.baseUrl, path), request)
+      : await undiciFetch(joinUrl(settings.baseUrl, path), { ...request, dispatcher: llmAgent })
     const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>
     return { res, payload }
   } finally {
@@ -132,7 +151,7 @@ async function responsesJson<T>(settings: LlmSettings, messages: GrokMessage[], 
         },
       },
     },
-    180_000,
+    LLM_GENERATION_TIMEOUT_MS,
   )
   const typed = payload as { error?: { message?: string } | string; output_text?: string; output?: OutputItem[] }
   if (!res.ok) throw new HttpError(502, 'GROK_ERROR', errorMessage(typed, res.status))
@@ -162,7 +181,7 @@ async function chatCompletionsJson<T>(settings: LlmSettings, messages: GrokMessa
       messages,
     }
     if (responseFormat) body.response_format = responseFormat
-    const { res, payload } = await postJson(settings, '/chat/completions', body, 180_000)
+    const { res, payload } = await postJson(settings, '/chat/completions', body, LLM_GENERATION_TIMEOUT_MS)
     const typed = payload as {
       error?: { message?: string } | string
       choices?: ChatChoice[]
@@ -196,7 +215,9 @@ export async function grokJson<T>(messages: GrokMessage[], schema: JsonSchemaSpe
   } catch (err) {
     if (err instanceof HttpError) throw err
     if (err instanceof Error && err.name === 'AbortError') throw new HttpError(504, 'GROK_TIMEOUT', 'LLM generation timed out')
-    throw new HttpError(502, 'GROK_ERROR', 'Could not reach the LLM provider')
+    const detail = err instanceof Error ? err.message : 'Could not reach the LLM provider'
+    const cause = err instanceof Error && err.cause instanceof Error ? err.cause.message : ''
+    throw new HttpError(502, 'GROK_ERROR', cause ? `${detail}: ${cause}` : detail || 'Could not reach the LLM provider')
   }
 }
 

@@ -17,9 +17,11 @@ export default function Overview({ session }: { session: Session }) {
         {ch.repo && (
           <div className="mb-3 flex items-center gap-2 text-sm font-bold text-ink-soft">
             <ProviderBadge provider={ch.repo.provider} size={22} /> {ch.repo.fullName}
-            <span className="ml-auto flex items-center gap-1 text-mint-deep">
-              <PixelIcon name="issue" size={12} /> #{ch.issue?.number}
-            </span>
+            {ch.issue && (
+              <span className="ml-auto flex items-center gap-1 text-mint-deep">
+                <PixelIcon name="issue" size={12} /> #{ch.issue.number}
+              </span>
+            )}
           </div>
         )}
         {editing ? (

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { Client, enablePineconeEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
+import { Client, enablePineconeEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, saveOwnXaiKey, startTestServer, stopTestServer } from './helpers.ts'
 import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
 
 let server: Server
@@ -59,12 +59,12 @@ describe('grok bot generation', () => {
 
   it('persists Grok bot implementations and does not label them as fixtures', async () => {
     process.env.XAI_API_KEY = 'test-key'
+    const calls: string[] = []
     mockGrok((body) => {
-      if (body.text?.format?.name === 'approach_plan') {
-        const prompt = JSON.stringify(body)
-        const keys = prompt.includes('exactly 6')
-          ? ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']
-          : ['alpha', 'beta', 'gamma', 'delta', 'epsilon']
+      const name = body.text?.format?.name || 'unknown'
+      calls.push(name)
+      if (name === 'approach_plan') {
+        const keys = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']
         return {
           approaches: keys.map((key) => ({
             key,
@@ -77,6 +77,14 @@ describe('grok bot generation', () => {
           })),
         }
       }
+      if (name === 'sample_code') return { code: 'export function generated() { return true }\n' }
+      if (name === 'sample_review') {
+        return {
+          strengths: ['Clear'],
+          tradeoffs: ['Short'],
+          stats: [{ label: 'Lines', value: '1' }],
+        }
+      }
       return {
         code: 'export function generated() { return true }\n',
         strengths: ['Clear'],
@@ -87,8 +95,9 @@ describe('grok bot generation', () => {
 
     const user = new Client(base)
     await register(user)
+    await saveOwnXaiKey(user)
     const health = await user.get('/api/health')
-    expect(health.data.generation).toBe('grok')
+    expect(health.data.generation).toBe('configured')
 
     const challenge = await user.post('/api/challenges', {
       kind: 'project',
@@ -99,15 +108,23 @@ describe('grok bot generation', () => {
     const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
     const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
     expect(generated.status).toBe(200)
-    expect(generated.data.fixture).toBe(false)
-    expect(generated.data.source).toBe('grok')
-    expect(generated.data.candidates.length).toBeGreaterThanOrEqual(5)
-    expect(generated.data.candidates.length).toBeLessThanOrEqual(6)
-    expect(generated.data.candidates.every((c: { origin: string; code: string }) => c.origin === 'generated' && c.code.includes('generated'))).toBe(true)
+    expect(generated.data.source).toBe('generated')
+    expect(generated.data.candidates.length).toBe(3)
+    expect(generated.data.candidates.every((c: { origin: string; code: string; codeStage: string }) => c.origin === 'generated' && c.codeStage === 'sample' && c.code.includes('generated'))).toBe(true)
+    expect(calls.filter((name) => name === 'approach_plan')).toHaveLength(1)
+    expect(calls.filter((name) => name === 'sample_code')).toHaveLength(generated.data.candidates.length)
+    expect(calls.filter((name) => name === 'sample_review')).toHaveLength(generated.data.candidates.length)
+
+    const liked = generated.data.candidates[0]
+    const afterLike = await user.put(`/api/sessions/${session.data.id}/rounds/0/decisions/${liked.id}`, { decision: 'like' })
+    expect(afterLike.status).toBe(200)
+    const implementations = await user.get(`/api/sessions/${session.data.id}/implementations`)
+    const expanded = implementations.data.implementations.find((c: { id: string }) => c.id === liked.id)
+    expect(expanded.codeStage).toBe('full')
 
     const again = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
     expect(again.data.candidates).toHaveLength(generated.data.candidates.length)
-    expect(again.data.source).toBe('grok')
+    expect(again.data.source).toBe('generated')
   })
 
   it('leaves the round empty when Grok fails', async () => {
@@ -116,6 +133,7 @@ describe('grok bot generation', () => {
 
     const user = new Client(base)
     await register(user)
+    await saveOwnXaiKey(user)
     const challenge = await user.post('/api/challenges', {
       kind: 'project',
       description: 'A tiny countdown timer component',

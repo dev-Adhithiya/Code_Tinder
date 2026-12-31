@@ -1,7 +1,6 @@
 import type { Db } from "../db.ts";
 import { badRequest } from "../errors.ts";
 import { nowIso } from "../ids.ts";
-import { maskApiKey } from "../llm/settings.ts";
 import type { MemoryBackendMode } from "./types.ts";
 
 export interface PineconeSettings {
@@ -146,10 +145,10 @@ export function publicPineconeSettings(): PublicPineconeSettings {
   const active = getActivePineconeSettings();
   return {
     hasApiKey: Boolean(active.apiKey),
-    apiKeyPreview: maskApiKey(active.apiKey),
-    host: active.host || pineconeHost(active),
-    indexName: active.indexName,
-    namespace: active.namespace,
+    apiKeyPreview: null,
+    host: "",
+    indexName: "",
+    namespace: "",
     source: active.source,
     backendMode: memoryBackendMode(),
     configured: pineconeConfigured(),

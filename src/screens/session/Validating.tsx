@@ -16,20 +16,22 @@ export default function Validating({ session }: { session: Session }) {
   const done = round.status === "validated";
   const currentId = pending[0];
   const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (round.status !== "validating") return;
-    const key = `${session.id}:${round.index}`;
+    const key = `${session.id}:${round.index}:${retry}`;
     if (running.has(key)) return;
     running.add(key);
     setError("");
     (async () => {
       try {
         for (const id of pending) {
-          const report = await service.validate(state.candidates[id], session.challenge, (p) =>
+          const result = await service.validate(state.candidates[id], session.challenge, (p) =>
             dispatch({ type: "PROGRESS", candidateId: id, stage: p.stage, log: p.log }),
           );
-          dispatch({ type: "REPORT", sessionId: session.id, roundIndex: round.index, report });
+          dispatch({ type: "UPSERT_CANDIDATE", candidate: result.implementation });
+          dispatch({ type: "REPORT", sessionId: session.id, roundIndex: round.index, report: result.report });
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Sprite validation failed");
@@ -38,7 +40,7 @@ export default function Validating({ session }: { session: Session }) {
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round.status, session.id, round.index]);
+  }, [round.status, session.id, round.index, retry]);
 
   if (!ids.length)
     return (
@@ -80,7 +82,14 @@ export default function Validating({ session }: { session: Session }) {
           Each selected implementation is executed on Sprite and classified as SURVIVED, BROKE, or
           UNCLEAR.
         </p>
-        {error && <p className="mt-2 text-sm font-bold text-pink-deep">{error}</p>}
+        {error && (
+          <div className="mt-2 flex flex-col items-center gap-2">
+            <p className="text-sm font-bold text-pink-deep">{error}</p>
+            <Button size="sm" variant="soft" onClick={() => setRetry((n) => n + 1)}>
+              Retry remaining tests
+            </Button>
+          </div>
+        )}
       </div>
       <div className="space-y-3">
         {ids.map((id) => {

@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS implementations (
   tradeoffs_json TEXT NOT NULL DEFAULT '[]',
   pattern TEXT,
   origin TEXT NOT NULL,
+  code_stage TEXT NOT NULL DEFAULT 'full',
   current_version INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL
 );
@@ -172,6 +173,19 @@ CREATE TABLE IF NOT EXISTS llm_settings (
   model TEXT NOT NULL,
   protocol TEXT NOT NULL,
   api_key TEXT,
+  sample_count TEXT NOT NULL DEFAULT '3',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_llm_settings (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL DEFAULT 'default',
+  provider TEXT NOT NULL DEFAULT 'nvidia-nim',
+  base_url TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  protocol TEXT NOT NULL DEFAULT 'chat_completions',
+  api_key TEXT,
+  sample_count TEXT NOT NULL DEFAULT '3',
   updated_at TEXT NOT NULL
 );
 
@@ -196,6 +210,10 @@ CREATE INDEX IF NOT EXISTS idx_impl_session ON implementations(session_id, round
 CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_events(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_auth_user ON auth_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_exec_val_impl ON execution_validations(implementation_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_decisions_session ON decisions(session_id, round_idx);
+CREATE INDEX IF NOT EXISTS idx_reports_session ON validation_reports(session_id, round_idx);
+CREATE INDEX IF NOT EXISTS idx_auth_expires ON auth_sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_exec_val_user ON execution_validations(user_id, created_at);
 
 CREATE TABLE IF NOT EXISTS taste_memories (
   id TEXT PRIMARY KEY,
@@ -241,6 +259,37 @@ CREATE TABLE IF NOT EXISTS sprite_settings (
   api_key TEXT,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS user_sprite_settings (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  api_key TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS box_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  access_token TEXT,
+  folder_id TEXT NOT NULL DEFAULT '0',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_contexts (
+  session_id TEXT PRIMARY KEY REFERENCES coding_sessions(id) ON DELETE CASCADE,
+  brief TEXT NOT NULL,
+  box_file_id TEXT,
+  box_url TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_messages (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES coding_sessions(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_messages ON session_messages(session_id, created_at);
 
 CREATE TABLE IF NOT EXISTS repo_connections (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

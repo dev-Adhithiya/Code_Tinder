@@ -2,7 +2,7 @@
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@10.34.3 --activate
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
@@ -13,7 +13,7 @@ WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 \
   && rm -rf /var/lib/apt/lists/* \
-  && corepack enable
+  && corepack enable && corepack prepare pnpm@10.34.3 --activate
 ENV NODE_ENV=production
 ENV API_HOST=0.0.0.0
 ENV PORT=8787

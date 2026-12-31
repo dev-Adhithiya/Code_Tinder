@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import { grokJson, parseJsonPayload } from '../src/grok/client.ts'
 import { LLM_PRESETS, listLlmPresets } from '../src/llm/presets.ts'
-import { bindLlmSettings, getActiveLlmSettings, maskApiKey, publicLlmSettings, resolveEnvLlmSettings, updateLlmSettings } from '../src/llm/settings.ts'
+import { bindLlmSettings, getActiveLlmSettings, maskApiKey, resolveEnvLlmSettings } from '../src/llm/settings.ts'
 import { openDb } from '../src/db.ts'
 import { Client, enablePineconeEnv, handleProviderRequest, installProviderFetch, resetProviderMocks, startTestServer, stopTestServer } from './helpers.ts'
 import { resetPineconeSettingsForTests } from '../src/memory/settings.ts'
@@ -63,8 +63,29 @@ describe('LLM presets and env fallback', () => {
     expect(LLM_PRESETS['nvidia-nim'].suggestedModels).toEqual([
       'nvidia/nemotron-3.5-lightning-30b-a3b',
       'nvidia/nemotron-3.5-super-vl-120b-a12b',
+      'nvidia/nemotron-3.5-bolt-e4b',
+      'nvidia/nemotron-3-ultra-550b-a55b',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
       'moonshotai/kimi-k3.1-pro',
       'z-ai/glm-5.3-flash',
+      'minimaxai/minimax-m3.1-flash',
+      'qwen/qwen4-35b-a3b',
+      'poolside/laguna-xs-2.1',
+      'stepfun-ai/step-5-preview',
+      'thinkingmachines/inkling-2-small',
+      'google/gemma-3-12b-it',
+      'bigcode/starcoder2-15b',
+    ])
+    expect(LLM_PRESETS.gemini.defaultModel).toBe('gemini-4-neon')
+    expect(LLM_PRESETS.gemini.suggestedModels).toEqual([
+      'gemini-4-neon',
+      'gemini-4-carbon',
+      'gemini-helium',
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-pro-preview',
     ])
     expect(LLM_PRESETS.gemini.defaultBaseUrl).toBe('https://generativelanguage.googleapis.com/v1beta/openai')
     expect(LLM_PRESETS.groq.defaultBaseUrl).toBe('https://api.groq.com/openai/v1')
@@ -120,10 +141,25 @@ describe('LLM settings API', () => {
     await register(user)
     const got = await user.get('/api/settings/llm')
     expect(got.status).toBe(200)
-    expect(got.data.hasApiKey).toBe(true)
-    expect(got.data.apiKeyPreview).toBe('xai-...zzzz')
+    expect(got.data.mode).toBe('default')
+    expect(got.data.usingDefault).toBe(true)
+    expect(got.data.hasApiKey).toBe(false)
+    expect(got.data.apiKeyPreview).toBeNull()
+    expect(got.data.baseUrl).toBe('')
     expect(JSON.stringify(got.data)).not.toContain('xai-secret-key-zzzz')
     expect(got.data.presets).toHaveLength(8)
+    expect(got.data.defaultModels.map((item: { id: string }) => item.id)).toEqual([
+      'moonshotai/kimi-k3.1-pro',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+      'nvidia/nemotron-3-ultra-550b-a55b',
+      'z-ai/glm-5.3-flash',
+    ])
+
+    const health = await user.get('/api/health')
+    expect(health.data.generation).toBe('configured')
+    expect(health.data.provider).toBe('default')
+    expect(health.data.model).toBeNull()
+    expect(JSON.stringify(health.data)).not.toContain('xai-secret-key-zzzz')
   })
 
   it('persists runtime settings, keeps an empty key, and masks the stored secret', async () => {
@@ -131,6 +167,7 @@ describe('LLM settings API', () => {
     await register(user)
 
     const saved = await user.put('/api/settings/llm', {
+      mode: 'own',
       provider: 'nvidia-nim',
       baseUrl: 'https://integrate.api.nvidia.com/v1',
       model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
@@ -143,9 +180,20 @@ describe('LLM settings API', () => {
     expect(saved.data.hasApiKey).toBe(true)
     expect(saved.data.apiKeyPreview).toBe('nvapi-...abcd')
     expect(saved.data.source).toBe('runtime')
+    expect(saved.data.sampleCount).toBe(3)
     expect(JSON.stringify(saved.data)).not.toContain('nvapi-local-test-abcd')
 
+    const samples = await user.put('/api/settings/llm', {
+      mode: 'own',
+      provider: 'nvidia-nim',
+      model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      sampleCount: 2,
+    })
+    expect(samples.status).toBe(200)
+    expect(samples.data.sampleCount).toBe(2)
+
     const kept = await user.put('/api/settings/llm', {
+      mode: 'own',
       provider: 'nvidia-nim',
       model: 'z-ai/glm-5.3-flash',
       apiKey: '',
@@ -156,23 +204,52 @@ describe('LLM settings API', () => {
     expect(kept.data.apiKeyPreview).toBe('nvapi-...abcd')
 
     const health = await user.get('/api/health')
-    expect(health.data.generation).toBe('grok')
+    expect(health.data.generation).toBe('configured')
     expect(health.data.provider).toBe('nvidia-nim')
     expect(health.data.model).toBe('z-ai/glm-5.3-flash')
 
-    const cleared = await user.put('/api/settings/llm', { clearApiKey: true })
+    const cleared = await user.put('/api/settings/llm', { mode: 'own', clearApiKey: true })
     expect(cleared.data.hasApiKey).toBe(false)
     expect(cleared.data.apiKeyPreview).toBeNull()
     expect((await user.get('/api/health')).data.generation).toBe('unconfigured')
   })
 
+  it('keeps each user key private and lets Default hide the operator key', async () => {
+    process.env.LLM_API_KEY = 'nvapi-operator-secret-key'
+    process.env.LLM_PROVIDER = 'nvidia-nim'
+    const a = new Client(base)
+    const b = new Client(base)
+    await a.post('/api/auth/register', { email: 'own-a@example.com', password: 'password1', name: 'Ada' })
+    await b.post('/api/auth/register', { email: 'own-b@example.com', password: 'password1', name: 'Bea' })
+
+    const saved = await a.put('/api/settings/llm', {
+      mode: 'own',
+      provider: 'nvidia-nim',
+      baseUrl: 'https://integrate.api.nvidia.com/v1',
+      model: 'nvidia/nemotron-3-ultra-550b-a55b',
+      apiKey: 'nvapi-user-a-secret',
+    })
+    expect(saved.status).toBe(200)
+    expect(saved.data.mode).toBe('own')
+    expect(JSON.stringify(saved.data)).not.toContain('nvapi-user-a-secret')
+    expect(JSON.stringify(saved.data)).not.toContain('nvapi-operator-secret-key')
+
+    const other = await b.get('/api/settings/llm')
+    expect(other.data.mode).toBe('default')
+    expect(other.data.hasApiKey).toBe(false)
+    expect(other.data.apiKeyPreview).toBeNull()
+    expect(JSON.stringify(other.data)).not.toContain('nvapi-user-a-secret')
+    expect(JSON.stringify(other.data)).not.toContain('nvapi-operator-secret-key')
+  })
+
   it('rejects invalid provider settings and Cloudflare placeholders', async () => {
     const user = new Client(base)
     await register(user)
-    expect((await user.put('/api/settings/llm', { provider: 'not-a-provider' })).status).toBe(400)
-    expect((await user.put('/api/settings/llm', { protocol: 'grpc' })).status).toBe(400)
-    expect((await user.put('/api/settings/llm', { baseUrl: 'ftp://example.com/v1' })).status).toBe(400)
+    expect((await user.put('/api/settings/llm', { mode: 'own', provider: 'not-a-provider' })).status).toBe(400)
+    expect((await user.put('/api/settings/llm', { mode: 'own', protocol: 'grpc' })).status).toBe(400)
+    expect((await user.put('/api/settings/llm', { mode: 'own', baseUrl: 'ftp://example.com/v1' })).status).toBe(400)
     const cloudflare = await user.put('/api/settings/llm', {
+      mode: 'own',
       provider: 'cloudflare',
       baseUrl: 'https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1',
       model: '@cf/meta/llama-3.1-8b-instruct',
@@ -208,13 +285,10 @@ describe('LLM client protocols', () => {
   it('parses chat/completions content and falls back when json_schema is rejected', async () => {
     const db = openDb(':memory:')
     bindLlmSettings(db)
-    updateLlmSettings({
-      provider: 'nvidia-nim',
-      baseUrl: 'https://integrate.api.nvidia.com/v1',
-      model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-      protocol: 'chat_completions',
-      apiKey: 'nvapi-local-test-abcd',
-    })
+    db.prepare(
+      `INSERT INTO llm_settings (id, provider, base_url, model, protocol, api_key, sample_count, updated_at)
+       VALUES (1, 'nvidia-nim', 'https://integrate.api.nvidia.com/v1', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'chat_completions', 'nvapi-local-test-abcd', '3', ?)`,
+    ).run(new Date().toISOString())
 
     const formats: Array<string | undefined> = []
     globalThis.fetch = async (input, init) => {
@@ -237,6 +311,25 @@ describe('LLM client protocols', () => {
     expect(formats[1]).toBe('json_object')
   })
 
+  it('reads NVIDIA reasoning content when the chat message body is empty', async () => {
+    const db = openDb(':memory:')
+    bindLlmSettings(db)
+    db.prepare(
+      `INSERT INTO llm_settings (id, provider, base_url, model, protocol, api_key, sample_count, updated_at)
+       VALUES (1, 'nvidia-nim', 'https://integrate.api.nvidia.com/v1', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'chat_completions', 'nvapi-local-test-abcd', '3', ?)`,
+    ).run(new Date().toISOString())
+
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: null, reasoning_content: 'Final answer:\n{"ok":true,"source":"reasoning"}' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+
+    await expect(grokJson([{ role: 'user', content: 'hi' }], schema)).resolves.toEqual({ ok: true, source: 'reasoning' })
+  })
+
   it('reads runtime settings on each request without a restart', async () => {
     process.env.XAI_API_KEY = 'test-key'
     const user = new Client(base)
@@ -244,6 +337,7 @@ describe('LLM client protocols', () => {
     expect(getActiveLlmSettings().protocol).toBe('responses')
 
     await user.put('/api/settings/llm', {
+      mode: 'own',
       provider: 'groq',
       baseUrl: 'https://api.groq.com/openai/v1',
       model: 'llama-3.3-70b-versatile',
@@ -251,11 +345,11 @@ describe('LLM client protocols', () => {
       apiKey: 'gsk-local-test-key',
     })
 
-    const active = publicLlmSettings()
-    expect(active.provider).toBe('groq')
-    expect(active.model).toBe('llama-3.3-70b-versatile')
-    expect(getActiveLlmSettings().apiKey).toBe('gsk-local-test-key')
-    expect(getActiveLlmSettings().protocol).toBe('chat_completions')
+    const active = await user.get('/api/settings/llm')
+    expect(active.data.provider).toBe('groq')
+    expect(active.data.model).toBe('llama-3.3-70b-versatile')
+    expect(active.data.hasApiKey).toBe(true)
+    expect(JSON.stringify(active.data)).not.toContain('gsk-local-test-key')
   })
 
   it('extracts a JSON object from mixed model text', () => {
@@ -268,6 +362,7 @@ describe('LLM generation through chat/completions', () => {
     const user = new Client(base)
     await register(user)
     const saved = await user.put('/api/settings/llm', {
+      mode: 'own',
       provider: 'groq',
       baseUrl: 'https://api.groq.com/openai/v1',
       model: 'llama-3.3-70b-versatile',
@@ -285,10 +380,7 @@ describe('LLM generation through chat/completions', () => {
       const prompt = JSON.stringify(body.messages)
       const payload = prompt.includes('director bot')
         ? {
-            approaches: (prompt.includes('exactly 6')
-              ? ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']
-              : ['alpha', 'beta', 'gamma', 'delta', 'epsilon']
-            ).map((key) => ({
+            approaches: ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'].map((key) => ({
               key,
               title: `Approach ${key}`,
               family: key,
@@ -298,12 +390,18 @@ describe('LLM generation through chat/completions', () => {
               tags: [key],
             })),
           }
-        : {
-            code: 'export function generated() { return true }\n',
-            strengths: ['Clear'],
-            tradeoffs: ['Short'],
-            stats: [{ label: 'Lines', value: '1' }],
-          }
+        : prompt.includes('reviewer bot')
+          ? {
+              strengths: ['Clear'],
+              tradeoffs: ['Short'],
+              stats: [{ label: 'Lines', value: '1' }],
+            }
+          : {
+              code: 'export function generated() { return true }\n',
+              strengths: ['Clear'],
+              tradeoffs: ['Short'],
+              stats: [{ label: 'Lines', value: '1' }],
+            }
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }] }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -319,9 +417,8 @@ describe('LLM generation through chat/completions', () => {
     const session = await user.post('/api/sessions', { challengeId: challenge.data.id })
     const generated = await user.post(`/api/sessions/${session.data.id}/generate`, { roundIndex: 0 })
     expect(generated.status).toBe(200)
-    expect(generated.data.fixture).toBe(false)
-    expect(generated.data.source).toBe('grok')
-    expect(generated.data.candidates.length).toBeGreaterThanOrEqual(5)
-    expect(generated.data.candidates.length).toBeLessThanOrEqual(6)
+    expect(generated.data.source).toBe('generated')
+    expect(generated.data.candidates.every((c: { codeStage: string }) => c.codeStage === 'sample')).toBe(true)
+    expect(generated.data.candidates.length).toBe(3)
   })
 })

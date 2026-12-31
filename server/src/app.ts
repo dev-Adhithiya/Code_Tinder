@@ -7,14 +7,17 @@ import { errorBody, json, readBody, requireJsonContentType, Router } from './htt
 import { bindLlmSettings } from './llm/settings.ts'
 import { bindPineconeSettings } from './memory/settings.ts'
 import { bindSpriteSettings } from './execution/settings.ts'
+import { bindBoxSettings } from './box/settings.ts'
 import { bindRepoConnections } from './repos/store.ts'
 import { registerRoutes } from './routes.ts'
 import { applySecurityHeaders } from './security.ts'
+import { runWithUser } from './request-user.ts'
 
 export function createApp(db: Db) {
   bindLlmSettings(db)
   bindPineconeSettings(db)
   bindSpriteSettings(db)
+  bindBoxSettings(db)
   bindRepoConnections(db)
   const domain = new Domain(db)
   const router = new Router()
@@ -42,8 +45,12 @@ export function createApp(db: Db) {
       }
       if (req.method !== 'GET' && req.method !== 'DELETE') requireJsonContentType(req)
       const body = req.method === 'GET' || req.method === 'DELETE' ? null : await readBody(req)
-      const result = await matched.route.handler({ req, res, url, params: matched.params, body, userId })
-      if (!res.headersSent) json(res, 200, result ?? { ok: true })
+      const run = async () => {
+        const result = await matched.route.handler({ req, res, url, params: matched.params, body, userId })
+        if (!res.headersSent) json(res, 200, result ?? { ok: true })
+      }
+      if (userId) await runWithUser(userId, run)
+      else await run()
     } catch (err) {
       const { status, body } = errorBody(err)
       if (!res.headersSent) json(res, status, body)

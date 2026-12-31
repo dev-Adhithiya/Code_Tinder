@@ -160,10 +160,10 @@ export default function IssueDetail({
         {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <Button size="lg" icon="sparkle" disabled={!issue || busy} onClick={start}>
-            {busy ? "Saving…" : "Generate fixes"}
+            {busy ? "Saving…" : "Review context"}
           </Button>
           <GenerationTag
-            grok="Grok bots will write the fixes"
+            ready="The configured LLM will write short fix samples"
             missing="Add an LLM API key before generating fixes"
           />
         </div>

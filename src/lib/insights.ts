@@ -123,3 +123,12 @@ export function rankSurvivors(list: Entry[]) {
     .filter((e) => e.outcome === 'SURVIVED')
     .sort((a, b) => decisionRank[a.decision ?? 'skip'] - decisionRank[b.decision ?? 'skip'] || b.roundIndex - a.roundIndex)
 }
+
+/** Options the user can still ship after an honest UNCLEAR Sprite result, without treating them as passed. */
+export function rankShippable(list: Entry[]) {
+  const survivors = rankSurvivors(list)
+  const unclear = list
+    .filter((e) => e.outcome === 'UNCLEAR' && (e.decision === 'like' || e.decision === 'save'))
+    .sort((a, b) => decisionRank[a.decision ?? 'skip'] - decisionRank[b.decision ?? 'skip'] || b.roundIndex - a.roundIndex)
+  return [...survivors, ...unclear]
+}

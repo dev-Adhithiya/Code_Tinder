@@ -94,6 +94,30 @@ async function providerFetch(url: string, init: RequestInit, label: string) {
   return data
 }
 
+async function providerText(url: string, init: RequestInit, label: string) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 15000)
+  try {
+    const res = await fetch(url, { ...init, redirect: 'error', signal: controller.signal })
+    const text = await res.text()
+    if (!res.ok) {
+      let data: unknown = null
+      try {
+        data = text ? JSON.parse(text) : null
+      } catch {
+        data = { message: text.slice(0, 240) }
+      }
+      throw providerError(res.status, `${label}: ${providerDetail(data, label)}`)
+    }
+    return text
+  } catch (err) {
+    if (err instanceof HttpError) throw err
+    throw new HttpError(502, 'PROVIDER_ERROR', `${label} could not be reached`)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function providerFetchOrNull(url: string, init: RequestInit, label: string) {
   try {
     return await providerFetch(url, init, label)
@@ -540,6 +564,12 @@ export async function listRepos(provider: RepoProvider, token: string): Promise<
   return listBitbucketRepos(token)
 }
 
+export function safeRepoPath(path: string) {
+  const cleaned = path.replace(/\\/g, '/').replace(/^\/+/, '')
+  if (!cleaned || cleaned.includes('..') || /[?#]/.test(cleaned)) throw badRequest('File path is invalid')
+  return cleaned
+}
+
 export async function pushFile(input: {
   provider: RepoProvider
   fullName: string
@@ -551,9 +581,11 @@ export async function pushFile(input: {
   startBranch?: string
 }): Promise<PushResult> {
   const ref = parseRepoRef(input.provider, input.fullName)
+  const path = safeRepoPath(input.path)
+  const githubPath = path.split('/').map(encodeURIComponent).join('/')
   if (input.provider === 'github') {
     const contentsUrl = (branch: string) =>
-      `https://api.github.com/repos/${ref.owner}/${ref.name}/contents/${input.path}?ref=${encodeURIComponent(branch)}`
+      `https://api.github.com/repos/${ref.owner}/${ref.name}/contents/${githubPath}?ref=${encodeURIComponent(branch)}`
     const existing = await providerFetchOrNull(contentsUrl(input.branch), { headers: githubHeaders(input.token) }, 'GitHub')
     let sha = existing && typeof existing === 'object' ? (existing as { sha?: string }).sha : undefined
     if (!existing && input.startBranch && input.branch !== input.startBranch) {
@@ -575,7 +607,7 @@ export async function pushFile(input: {
       const onBranch = await providerFetchOrNull(contentsUrl(input.branch), { headers: githubHeaders(input.token) }, 'GitHub')
       if (onBranch && typeof onBranch === 'object') sha = (onBranch as { sha?: string }).sha
     }
-    const saved = (await providerFetch(`https://api.github.com/repos/${ref.owner}/${ref.name}/contents/${input.path}`, {
+    const saved = (await providerFetch(`https://api.github.com/repos/${ref.owner}/${ref.name}/contents/${githubPath}`, {
       method: 'PUT',
       headers: { ...githubHeaders(input.token), 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -589,8 +621,8 @@ export async function pushFile(input: {
       provider: input.provider,
       fullName: ref.fullName,
       branch: input.branch,
-      path: input.path,
-      url: String(saved.content?.html_url || `https://github.com/${ref.fullName}/blob/${input.branch}/${input.path}`),
+      path,
+      url: String(saved.content?.html_url || `https://github.com/${ref.fullName}/blob/${input.branch}/${path}`),
     }
   }
   if (input.provider === 'gitlab') {
@@ -598,7 +630,7 @@ export async function pushFile(input: {
     const branch = input.branch
     let action: 'create' | 'update' = 'create'
     try {
-      await providerFetch(`https://gitlab.com/api/v4/projects/${project}/repository/files/${encodeURIComponent(input.path)}?ref=${encodeURIComponent(branch)}`, { headers: gitlabHeaders(input.token) }, 'GitLab')
+      await providerFetch(`https://gitlab.com/api/v4/projects/${project}/repository/files/${encodeURIComponent(path)}?ref=${encodeURIComponent(branch)}`, { headers: gitlabHeaders(input.token) }, 'GitLab')
       action = 'update'
     } catch (err) {
       if (!(err instanceof HttpError) || err.status !== 404) throw err
@@ -610,22 +642,22 @@ export async function pushFile(input: {
         branch,
         start_branch: input.startBranch && input.startBranch !== branch ? input.startBranch : undefined,
         commit_message: input.message,
-        actions: [{ action, file_path: input.path, content: input.content }],
+        actions: [{ action, file_path: path, content: input.content }],
       }),
     }, 'GitLab')
     return {
       provider: input.provider,
       fullName: ref.fullName,
       branch,
-      path: input.path,
-      url: `https://gitlab.com/${ref.fullName}/-/blob/${branch}/${input.path}`,
+      path,
+      url: `https://gitlab.com/${ref.fullName}/-/blob/${branch}/${path}`,
     }
   }
   const form = new URLSearchParams()
   form.set('message', input.message)
   form.set('branch', input.branch)
   if (input.startBranch && input.startBranch !== input.branch) form.set('parents', input.startBranch)
-  form.set(input.path, input.content)
+  form.set(path, input.content)
   await providerFetch(`https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/src`, {
     method: 'POST',
     headers: { ...bitbucketHeaders(input.token), 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -635,20 +667,30 @@ export async function pushFile(input: {
     provider: input.provider,
     fullName: ref.fullName,
     branch: input.branch,
-    path: input.path,
-    url: `https://bitbucket.org/${ref.fullName}/src/${input.branch}/${input.path}`,
+    path,
+    url: `https://bitbucket.org/${ref.fullName}/src/${input.branch}/${path}`,
   }
 }
 
-export async function createGithubRepo(token: string, name: string) {
+export function repoSlug(name: string) {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+  return slug || 'code-tinder-project'
+}
+
+export async function createGithubRepo(token: string, name: string, description = 'Created from Code Tinder') {
   const data = (await providerFetch('https://api.github.com/user/repos', {
     method: 'POST',
     headers: { ...githubHeaders(token), 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      name,
+      name: repoSlug(name),
       private: true,
       auto_init: true,
-      description: 'Code Tinder connection test repository',
+      description,
     }),
   }, 'GitHub')) as { full_name?: string; html_url?: string; default_branch?: string; owner?: { login?: string } }
   return {
@@ -656,6 +698,51 @@ export async function createGithubRepo(token: string, name: string) {
     url: String(data.html_url),
     defaultBranch: String(data.default_branch || 'main'),
     account: String(data.owner?.login || ''),
+  }
+}
+
+async function bitbucketWorkspace(token: string, account: string) {
+  const data = (await providerFetch('https://api.bitbucket.org/2.0/workspaces?role=member&pagelen=50', {
+    headers: bitbucketHeaders(token),
+  }, 'Bitbucket')) as { values?: Array<{ slug?: string }> }
+  const slug = data.values?.find((item) => item.slug)?.slug
+  return String(slug || account || '')
+}
+
+export async function createRemoteRepo(provider: RepoProvider, token: string, name: string, account = '') {
+  const slug = repoSlug(name)
+  if (provider === 'github') return createGithubRepo(token, slug)
+  if (provider === 'gitlab') {
+    const data = (await providerFetch('https://gitlab.com/api/v4/projects', {
+      method: 'POST',
+      headers: { ...gitlabHeaders(token), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: slug,
+        path: slug,
+        visibility: 'private',
+        initialize_with_readme: true,
+        description: 'Created from Code Tinder',
+      }),
+    }, 'GitLab')) as { path_with_namespace?: string; web_url?: string; default_branch?: string; namespace?: { path?: string } }
+    return {
+      fullName: String(data.path_with_namespace),
+      url: String(data.web_url),
+      defaultBranch: String(data.default_branch || 'main'),
+      account: String(data.namespace?.path || account),
+    }
+  }
+  const workspace = await bitbucketWorkspace(token, account)
+  if (!workspace) throw badRequest('Bitbucket workspace is missing')
+  const data = (await providerFetch(`https://api.bitbucket.org/2.0/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(slug)}`, {
+    method: 'POST',
+    headers: { ...bitbucketHeaders(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scm: 'git', is_private: true, description: 'Created from Code Tinder' }),
+  }, 'Bitbucket')) as { full_name?: string; links?: { html?: { href?: string } }; mainbranch?: { name?: string } }
+  return {
+    fullName: String(data.full_name || `${workspace}/${slug}`),
+    url: String(data.links?.html?.href || `https://bitbucket.org/${workspace}/${slug}`),
+    defaultBranch: String(data.mainbranch?.name || 'main'),
+    account: workspace,
   }
 }
 
@@ -677,6 +764,161 @@ export async function githubViewer(token: string) {
   const data = (await providerFetch('https://api.github.com/user', { headers: githubHeaders(token) }, 'GitHub')) as { login?: string }
   if (!data.login) throw unauthorized('GitHub token did not identify an account')
   return data.login
+}
+
+const SOURCE_FILE = /\.(js|mjs|cjs|ts|tsx|jsx|py|go|java|rs|json|md|css|html|txt)$/i
+const SKIP_PATH = /(^|\/)(node_modules|dist|build|\.git|vendor|coverage)(\/|$)/
+
+export interface RepoFile {
+  path: string
+  type: 'file' | 'dir'
+}
+
+function keepRepoPath(path: string) {
+  return Boolean(path) && !SKIP_PATH.test(path) && (path.endsWith('/') || SOURCE_FILE.test(path) || !path.includes('.'))
+}
+
+export async function listRepoFiles(provider: RepoProvider, fullName: string, token: string | null | undefined, branch: string): Promise<RepoFile[]> {
+  const ref = parseRepoRef(provider, fullName)
+  if (provider === 'github') {
+    const data = (await providerFetch(
+      `https://api.github.com/repos/${ref.owner}/${ref.name}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+      { headers: githubHeaders(token) },
+      'GitHub',
+    )) as { tree?: Array<{ path?: string; type?: string }> }
+    return (data.tree || [])
+      .filter((item) => item.type === 'blob' && item.path && keepRepoPath(item.path) && SOURCE_FILE.test(item.path))
+      .slice(0, 200)
+      .map((item) => ({ path: String(item.path), type: 'file' as const }))
+  }
+  if (provider === 'gitlab') {
+    const project = encodeURIComponent(ref.fullName)
+    const files: RepoFile[] = []
+    for (let page = 1; page <= 5 && files.length < 200; page += 1) {
+      const data = (await providerFetch(
+        `https://gitlab.com/api/v4/projects/${project}/repository/tree?ref=${encodeURIComponent(branch)}&recursive=true&per_page=100&page=${page}`,
+        { headers: gitlabHeaders(token) },
+        'GitLab',
+      )) as Array<{ path?: string; type?: string }>
+      if (!Array.isArray(data) || !data.length) break
+      for (const item of data) {
+        if (item.type === 'blob' && item.path && SOURCE_FILE.test(item.path) && keepRepoPath(item.path)) {
+          files.push({ path: item.path, type: 'file' })
+        }
+      }
+      if (data.length < 100) break
+    }
+    return files.slice(0, 200)
+  }
+  const files: RepoFile[] = []
+  const queue = ['']
+  while (queue.length && files.length < 200) {
+    const dir = queue.shift() || ''
+    const url = dir
+      ? `https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/src/${encodeURIComponent(branch)}/${dir}?pagelen=100`
+      : `https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/src/${encodeURIComponent(branch)}/?pagelen=100`
+    const data = (await providerFetch(url, { headers: bitbucketHeaders(token) }, 'Bitbucket')) as {
+      values?: Array<{ path?: string; type?: string }>
+    }
+    for (const item of data.values || []) {
+      const path = String(item.path || '')
+      if (!keepRepoPath(path)) continue
+      if (item.type === 'commit_directory') queue.push(path)
+      else if (SOURCE_FILE.test(path)) files.push({ path, type: 'file' })
+    }
+  }
+  return files.slice(0, 200)
+}
+
+export async function readRepoFile(provider: RepoProvider, fullName: string, token: string | null | undefined, branch: string, path: string) {
+  const cleaned = safeRepoPath(path)
+  const ref = parseRepoRef(provider, fullName)
+  if (provider === 'github') {
+    const data = (await providerFetch(
+      `https://api.github.com/repos/${ref.owner}/${ref.name}/contents/${cleaned.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(branch)}`,
+      { headers: githubHeaders(token) },
+      'GitHub',
+    )) as { type?: string; encoding?: string; content?: string }
+    if (data.type && data.type !== 'file') throw badRequest('That path is not a file')
+    const raw = data.encoding === 'base64' ? Buffer.from(String(data.content || '').replace(/\n/g, ''), 'base64').toString('utf8') : String(data.content || '')
+    return raw.slice(0, 200_000)
+  }
+  if (provider === 'gitlab') {
+    const project = encodeURIComponent(ref.fullName)
+    const data = await providerText(
+      `https://gitlab.com/api/v4/projects/${project}/repository/files/${encodeURIComponent(cleaned)}/raw?ref=${encodeURIComponent(branch)}`,
+      { headers: gitlabHeaders(token) },
+      'GitLab',
+    )
+    return data.slice(0, 200_000)
+  }
+  const data = await providerText(
+    `https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/src/${encodeURIComponent(branch)}/${cleaned}`,
+    { headers: bitbucketHeaders(token) },
+    'Bitbucket',
+  )
+  return data.slice(0, 200_000)
+}
+
+export async function openChangeRequest(input: {
+  provider: RepoProvider
+  fullName: string
+  token: string
+  title: string
+  body: string
+  head: string
+  base: string
+}) {
+  const ref = parseRepoRef(input.provider, input.fullName)
+  if (input.provider === 'github') {
+    try {
+      const created = (await providerFetch(`https://api.github.com/repos/${ref.owner}/${ref.name}/pulls`, {
+        method: 'POST',
+        headers: { ...githubHeaders(input.token), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: input.title, body: input.body, head: input.head, base: input.base }),
+      }, 'GitHub')) as { html_url?: string; number?: number }
+      if (!created.html_url) throw new HttpError(502, 'PROVIDER_ERROR', 'GitHub did not return a pull request URL')
+      return { url: created.html_url, number: Number(created.number || 0), kind: 'pr' as const }
+    } catch (err) {
+      if (!(err instanceof HttpError) || err.status !== 422) throw err
+      const existing = (await providerFetch(
+        `https://api.github.com/repos/${ref.owner}/${ref.name}/pulls?head=${encodeURIComponent(`${ref.owner}:${input.head}`)}&state=open`,
+        { headers: githubHeaders(input.token) },
+        'GitHub',
+      )) as Array<{ html_url?: string; number?: number }>
+      const found = Array.isArray(existing) ? existing[0] : null
+      if (!found?.html_url) throw err
+      return { url: found.html_url, number: Number(found.number || 0), kind: 'pr' as const }
+    }
+  }
+  if (input.provider === 'gitlab') {
+    const project = encodeURIComponent(ref.fullName)
+    const created = (await providerFetch(`https://gitlab.com/api/v4/projects/${project}/merge_requests`, {
+      method: 'POST',
+      headers: { ...gitlabHeaders(input.token), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source_branch: input.head,
+        target_branch: input.base,
+        title: input.title,
+        description: input.body,
+      }),
+    }, 'GitLab')) as { web_url?: string; iid?: number }
+    if (!created.web_url) throw new HttpError(502, 'PROVIDER_ERROR', 'GitLab did not return a merge request URL')
+    return { url: created.web_url, number: Number(created.iid || 0), kind: 'mr' as const }
+  }
+  const created = (await providerFetch(`https://api.bitbucket.org/2.0/repositories/${ref.owner}/${ref.name}/pullrequests`, {
+    method: 'POST',
+    headers: { ...bitbucketHeaders(input.token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: input.title,
+      description: input.body,
+      source: { branch: { name: input.head } },
+      destination: { branch: { name: input.base } },
+    }),
+  }, 'Bitbucket')) as { links?: { html?: { href?: string } }; id?: number }
+  const url = created.links?.html?.href
+  if (!url) throw new HttpError(502, 'PROVIDER_ERROR', 'Bitbucket did not return a pull request URL')
+  return { url, number: Number(created.id || 0), kind: 'pr' as const }
 }
 
 export async function identifyAccount(provider: RepoProvider, token: string) {

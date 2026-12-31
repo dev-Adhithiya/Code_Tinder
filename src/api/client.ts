@@ -29,11 +29,20 @@ export const api = {
       status?: 'ready' | 'degraded'
       db?: 'ok' | 'error'
       phase: number
-      generation: 'grok' | 'unconfigured'
+      generation: 'configured' | 'unconfigured'
       provider: string | null
+      providerName: string | null
       model: string | null
+      llm?: {
+        mode: 'configured' | 'unconfigured'
+        usingDefault?: boolean
+        provider: string | null
+        providerName: string | null
+        model: string | null
+      }
       execution: 'sprite-remote' | 'unconfigured'
       memory: 'pinecone' | 'unconfigured'
+      box: 'configured' | 'unconfigured'
     }>('/api/health'),
   llmSettings: () => request<LlmSettingsView>('/api/settings/llm'),
   saveLlmSettings: (body: LlmSettingsUpdate) => request<LlmSettingsView>('/api/settings/llm', { method: 'PUT', body: JSON.stringify(body) }),
@@ -48,14 +57,21 @@ export const api = {
   updateMe: (body: Partial<Preferences> & { name?: string }) =>
     request<{ user: AuthUser; preferences: Preferences }>('/api/me', { method: 'PATCH', body: JSON.stringify(body) }),
   reset: () => request<Bootstrap>('/api/me/reset', { method: 'POST', body: '{}' }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    request<{ ok: boolean }>('/api/me/password', { method: 'POST', body: JSON.stringify(body) }),
+  deleteAccount: (password: string) =>
+    request<{ ok: boolean }>('/api/me/delete', { method: 'POST', body: JSON.stringify({ password }) }),
   createChallenge: (body: unknown) => request<{ id: string }>('/api/challenges', { method: 'POST', body: JSON.stringify(body) }),
   updateChallenge: (id: string, body: unknown) => request(`/api/challenges/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   createSession: (challengeId: string) => request<import('../lib/types').Session>('/api/sessions', { method: 'POST', body: JSON.stringify({ challengeId }) }),
   getSession: (id: string) => request<import('../lib/types').Session>(`/api/sessions/${id}`),
   patchSession: (id: string, body: unknown) => request<import('../lib/types').Session>(`/api/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   improve: (id: string, prompt: string) => request<import('../lib/types').Session>(`/api/sessions/${id}/improve`, { method: 'POST', body: JSON.stringify({ prompt }) }),
+  sessionContext: (id: string) => request<import('../lib/types').Session>(`/api/sessions/${id}/context`, { method: 'POST', body: '{}' }),
+  sessionChat: (id: string, content: string) =>
+    request<import('../lib/types').Session>(`/api/sessions/${id}/chat`, { method: 'POST', body: JSON.stringify({ content }) }),
   generate: (id: string, roundIndex: number) =>
-    request<{ candidates: import('../lib/types').Candidate[]; fixture: boolean; source: 'grok' | 'submitted' }>(`/api/sessions/${id}/generate`, {
+    request<{ candidates: import('../lib/types').Candidate[]; source: 'generated' | 'submitted' }>(`/api/sessions/${id}/generate`, {
       method: 'POST',
       body: JSON.stringify({ roundIndex }),
     }),
@@ -66,8 +82,6 @@ export const api = {
     }),
   startValidation: (sessionId: string, round: number, ids: string[]) =>
     request(`/api/sessions/${sessionId}/rounds/${round}/validate`, { method: 'POST', body: JSON.stringify({ ids }) }),
-  validate: (implementationId: string) =>
-    request<import('../lib/types').ValidationReport>(`/api/implementations/${implementationId}/validate`, { method: 'POST', body: '{}' }),
   executeValidation: (implementationId: string) =>
     request<{ validation: import('../lib/types').ExecutionValidation; implementation: import('../lib/types').Candidate; report: import('../lib/types').ValidationReport }>(
       `/api/implementations/${implementationId}/validations`,
@@ -90,8 +104,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ version }),
     }),
-  ship: (sessionId: string, candidateId: string, shipment: unknown, provider?: string) =>
-    request<import('../lib/types').Session>(`/api/sessions/${sessionId}/ship`, { method: 'POST', body: JSON.stringify({ candidateId, shipment, provider }) }),
+  ship: (
+    sessionId: string,
+    candidateId: string,
+    shipment: unknown,
+    provider?: string,
+    extras?: { createNew?: boolean; repo?: string; repoName?: string },
+  ) =>
+    request<import('../lib/types').Session>(`/api/sessions/${sessionId}/ship`, {
+      method: 'POST',
+      body: JSON.stringify({ candidateId, shipment, provider, ...extras }),
+    }),
   repos: () => request<{ connections: Array<RepoConnectionView | null> }>('/api/repos'),
   repo: (provider: string) => request<{ connection: RepoConnectionView | null }>(`/api/repos/${provider}`),
   saveRepoToken: (provider: string, body: { token?: string; clearToken?: boolean }) =>
@@ -108,6 +131,8 @@ export const api = {
   lookupRepo: (provider: string, repo: string) =>
     request<{ repo: ConnectedRepoView }>(`/api/repos/${provider}/lookup`, { method: 'POST', body: JSON.stringify({ repo }) }),
   listRepos: (provider: string) => request<{ repos: ConnectedRepoView[] }>(`/api/repos/${provider}/list`),
+  repoFiles: (provider: string, repo?: string) =>
+    request<{ repo: ConnectedRepoView; files: RepoFileView[] }>(`/api/repos/${provider}/files${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`),
   repoIssues: (provider: string, repo?: string) =>
     request<{ repo: ConnectedRepoView; connection: RepoConnectionView | null; issues: RepoIssueView[] }>(`/api/repos/${provider}/issues${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`),
   repoIssue: (provider: string, repo: string, number: number) =>
@@ -123,11 +148,14 @@ export const api = {
     }),
   achievements: (achievements: Record<string, string>) =>
     request('/api/achievements', { method: 'PUT', body: JSON.stringify({ achievements }) }),
-  pineconeSettings: () => request<PineconeSettingsView>('/api/settings/pinecone'),
-  savePineconeSettings: (body: PineconeSettingsUpdate) => request<PineconeSettingsView>('/api/settings/pinecone', { method: 'PUT', body: JSON.stringify(body) }),
   spriteSettings: () => request<SpriteSettingsView>('/api/settings/sprite'),
   saveSpriteSettings: (body: SpriteSettingsUpdate) => request<SpriteSettingsView>('/api/settings/sprite', { method: 'PUT', body: JSON.stringify(body) }),
   testSpriteSettings: () => request<SpriteTestResult>('/api/settings/sprite/test', { method: 'POST', body: '{}' }),
+  boxSettings: () => request<BoxSettingsView>('/api/settings/box'),
+  saveBoxSettings: (body: BoxSettingsUpdate) => request<BoxSettingsView>('/api/settings/box', { method: 'PUT', body: JSON.stringify(body) }),
+  testBoxSettings: () => request<BoxTestResult>('/api/settings/box/test', { method: 'POST', body: '{}' }),
+  storeInBox: (implementationId: string) =>
+    request<{ file: { id: string; name: string; url: string } }>('/api/box/files', { method: 'POST', body: JSON.stringify({ implementationId }) }),
   memoryProfile: () => request<import('../lib/types').TasteProfile>('/api/memory/profile'),
   memoryEntries: () => request<{ entries: import('../lib/types').TasteMemoryEntry[]; profile: import('../lib/types').TasteProfile }>('/api/memory/entries'),
   ingestPr: (body: { title: string; description?: string; diff?: string; code?: string; language?: string; tags?: string[] }) =>
@@ -177,25 +205,37 @@ export interface LlmPresetView {
   keyHint: string
 }
 
+export interface DefaultLlmModel {
+  id: string
+  label: string
+}
+
 export interface LlmSettingsView {
-  provider: LlmProviderId
+  mode: 'default' | 'own'
+  usingDefault: boolean
+  defaultAvailable: boolean
+  defaultModels: DefaultLlmModel[]
+  provider: LlmProviderId | 'default'
   providerName: string
   baseUrl: string
   model: string
   protocol: LlmProtocol
   hasApiKey: boolean
   apiKeyPreview: string | null
-  source: 'runtime' | 'env'
+  sampleCount: 2 | 3 | 4 | 5 | 6 | 'dynamic'
+  source: 'runtime' | 'env' | 'default'
   presets: LlmPresetView[]
 }
 
 export interface LlmSettingsUpdate {
+  mode?: 'default' | 'own'
   provider?: LlmProviderId
   baseUrl?: string
   model?: string
   protocol?: LlmProtocol
   apiKey?: string
   clearApiKey?: boolean
+  sampleCount?: 2 | 3 | 4 | 5 | 6 | 'dynamic'
 }
 
 export interface LlmTestResult {
@@ -206,27 +246,7 @@ export interface LlmTestResult {
   provider?: string
 }
 
-export interface PineconeSettingsView {
-  hasApiKey: boolean
-  apiKeyPreview: string | null
-  host: string
-  indexName: string
-  namespace: string
-  source: 'runtime' | 'env'
-  backendMode: 'pinecone' | 'unconfigured'
-  configured: boolean
-}
-
-export interface PineconeSettingsUpdate {
-  apiKey?: string
-  clearApiKey?: boolean
-  host?: string
-  indexName?: string
-  namespace?: string
-}
-
 export interface SpriteSettingsView {
-  apiUrl: string
   hasApiKey: boolean
   apiKeyPreview: string | null
   source: 'runtime' | 'env'
@@ -235,7 +255,6 @@ export interface SpriteSettingsView {
 }
 
 export interface SpriteSettingsUpdate {
-  apiUrl?: string
   apiKey?: string
   clearApiKey?: boolean
 }
@@ -245,6 +264,25 @@ export interface SpriteTestResult {
   mode: 'sprite-remote'
   verdict: string
   summary: string
+}
+
+export interface BoxSettingsView {
+  folderId: string
+  hasAccessToken: boolean
+  accessTokenPreview: string | null
+  source: 'runtime' | 'env'
+  configured: boolean
+}
+
+export interface BoxSettingsUpdate {
+  accessToken?: string
+  folderId?: string
+  clearAccessToken?: boolean
+}
+
+export interface BoxTestResult {
+  ok: boolean
+  account: { id: string; name: string; login: string }
 }
 
 export interface RepoConnectionView {
@@ -266,6 +304,11 @@ export interface ConnectedRepoView {
   language: string
   url: string
   private: boolean
+}
+
+export interface RepoFileView {
+  path: string
+  type: 'file' | 'dir'
 }
 
 export interface RepoIssueView {

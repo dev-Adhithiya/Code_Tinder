@@ -1,20 +1,19 @@
 import { config } from "./config.ts";
 import { llmEnabled, publicLlmSettings, updateLlmSettings } from "./llm/settings.ts";
-import {
-  memoryBackendMode,
-  publicPineconeSettings,
-  updatePineconeSettings,
-} from "./memory/settings.ts";
+import { memoryBackendMode, publicPineconeSettings } from "./memory/settings.ts";
 import { publicSpriteSettings, updateSpriteSettings } from "./execution/settings.ts";
+import { publicBoxSettings, updateBoxSettings, boxConfigured } from "./box/settings.ts";
+import { testBoxConnection } from "./box/client.ts";
 import { runSpriteRemote } from "./execution/sprite.ts";
 import { spriteRemoteEnabled } from "./execution/config.ts";
 import { testLlmConnection } from "./grok/client.ts";
 import { executionMode } from "./execution/index.ts";
 import { clearSessionCookie, parseCookies, setSessionCookie } from "./cookies.ts";
 import { Domain } from "./domain.ts";
-import { badRequest, HttpError, tooMany, unauthorized } from "./errors.ts";
+import { badRequest, forbidden, HttpError, tooMany, unauthorized } from "./errors.ts";
 import type { Ctx, Router } from "./http.ts";
 import { rateLimit } from "./rateLimit.ts";
+import { currentUserId } from "./request-user.ts";
 import { asObject, DECISIONS, email, LANGUAGES, oneOf, optionalStr, str } from "./validate.ts";
 import type { Decision, Shipment, ValidationReport } from "../../src/lib/types.ts";
 import {
@@ -22,6 +21,7 @@ import {
   identifyAccount,
   isRepoProvider,
   listIssues,
+  listRepoFiles,
   listRepos,
   lookupRepo,
   pushFile,
@@ -37,10 +37,13 @@ import {
 } from "./repos/store.ts";
 
 function ip(ctx: Ctx) {
-  const forwarded = String(ctx.req.headers["x-forwarded-for"] || "")
-    .split(",")[0]
-    .trim();
-  return forwarded || String(ctx.req.socket.remoteAddress || "unknown");
+  if (process.env.TRUST_PROXY === "1") {
+    const forwarded = String(ctx.req.headers["x-forwarded-for"] || "")
+      .split(",")[0]
+      .trim();
+    if (forwarded) return forwarded;
+  }
+  return String(ctx.req.socket.remoteAddress || "unknown");
 }
 
 function tokenOf(ctx: Ctx) {
@@ -63,32 +66,37 @@ export function registerRoutes(router: Router, domain: Domain) {
         db = "error";
       }
       const llm = publicLlmSettings();
-      const generation = llmEnabled() ? "grok" : "unconfigured";
+      const generation = llmEnabled() || llm.defaultAvailable ? "configured" : "unconfigured";
+      const showOwn = llm.mode === "own" && llm.hasApiKey;
       return {
         ok: db === "ok",
         status: db === "ok" ? "ready" : "degraded",
         db,
         phase: 6,
         generation,
-        provider: llmEnabled() ? llm.provider : null,
-        model: llmEnabled() ? llm.model : null,
+        provider: showOwn ? llm.provider : generation === "configured" ? "default" : null,
+        providerName: showOwn ? llm.providerName : generation === "configured" ? "Default" : null,
+        model: showOwn ? llm.model : null,
         llm: {
           mode: generation,
-          provider: llmEnabled() ? llm.provider : null,
-          model: llmEnabled() ? llm.model : null,
+          usingDefault: llm.usingDefault,
+          provider: showOwn ? llm.provider : generation === "configured" ? "default" : null,
+          providerName: showOwn ? llm.providerName : generation === "configured" ? "Default" : null,
+          model: showOwn ? llm.model : null,
         },
-        execution: executionMode(),
+        execution: currentUserId() ? executionMode() : "unconfigured",
         memory: memoryBackendMode(),
+        box: boxConfigured() ? "configured" : "unconfigured",
       };
     },
     false,
   );
 
-  router.get("/api/settings/llm", () => publicLlmSettings());
+  router.get("/api/settings/llm", (ctx) => publicLlmSettings(ctx.userId!));
 
   router.put("/api/settings/llm", (ctx) => {
     if (!rateLimit(`llm-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
-    return updateLlmSettings(asObject(ctx.body ?? {}));
+    return updateLlmSettings(ctx.userId!, asObject(ctx.body ?? {}));
   });
 
   router.post("/api/settings/llm/test", async (ctx) => {
@@ -98,18 +106,34 @@ export function registerRoutes(router: Router, domain: Domain) {
 
   router.get("/api/settings/pinecone", () => publicPineconeSettings());
 
-  router.put("/api/settings/pinecone", (ctx) => {
-    if (!rateLimit(`pinecone-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
-    return updatePineconeSettings(asObject(ctx.body ?? {}));
+  router.put("/api/settings/pinecone", () => {
+    throw forbidden("Pinecone is managed by the operator. Customers do not connect it.");
   });
-  router.get("/api/settings/sprite", () => publicSpriteSettings());
+  router.get("/api/settings/sprite", (ctx) => publicSpriteSettings(ctx.userId!));
   router.put("/api/settings/sprite", (ctx) => {
     if (!rateLimit(`sprite-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
-    return updateSpriteSettings(asObject(ctx.body ?? {}));
+    return updateSpriteSettings(ctx.userId!, asObject(ctx.body ?? {}));
   });
+  router.get("/api/settings/box", () => publicBoxSettings());
+  router.put("/api/settings/box", (ctx) => {
+    if (!rateLimit(`box-settings:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
+    return updateBoxSettings(asObject(ctx.body ?? {}));
+  });
+  router.post("/api/settings/box/test", async (ctx) => {
+    if (!rateLimit(`box-test:${ctx.userId}`, 20, 15 * 60_000)) throw tooMany();
+    const account = await testBoxConnection();
+    return { ok: true, account };
+  });
+  router.post("/api/box/files", async (ctx) => {
+    if (!rateLimit(`box-upload:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany();
+    const body = asObject(ctx.body);
+    const implementationId = str(body.implementationId, "implementationId");
+    return domain.storeImplementationInBox(ctx.userId!, implementationId);
+  });
+
   router.post("/api/settings/sprite/test", async (ctx) => {
     if (!rateLimit(`sprite-test:${ctx.userId}`, 20, 15 * 60_000)) throw tooMany();
-    if (!spriteRemoteEnabled()) throw badRequest("Save a Sprite URL before testing the connection");
+    if (!spriteRemoteEnabled()) throw badRequest("Sprite is not configured");
     try {
       const result = await runSpriteRemote({
         code: 'console.log("sprite-ok")',
@@ -205,6 +229,26 @@ export function registerRoutes(router: Router, domain: Domain) {
   });
 
   router.post("/api/me/reset", (ctx) => domain.resetUserData(ctx.userId!));
+  router.post("/api/me/password", async (ctx) => {
+    if (!rateLimit(`password:${ctx.userId}`, 8, 15 * 60_000)) throw tooMany();
+    const body = asObject(ctx.body ?? {});
+    return domain.changePassword(
+      ctx.userId!,
+      str(body.currentPassword, "currentPassword", { min: 1, max: config.passwordMax }),
+      str(body.newPassword, "newPassword", { min: config.passwordMin, max: config.passwordMax }),
+      tokenOf(ctx),
+    );
+  });
+  router.post("/api/me/delete", async (ctx) => {
+    if (!rateLimit(`delete:${ctx.userId}`, 5, 15 * 60_000)) throw tooMany();
+    const body = asObject(ctx.body ?? {});
+    const result = await domain.deleteAccount(
+      ctx.userId!,
+      str(body.password, "password", { min: 1, max: config.passwordMax }),
+    );
+    clearSessionCookie(ctx.res);
+    return result;
+  });
 
   router.get("/api/challenges", (ctx) => ({ challenges: domain.listChallenges(ctx.userId!) }));
   router.post("/api/challenges", (ctx) => domain.createChallenge(ctx.userId!, asObject(ctx.body)));
@@ -238,11 +282,20 @@ export function registerRoutes(router: Router, domain: Domain) {
       str(body.prompt, "prompt", { min: 6, max: 2000 }),
     );
   });
+  router.post("/api/sessions/:id/context", async (ctx) => {
+    if (!rateLimit(`context:${ctx.userId}`, 20, 15 * 60_000)) throw tooMany();
+    return domain.ensureSessionContext(ctx.userId!, ctx.params.id);
+  });
+  router.post("/api/sessions/:id/chat", async (ctx) => {
+    if (!rateLimit(`chat:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
+    const body = asObject(ctx.body ?? {});
+    return domain.chatSession(ctx.userId!, ctx.params.id, str(body.content, "content", { min: 2, max: 4000 }));
+  });
   router.post("/api/sessions/:id/generate", async (ctx) => {
-    if (!rateLimit(`gen:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany();
     const body = asObject(ctx.body ?? {});
     const roundIndex = Number(body.roundIndex ?? 0);
     if (!Number.isInteger(roundIndex) || roundIndex < 0) throw badRequest("roundIndex is invalid");
+    if (!domain.isGenerating(ctx.userId!, ctx.params.id, roundIndex) && !rateLimit(`gen:${ctx.userId}`, 30, 15 * 60_000)) throw tooMany();
     return domain.generate(ctx.userId!, ctx.params.id, roundIndex);
   });
   router.get("/api/sessions/:id/implementations", (ctx) => ({
@@ -251,7 +304,7 @@ export function registerRoutes(router: Router, domain: Domain) {
   router.get("/api/sessions/:id/decisions", (ctx) => ({
     decisions: domain.listDecisions(ctx.userId!, ctx.params.id),
   }));
-  router.put("/api/sessions/:id/rounds/:round/decisions/:implementationId", (ctx) => {
+  router.put("/api/sessions/:id/rounds/:round/decisions/:implementationId", async (ctx) => {
     const body = asObject(ctx.body);
     const decision = oneOf(body.decision, "decision", DECISIONS) as Decision;
     return domain.decide(
@@ -284,6 +337,9 @@ export function registerRoutes(router: Router, domain: Domain) {
         at: new Date().toISOString(),
       });
     }
+    if (kind === "box") {
+      return domain.shipToBox(ctx.userId!, ctx.params.id, candidateId);
+    }
     if (kind === "repo" || kind === "pr" || kind === "mr" || body.provider != null) {
       const session = domain.getSession(ctx.userId!, ctx.params.id);
       const provider = body.provider ?? session.challenge.repo?.provider;
@@ -293,6 +349,11 @@ export function registerRoutes(router: Router, domain: Domain) {
         candidateId,
         requireRepoProvider(String(provider ?? "")),
         kind === "pr" || kind === "mr" ? kind : "repo",
+        {
+          createNew: body.createNew === true,
+          repo: typeof body.repo === "string" ? body.repo : "",
+          repoName: typeof body.repoName === "string" ? body.repoName : "",
+        },
       );
     }
     throw badRequest("shipment is required");
@@ -411,6 +472,22 @@ export function registerRoutes(router: Router, domain: Domain) {
     return { repos: await listRepos(provider, token) };
   });
 
+  router.get("/api/repos/:provider/files", async (ctx) => {
+    if (!rateLimit(`repos-files:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
+    const provider = requireRepoProvider(ctx.params.provider);
+    const repo = optionalStr(ctx.url.searchParams.get("repo"), "repo", 240);
+    const connection = getConnection(ctx.userId!, provider);
+    const fullName = repo || connection?.fullName;
+    if (!fullName) throw badRequest("Choose a repository before listing files");
+    const token = connection?.token || null;
+    const connected = await lookupRepo(provider, fullName, token);
+    if (connected.private && !token) throw unauthorized("Save a provider token before reading a private repository");
+    return {
+      repo: connected,
+      files: await listRepoFiles(provider, connected.fullName, token, connected.defaultBranch),
+    };
+  });
+
   router.get("/api/repos/:provider/issues", async (ctx) => {
     if (!rateLimit(`repos-issues:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
     const provider = requireRepoProvider(ctx.params.provider);
@@ -503,7 +580,6 @@ export function registerRoutes(router: Router, domain: Domain) {
     if (!Number.isInteger(version) || version < 1) throw badRequest("version is invalid");
     return domain.restoreVersion(ctx.userId!, ctx.params.id, version);
   });
-  router.post("/api/implementations/:id/validate", () => domain.validateFixture());
   router.post("/api/implementations/:id/validations", async (ctx) => {
     if (!rateLimit(`exec:${ctx.userId}`, 40, 15 * 60_000)) throw tooMany();
     return domain.validateExecution(ctx.userId!, ctx.params.id);
@@ -512,23 +588,19 @@ export function registerRoutes(router: Router, domain: Domain) {
     validations: domain.listValidations(ctx.userId!, ctx.params.id),
   }));
   router.post("/api/implementations/:id/reports", (ctx) => {
-    const impl = domain.getImplementation(ctx.userId!, ctx.params.id);
-    const report = asObject(ctx.body) as unknown as ValidationReport;
-    if (!report.outcome || !Array.isArray(report.tests)) throw badRequest("report is invalid");
-    return domain.recordReport(ctx.userId!, impl.sessionId, impl.roundIndex, {
-      ...report,
-      candidateId: impl.id,
-      simulated: report.simulated === true,
-    });
+    domain.getImplementation(ctx.userId!, ctx.params.id);
+    throw forbidden("Validation reports are written by Sprite");
   });
 
   router.get("/api/saved", (ctx) => ({ saved: domain.listSaved(ctx.userId!) }));
-  router.post("/api/saved", (ctx) => {
+  router.post("/api/saved", async (ctx) => {
     const body = asObject(ctx.body);
+    const implementationId = str(body.implementationId, "implementationId");
+    await domain.expandImplementation(ctx.userId!, implementationId);
     return {
       saved: domain.save(
         ctx.userId!,
-        str(body.implementationId, "implementationId"),
+        implementationId,
         body.via === "details" ? "details" : "swipe",
       ),
     };

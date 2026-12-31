@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.34.3",
   "scripts": {
     "dev": "vite",
     "dev:api": "tsx --no-warnings server/src/index.ts",
@@ -10,12 +11,15 @@
     "preview": "vite preview",
     "format": "oxfmt",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server/tsconfig.json"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server/tsconfig.json",
+    "backup": "node scripts/backup-db.mjs",
+    "restore": "node scripts/restore-db.mjs"
   },
   "dependencies": {
     "@vercel/blob": "^3.0.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

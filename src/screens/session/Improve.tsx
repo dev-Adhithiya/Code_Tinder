@@ -12,8 +12,9 @@ export default function Improve({ session }: { session: Session }) {
     .map((id) => ({ c: state.candidates[id], r: round.reports[id] }))
     .filter((x) => x.c && x.r && x.r.outcome !== "SURVIVED");
   const hints = problems.map((p) => p.r.improvementHint).filter(Boolean) as string[];
-  const what = session.challenge.kind === "pr" ? "fixes" : "starters";
+  const what = session.challenge.kind === "pr" ? "fixes" : session.challenge.kind === "code" ? "feature samples" : "starters";
   const [prompt, setPrompt] = useState(hints[0] ?? "");
+  const [error, setError] = useState("");
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -63,22 +64,28 @@ export default function Improve({ session }: { session: Session }) {
           icon="loop"
           disabled={prompt.trim().length < 6}
           onClick={async () => {
-            const next = await api.improve(session.id, prompt.trim());
-            dispatch({
-              type: "START_IMPROVEMENT",
-              sessionId: session.id,
-              prompt: prompt.trim(),
-              session: next,
-            });
+            setError("");
+            try {
+              const next = await api.improve(session.id, prompt.trim());
+              dispatch({
+                type: "START_IMPROVEMENT",
+                sessionId: session.id,
+                prompt: prompt.trim(),
+                session: next,
+              });
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Could not start the next round");
+            }
           }}
         >
           Generate round {round.index + 2}
         </Button>
         <GenerationTag
-          grok="Grok bots will write the next round"
+          ready="The configured LLM will write the next short samples"
           missing="Add an LLM API key to generate the next round"
         />
       </div>
+      {error && <p className="mt-3 text-sm font-bold text-pink-deep">{error}</p>}
     </div>
   );
 }

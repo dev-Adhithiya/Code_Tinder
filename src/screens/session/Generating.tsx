@@ -4,7 +4,14 @@ import { service } from "../../services/codeTinderService";
 import type { Session } from "../../lib/types";
 import { MascotScene } from "../../components/PixelWorld";
 import PixelIcon from "../../components/PixelIcon";
-import { Button, GenerationTag } from "../../components/ui";
+import { Button, GenerationTag, useGenerationMode } from "../../components/ui";
+
+const TASKS = [
+  { tag: "Plan", label: "Ask the director for distinct approaches" },
+  { tag: "Sample", label: "Write short samples for each idea" },
+  { tag: "Review", label: "Score strengths and tradeoffs" },
+  { tag: "Queue", label: "Line the samples up for swiping" },
+];
 
 const IDEAS = [
   "Single file",
@@ -20,8 +27,10 @@ const IDEAS = [
   "Typed",
   "Minimal",
 ];
-// Survives StrictMode double effects and remounts while a request is in flight.
-const inflight = new Set<string>();
+// Survives StrictMode double effects, remounts, and hot reload while a request is in flight.
+const inflight: Set<string> =
+  (globalThis as typeof globalThis & { __codeTinderGenerate?: Set<string> }).__codeTinderGenerate ?? new Set<string>();
+(globalThis as typeof globalThis & { __codeTinderGenerate?: Set<string> }).__codeTinderGenerate = inflight;
 
 export default function Generating({ session }: { session: Session }) {
   const { state, dispatch, go } = useStore();
@@ -31,6 +40,7 @@ export default function Generating({ session }: { session: Session }) {
   const [tick, setTick] = useState(0);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const generation = useGenerationMode();
 
   useEffect(() => {
     if (!isGenerating) return;
@@ -76,7 +86,7 @@ export default function Generating({ session }: { session: Session }) {
     if (!isGenerating) go({ name: "session", sessionId: session.id, stage: "swipe" });
   }, [isGenerating, go, session.id]);
 
-  const what = session.challenge.kind === "pr" ? "fixes" : "starters";
+  const what = session.challenge.kind === "pr" ? "fixes" : session.challenge.kind === "code" ? "feature samples" : "starters";
 
   return (
     <div className="flex flex-col items-center px-4 py-6 text-center">
@@ -93,12 +103,32 @@ export default function Generating({ session }: { session: Session }) {
       {round.prompt && <p className="mt-2 max-w-md text-sm text-ink-soft">"{round.prompt}"</p>}
       {!error && (
         <p className="mt-2 text-sm text-ink-soft">
-          This session will line up 5 or 6 working alternatives.
+          This session will line up the short samples chosen in Settings. Full code is written after you like or save one. Generation can take up to 10 minutes.
         </p>
+      )}
+      {!error && generation.usingDefault && (
+        <p className="mt-2 max-w-md text-sm font-bold text-[#8a6418]">
+          Using the default key can take time and may fail sometimes. Add your own AI model in Settings for faster and higher quality results.
+        </p>
+      )}
+      {!error && isGenerating && (
+        <ol className="mt-5 w-full max-w-md space-y-2 text-left">
+          {TASKS.map((task, index) => {
+            const active = Math.floor(tick / 4) % TASKS.length === index;
+            return (
+              <li key={task.tag} className="flex items-center gap-2 rounded-[14px] bg-white/80 px-3 py-2">
+                <span className="rounded-full bg-lav-200 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-deep">
+                  {task.tag}
+                </span>
+                <span className={`text-sm font-bold ${active ? "text-ink" : "text-ink-soft"}`}>{task.label}</span>
+              </li>
+            );
+          })}
+        </ol>
       )}
       {!error && (
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          {[0, 1, 2, 3, 4, 5].map((slot) => (
+          {[0, 1, 2].map((slot) => (
             <div
               key={slot}
               className="relative grid h-16 w-16 place-items-center overflow-hidden rounded-[18px] bg-white/90 sm:h-20 sm:w-20"
@@ -117,7 +147,7 @@ export default function Generating({ session }: { session: Session }) {
       {!error && (
         <div className="mt-6">
           <GenerationTag
-            grok="Grok bots are writing distinct implementations."
+            ready="The configured LLM is writing short samples."
             missing={
               session.challenge.kind === "code"
                 ? "Add an LLM API key to generate alternatives. Submitted code is kept as-is."
