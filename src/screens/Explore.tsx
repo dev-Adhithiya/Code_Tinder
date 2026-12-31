@@ -29,7 +29,7 @@ export default function Explore({
   }, [workflow, go]);
   if (!workflow) return null;
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto w-full max-w-5xl">
       <button
         onClick={() => go({ name: "home" })}
         className="mb-4 flex items-center gap-2 text-sm font-extrabold text-ink-soft hover:text-ink"
@@ -231,7 +231,7 @@ function PrWizard({
     );
   });
 
-  const applyRepo = async (repoRef: string, preferredIssue?: number | null) => {
+  const applyRepo = async (repoRef: string, preferredIssue?: number | null, force = false) => {
     setBusy(true);
     setLoadingIssues(true);
     setError("");
@@ -241,7 +241,7 @@ function PrWizard({
       setConnection(connectedRepo.connection);
       setRepo(connectedRepo.repo);
       setRepoInput(connectedRepo.repo.url || connectedRepo.repo.fullName);
-      const listed = await api.repoIssues(provider, connectedRepo.repo.fullName);
+      const listed = await api.repoIssues(provider, connectedRepo.repo.fullName, force);
       setIssues(listed.issues);
       if (preferredIssue) {
         go({
@@ -307,157 +307,194 @@ function PrWizard({
     await applyRepo(repoInput.trim(), issueNumberFromInput(provider, repoInput));
   };
 
+  const showingIssues = Boolean(repo) || loadingIssues;
+
+  const backToRepos = () => {
+    setRepo(null);
+    setIssues([]);
+    setIssueQuery("");
+    setError("");
+    setLoadingIssues(false);
+    if (initialRepo) go({ name: "explore", workflow: "pr", provider });
+  };
+
   return (
     <div className="soft-card rounded-[32px] p-6 sm:p-8">
       <h1 className="text-[28px] font-black tracking-tight text-[#1d1848]">
         Fix an issue from a real repository
       </h1>
-      <p className="mt-2 text-ink-soft">
-        Connect {providerName} in Settings, then select a repository or paste a repo link. Open
-        issues load from that repository. Pick one to read the details and generate fixes.
-      </p>
-      <div className="mt-5 flex flex-wrap gap-2">
-        {PROVIDERS.map((item) => (
-          <button
-            key={item.id}
-            onClick={() => setProvider(item.id)}
-            aria-pressed={provider === item.id}
-            className={`flex items-center gap-2 rounded-full px-3 py-2 text-sm font-extrabold ${provider === item.id ? "bg-[#7b5cf5] text-white" : "bg-white/80 text-[#6d6794]"}`}
-          >
-            <ProviderBadge provider={item.id} size={18} />
-            {item.name}
-          </button>
-        ))}
-      </div>
-      {connected && (
-        <p className="mt-3 text-sm font-bold text-ink-soft">
-          {providerName} account connected
-          {connection?.account ? ` as ${connection.account}` : ""}
-          {connection?.tokenPreview ? ` · token ${connection.tokenPreview}` : ""}
-        </p>
-      )}
-      {listing && (
-        <p className="mt-4 text-sm font-bold text-ink-soft">
-          {connected ? "Loading repositories…" : "Checking account connection…"}
-        </p>
-      )}
-      {!listing && !connected && (
-        <div className="mt-4 rounded-2xl bg-white/80 p-4">
-          <p className="text-sm font-bold text-ink-soft">
-            Connect {providerName} in Settings to list your repositories. You can still paste a
-            public repository URL without a token.
+      {!showingIssues && (
+        <>
+          <p className="mt-2 text-ink-soft">
+            Connect {providerName} in Settings, then select a repository or paste a repo link. Open
+            issues load from that repository. Pick one to read the details and generate fixes.
           </p>
-          <Button className="mt-3" variant="soft" icon="gear" onClick={() => go({ name: "settings" })}>
-            Open Settings
-          </Button>
-        </div>
-      )}
-      {!listing && (
-        <div className="mt-4">
-          <div className="text-xs font-extrabold tracking-wide text-ink-faint">REPOSITORY LINK</div>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-            <input
-              value={repoInput}
-              onChange={(e) => setRepoInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void loadRepoLink()}
-              placeholder={`${providerName} repository URL or owner/repository`}
-              aria-label={`${providerName} repository link`}
-              className="w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
-            />
-            <Button disabled={!repoInput.trim() || busy} onClick={() => void loadRepoLink()}>
-              {busy ? "Loading…" : "Load issues"}
-            </Button>
-          </div>
-        </div>
-      )}
-      {connected && !listing && repos.length > 0 && (
-        <div className="mt-4 space-y-2">
-          <div className="text-xs font-extrabold tracking-wide text-ink-faint">YOUR REPOSITORIES</div>
-          <input
-            value={repoQuery}
-            onChange={(e) => setRepoQuery(e.target.value)}
-            placeholder="Filter repositories"
-            aria-label="Filter repositories"
-            className="w-full rounded-2xl bg-white/90 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet"
-          />
-          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-            {visibleRepos.map((item) => (
+          <div className="mt-5 flex flex-wrap gap-2">
+            {PROVIDERS.map((item) => (
               <button
-                key={item.fullName}
-                onClick={() => void applyRepo(item.fullName)}
-                disabled={busy}
-                className={`flex w-full items-start gap-3 rounded-2xl p-3 text-left ${repo?.fullName === item.fullName ? "bg-violet text-white" : "bg-white/80 text-ink"}`}
+                key={item.id}
+                onClick={() => setProvider(item.id)}
+                aria-pressed={provider === item.id}
+                className={`flex items-center gap-2 rounded-full px-3 py-2 text-sm font-extrabold ${provider === item.id ? "bg-[#7b5cf5] text-white" : "bg-white/80 text-[#6d6794]"}`}
               >
-                <ProviderBadge provider={item.provider} size={18} />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-black">{item.fullName}</span>
-                  <span
-                    className={`mt-1 text-sm ${repo?.fullName === item.fullName ? "text-white/80" : "text-ink-soft"}`}
+                <ProviderBadge provider={item.id} size={18} />
+                {item.name}
+              </button>
+            ))}
+          </div>
+          {connected && (
+            <p className="mt-3 text-sm font-bold text-ink-soft">
+              {providerName} account connected
+              {connection?.account ? ` as ${connection.account}` : ""}
+              {connection?.tokenPreview ? ` · token ${connection.tokenPreview}` : ""}
+            </p>
+          )}
+          {listing && (
+            <p className="mt-4 text-sm font-bold text-ink-soft">
+              {connected ? "Loading repositories…" : "Checking account connection…"}
+            </p>
+          )}
+          {!listing && !connected && (
+            <div className="mt-4 rounded-2xl bg-white/80 p-4">
+              <p className="text-sm font-bold text-ink-soft">
+                Connect {providerName} in Settings to list your repositories. You can still paste a
+                public repository URL without a token.
+              </p>
+              <Button className="mt-3" variant="soft" icon="gear" onClick={() => go({ name: "settings" })}>
+                Open Settings
+              </Button>
+            </div>
+          )}
+          {!listing && (
+            <div className="mt-4">
+              <div className="text-xs font-extrabold tracking-wide text-ink-faint">REPOSITORY LINK</div>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={repoInput}
+                  onChange={(e) => setRepoInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && void loadRepoLink()}
+                  placeholder={`${providerName} repository URL or owner/repository`}
+                  aria-label={`${providerName} repository link`}
+                  className="w-full rounded-2xl bg-white/90 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
+                />
+                <Button disabled={!repoInput.trim() || busy} onClick={() => void loadRepoLink()}>
+                  {busy ? "Loading…" : "Load issues"}
+                </Button>
+              </div>
+            </div>
+          )}
+          {connected && !listing && repos.length > 0 && (
+            <div className="mt-4 space-y-2">
+              <div className="text-xs font-extrabold tracking-wide text-ink-faint">YOUR REPOSITORIES</div>
+              <input
+                value={repoQuery}
+                onChange={(e) => setRepoQuery(e.target.value)}
+                placeholder="Filter repositories"
+                aria-label="Filter repositories"
+                className="w-full rounded-2xl bg-white/90 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet"
+              />
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {visibleRepos.map((item) => (
+                  <button
+                    key={item.fullName}
+                    onClick={() => void applyRepo(item.fullName)}
+                    disabled={busy}
+                    className="flex w-full items-start gap-3 rounded-2xl bg-white/80 p-3 text-left text-ink hover:bg-white"
                   >
-                    {item.private ? "Private" : "Public"}
-                    {item.language ? ` · ${item.language}` : ""}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-          {visibleRepos.length === 0 && (
-            <p className="text-sm font-bold text-ink-soft">No repositories match that filter.</p>
+                    <ProviderBadge provider={item.provider} size={18} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-black">{item.fullName}</span>
+                      <span className="mt-1 text-sm text-ink-soft">
+                        {item.private ? "Private" : "Public"}
+                        {item.language ? ` · ${item.language}` : ""}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {visibleRepos.length === 0 && (
+                <p className="text-sm font-bold text-ink-soft">No repositories match that filter.</p>
+              )}
+            </div>
           )}
-        </div>
+          {connected && !listing && repos.length === 0 && !error && (
+            <p className="mt-4 text-sm font-bold text-ink-soft">
+              {providerName} returned no repositories for this account. Paste a repository link above.
+            </p>
+          )}
+        </>
       )}
-      {connected && !listing && repos.length === 0 && !error && (
-        <p className="mt-4 text-sm font-bold text-ink-soft">
-          {providerName} returned no repositories for this account. Paste a repository link above.
-        </p>
-      )}
-      {loadingIssues && (
-        <p className="mt-4 text-sm font-bold text-ink-soft">Loading open issues…</p>
-      )}
-      {repo && !loadingIssues && (
-        <p className="mt-4 text-sm font-bold text-ink-soft">
-          {repo.fullName} · {issues.length} open issue{issues.length === 1 ? "" : "s"}
-        </p>
-      )}
-      {issues.length > 0 && (
-        <div className="mt-3 space-y-2">
-          <div className="text-xs font-extrabold tracking-wide text-ink-faint">OPEN ISSUES</div>
-          <input
-            value={issueQuery}
-            onChange={(e) => setIssueQuery(e.target.value)}
-            placeholder="Filter issues"
-            aria-label="Filter issues"
-            className="w-full rounded-2xl bg-white/90 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet"
-          />
-          <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
-            {visibleIssues.map((item) => (
+      {showingIssues && (
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={backToRepos}
+            className="mb-3 flex items-center gap-2 text-sm font-extrabold text-ink-soft hover:text-ink"
+          >
+            <PixelIcon name="chevron" size={10} flip /> Back to repositories
+          </button>
+          {loadingIssues && (
+            <p className="text-sm font-bold text-ink-soft">Loading open issues…</p>
+          )}
+          {repo && !loadingIssues && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-ink-soft">
+              <div className="flex items-center gap-2">
+                <ProviderBadge provider={repo.provider} size={18} />
+                <span>
+                  {repo.fullName} · {issues.length} open issue{issues.length === 1 ? "" : "s"}
+                </span>
+              </div>
               <button
-                key={item.number}
-                onClick={() =>
-                  repo &&
-                  go({ name: "issue", provider, repo: repo.fullName, number: item.number })
-                }
-                className="flex w-full items-start gap-3 rounded-2xl bg-white/80 p-3 text-left text-ink hover:bg-white"
+                type="button"
+                disabled={busy}
+                onClick={() => void applyRepo(repo.fullName, null, true)}
+                className="rounded-full bg-white/80 px-3 py-1 text-xs font-extrabold text-violet hover:bg-white disabled:opacity-50"
               >
-                <span className="font-black">#{item.number}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-black">{item.title}</span>
-                  <span className="mt-1 line-clamp-2 text-sm text-ink-soft">
-                    {item.body || "No description"}
-                  </span>
-                </span>
+                Refresh
               </button>
-            ))}
-          </div>
-          {visibleIssues.length === 0 && (
-            <p className="text-sm font-bold text-ink-soft">No issues match that filter.</p>
+            </div>
+          )}
+          {issues.length > 0 && (
+            <div className="mt-3 space-y-2">
+              <div className="text-xs font-extrabold tracking-wide text-ink-faint">OPEN ISSUES</div>
+              <input
+                value={issueQuery}
+                onChange={(e) => setIssueQuery(e.target.value)}
+                placeholder="Filter issues"
+                aria-label="Filter issues"
+                className="w-full rounded-2xl bg-white/90 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet"
+              />
+              <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                {visibleIssues.map((item) => (
+                  <button
+                    key={item.number}
+                    onClick={() =>
+                      repo &&
+                      go({ name: "issue", provider, repo: repo.fullName, number: item.number })
+                    }
+                    className="flex w-full items-start gap-3 rounded-2xl bg-white/80 p-3 text-left text-ink hover:bg-white"
+                  >
+                    <span className="font-black">#{item.number}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-black">{item.title}</span>
+                      <span className="mt-1 line-clamp-2 text-sm text-ink-soft">
+                        {item.body || "No description"}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {visibleIssues.length === 0 && (
+                <p className="text-sm font-bold text-ink-soft">No issues match that filter.</p>
+              )}
+            </div>
+          )}
+          {repo && !loadingIssues && issues.length === 0 && !error && (
+            <p className="mt-4 text-sm font-bold text-ink-soft">
+              This repository returned no open issues.
+            </p>
           )}
         </div>
-      )}
-      {repo && !loadingIssues && issues.length === 0 && !error && (
-        <p className="mt-4 text-sm font-bold text-ink-soft">
-          This repository returned no open issues.
-        </p>
       )}
       {error && <p className="mt-4 text-sm font-bold text-pink-deep">{error}</p>}
     </div>

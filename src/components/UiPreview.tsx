@@ -1,4 +1,4 @@
-import { previewDocument } from "../lib/preview";
+import { isMarkdownDocument, previewDocument } from "../lib/preview";
 
 export default function UiPreview({
   code,
@@ -11,17 +11,18 @@ export default function UiPreview({
   lang?: string;
   className?: string;
 }) {
+  const markdown = isMarkdownDocument(code, filename, lang);
   const html = previewDocument(code, filename, lang);
   return (
     <section className={`rounded-[24px] bg-white/80 p-4 ${className}`}>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="font-black">Preview</h3>
+        <h3 className="font-black">{markdown ? "README Preview" : "Preview"}</h3>
         <span className="font-mono text-xs text-ink-faint">{filename || "implementation"}</span>
       </div>
       {html ? (
         <iframe
           title={`Preview of ${filename || "implementation"}`}
-          sandbox="allow-scripts"
+          sandbox={markdown ? "allow-popups allow-popups-to-escape-sandbox" : "allow-scripts"}
           srcDoc={html}
           className="h-[320px] w-full rounded-[18px] bg-white"
         />
@@ -31,7 +32,11 @@ export default function UiPreview({
         </pre>
       )}
       <p className="mt-2 text-xs font-bold text-ink-soft">
-        {html ? "Rendered UI preview for this sample." : "Project code preview. This sample is source, not a web page."}
+        {markdown
+          ? "Rendered README preview."
+          : html
+            ? "Rendered UI preview for this sample."
+            : "Project code preview. This sample is source, not a web page."}
       </p>
     </section>
   );
