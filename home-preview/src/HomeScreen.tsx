@@ -248,7 +248,7 @@ export default function HomeScreen({
                 }}
               >
                 <div className="tile">
-                  <img src={card.icon} alt="" />
+                  <HomeCardIcon id={card.id} tone={card.tone} fallback={card.icon} />
                 </div>
                 <h2>{card.title}</h2>
                 <p>{card.body}</p>
@@ -289,4 +289,78 @@ export default function HomeScreen({
     </div>
     </div>
   )
+}
+
+function HomeCardIcon({ id, tone, fallback }: { id: string; tone: HomeCard["tone"]; fallback: string }) {
+  if (id === "new" || tone === "violet") {
+    return (
+      <svg viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden>
+        {/* Pixel rocket launching up-right */}
+        <rect x="11" y="1" width="3" height="1" fill="#5b3dd8" />
+        <rect x="10" y="2" width="5" height="2" fill="#7b5cf5" />
+        <rect x="12" y="2" width="2" height="1" fill="#a78bfa" />
+        <rect x="9" y="3" width="6" height="2" fill="#7b5cf5" />
+        <rect x="8" y="4" width="6" height="3" fill="#6d4dff" />
+        <rect x="10" y="4" width="2" height="2" fill="#7dd3fc" />
+        <rect x="11" y="4" width="1" height="1" fill="#e0f2fe" />
+        <rect x="6" y="6" width="6" height="3" fill="#7b5cf5" />
+        <rect x="4" y="6" width="3" height="2" fill="#f472b6" />
+        <rect x="8" y="9" width="2" height="3" fill="#f472b6" />
+        <rect x="5" y="7" width="5" height="4" fill="#5b3dd8" />
+        {/* Flame */}
+        <rect x="3" y="10" width="3" height="2" fill="#fbbf24" />
+        <rect x="2" y="11" width="2" height="3" fill="#f97316" />
+        <rect x="1" y="13" width="2" height="2" fill="#fbbf24" />
+        {/* Sparkles */}
+        <rect x="3" y="2" width="1" height="2" fill="#f5b82e" />
+        <rect x="2" y="3" width="3" height="1" fill="#f5b82e" />
+        <rect x="13" y="11" width="1" height="2" fill="#a78bfa" />
+        <rect x="12" y="12" width="3" height="1" fill="#a78bfa" />
+      </svg>
+    )
+  }
+  if (id === "fix" || tone === "teal") {
+    return (
+      <svg viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden>
+        {/* Crisp pixel wrench */}
+        <rect x="9" y="1" width="4" height="1" fill="#0f766e" />
+        <rect x="8" y="2" width="3" height="2" fill="#14b8a6" />
+        <rect x="12" y="2" width="2" height="2" fill="#0f766e" />
+        <rect x="11" y="3" width="2" height="2" fill="#99f6e4" />
+        <rect x="8" y="4" width="6" height="3" fill="#0d9488" />
+        <rect x="9" y="4" width="2" height="2" fill="#5eead4" />
+        <rect x="7" y="6" width="4" height="2" fill="#14b8a6" />
+        <rect x="5" y="7" width="4" height="3" fill="#0d9488" />
+        <rect x="6" y="7" width="2" height="1" fill="#5eead4" />
+        <rect x="3" y="9" width="4" height="3" fill="#14b8a6" />
+        <rect x="2" y="11" width="3" height="3" fill="#0f766e" />
+        <rect x="3" y="12" width="1" height="1" fill="#ccfbf1" />
+        {/* Sparkle */}
+        <rect x="3" y="2" width="1" height="2" fill="#2dd4bf" />
+        <rect x="2" y="3" width="3" height="1" fill="#2dd4bf" />
+        <rect x="13" y="12" width="2" height="2" fill="#0d9488" />
+      </svg>
+    )
+  }
+  if (id === "explore" || tone === "amber") {
+    return (
+      <svg viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden>
+        {/* Stacked pixel blocks with bold + badge */}
+        <rect x="2" y="4" width="8" height="8" fill="#ea580c" />
+        <rect x="3" y="5" width="6" height="6" fill="#fb923c" />
+        <rect x="3" y="5" width="6" height="2" fill="#fdba74" />
+        <rect x="4" y="8" width="4" height="1" fill="#fff7ed" />
+        <rect x="4" y="10" width="2" height="1" fill="#fff7ed" />
+        {/* Bold + badge */}
+        <rect x="9" y="1" width="5" height="7" fill="#c2410c" />
+        <rect x="8" y="2" width="7" height="5" fill="#f59e0b" />
+        <rect x="11" y="2" width="1" height="5" fill="#ffffff" />
+        <rect x="9" y="4" width="5" height="1" fill="#ffffff" />
+        {/* Accent sparkle */}
+        <rect x="11" y="12" width="1" height="2" fill="#f97316" />
+        <rect x="10" y="13" width="3" height="1" fill="#f97316" />
+      </svg>
+    )
+  }
+  return <img src={fallback} alt="" />
 }
