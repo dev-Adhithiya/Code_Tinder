@@ -33,11 +33,29 @@ export default function Swipe({ session }: { session: Session }) {
   const [exit, setExit] = useState<Decision | null>(null);
   const [reaction, setReaction] = useState<Decision | null>(null);
   const [burst, setBurst] = useState<{ id: number; kind: "like" | "reject" } | null>(null);
+  const [localDecided, setLocalDecided] = useState<Record<string, Decision>>({});
   const burstSeq = useRef(0);
+  const lockedCardRef = useRef<string | null>(null);
+
+  // Use both store decisions and local optimistic decisions so a card can never reappear or be swiped twice.
+  const effectiveIdx = cands.findIndex((c) => !round.decisions[c.id] && !localDecided[c.id]);
+  const activeCard = effectiveIdx >= 0 ? cands[effectiveIdx] : null;
+  const displayCard = exit && current && lockedCardRef.current === current.id ? current : activeCard;
+  const displayIdx = displayCard ? cands.findIndex((c) => c.id === displayCard.id) : -1;
+
+  useEffect(() => {
+    if (activeCard && lockedCardRef.current && lockedCardRef.current !== activeCard.id && !exit) {
+      lockedCardRef.current = null;
+    }
+  }, [activeCard, exit]);
 
   const decide = useCallback(
     (d: Decision) => {
-      if (!current || exit) return;
+      if (!activeCard || exit) return;
+      if (lockedCardRef.current === activeCard.id) return;
+      const cardId = activeCard.id;
+      lockedCardRef.current = cardId;
+      start.current = null;
       if (d === "like" || d === "reject") {
         const nextId = ++burstSeq.current;
         setBurst({ id: nextId, kind: d });
@@ -47,23 +65,25 @@ export default function Swipe({ session }: { session: Session }) {
       }
       setExit(d);
       setTimeout(() => {
+        setLocalDecided((prev) => ({ ...prev, [cardId]: d }));
         dispatch({
           type: "DECIDE",
           sessionId: session.id,
           roundIndex: round.index,
-          candidateId: current.id,
+          candidateId: cardId,
           decision: d,
         });
         setReaction(d);
         setExit(null);
         setDrag({ x: 0, y: 0, active: false });
+        lockedCardRef.current = null;
       }, 300);
     },
-    [current, exit, dispatch, session.id, round.index],
+    [activeCard, exit, dispatch, session.id, round.index],
   );
 
   useEffect(() => {
-    if (!current || state.detailId) return;
+    if (!activeCard || state.detailId) return;
     const map: Record<string, Decision> = {
       ArrowRight: "like",
       ArrowLeft: "reject",
@@ -71,6 +91,7 @@ export default function Swipe({ session }: { session: Session }) {
       ArrowDown: "skip",
     };
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if ((e.target as HTMLElement).closest("input, textarea")) return;
       if (map[e.key]) {
         e.preventDefault();
@@ -79,7 +100,7 @@ export default function Swipe({ session }: { session: Session }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, state.detailId, decide]);
+  }, [activeCard, state.detailId, decide]);
 
   useEffect(() => {
     if (round.status === "generating")
@@ -87,13 +108,14 @@ export default function Swipe({ session }: { session: Session }) {
   }, [round.status, go, session.id]);
 
   const onDown = (e: PointerEvent) => {
+    if (!activeCard || exit || lockedCardRef.current === activeCard.id) return;
     if ((e.target as HTMLElement).closest("button")) return;
     start.current = { x: e.clientX, y: e.clientY };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setDrag({ x: 0, y: 0, active: true });
   };
   const onMove = (e: PointerEvent) => {
-    if (!start.current) return;
+    if (!start.current || exit) return;
     setDrag({ x: e.clientX - start.current.x, y: e.clientY - start.current.y, active: true });
   };
   const onUp = () => {
@@ -104,7 +126,9 @@ export default function Swipe({ session }: { session: Session }) {
     else setDrag({ x: 0, y: 0, active: false });
   };
 
-  if (!current) return <AllExplored session={session} />;
+  if (!displayCard) return <AllExplored session={session} />;
+  const card = displayCard;
+  const cardIdx = displayIdx >= 0 ? displayIdx : 0;
 
   const hint = dragDir(drag.x, drag.y, 30);
   const strength = Math.min(1, Math.hypot(drag.x, drag.y) / 110);
@@ -131,7 +155,7 @@ export default function Swipe({ session }: { session: Session }) {
 
         <div className="relative w-full max-w-[720px]">
           {burst && <DecisionBurst key={burst.id} kind={burst.kind} />}
-          {cands.slice(idx + 1, idx + 3).map((c, i) => (
+          {cands.slice(cardIdx + 1, cardIdx + 3).map((c, i) => (
             <div
               key={c.id}
               aria-hidden
@@ -143,12 +167,12 @@ export default function Swipe({ session }: { session: Session }) {
             />
           ))}
           <article
-            key={current.id}
+            key={card.id}
             onPointerDown={onDown}
             onPointerMove={onMove}
             onPointerUp={onUp}
             onPointerCancel={onUp}
-            aria-label={`Candidate ${idx + 1} of ${cands.length}: ${current.title}`}
+            aria-label={`Candidate ${cardIdx + 1} of ${cands.length}: ${card.title}`}
             className={`relative z-10 cursor-grab touch-none select-none rounded-[30px] border-[1.5px] border-white bg-white p-5 shadow-[0_30px_60px_-24px_rgba(91,61,216,0.45)] active:cursor-grabbing sm:p-6 ${
               !drag.active && !exit ? "animate-pop" : ""
             }`}
@@ -167,57 +191,57 @@ export default function Swipe({ session }: { session: Session }) {
               <div className="min-w-0 flex-1">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-sun-soft px-2.5 py-1 text-xs font-extrabold text-sun-deep">
-                    {idx + 1}/{cands.length}
+                    {cardIdx + 1}/{cands.length}
                   </span>
-                  <Chip tone="violet">{current.family}</Chip>
-                  {current.origin === "generated" && <Chip tone="violet">{current.codeStage === "sample" ? "Sample" : "Generated"}</Chip>}
-                  {current.origin === "user" && <Chip tone="mint">Submitted</Chip>}
-                  {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
-                    <Chip tone={current.tasteMatch.score >= 60 ? "mint" : "lav"}>
-                      TraceMemory {current.tasteMatch.score}
+                  <Chip tone="violet">{card.family}</Chip>
+                  {card.origin === "generated" && <Chip tone="violet">{card.codeStage === "sample" ? "Sample" : "Generated"}</Chip>}
+                  {card.origin === "user" && <Chip tone="mint">Submitted</Chip>}
+                  {card.tasteMatch && card.tasteMatch.matchedMemoryCount > 0 && (
+                    <Chip tone={card.tasteMatch.score >= 60 ? "mint" : "lav"}>
+                      TraceMemory {card.tasteMatch.score}
                     </Chip>
                   )}
-                  {current.latestValidation && (
-                    <OutcomeBadge outcome={current.latestValidation.verdict} size="sm" />
+                  {card.latestValidation && (
+                    <OutcomeBadge outcome={card.latestValidation.verdict} size="sm" />
                   )}
-                  {current.parentId && (
+                  {card.parentId && (
                     <Chip tone="mint" icon="branch">
                       Improved
                     </Chip>
                   )}
                 </div>
-                <h2 className="text-2xl font-black tracking-tight sm:text-[28px]">{current.title}</h2>
-                <p className="mt-1 text-ink-soft">{current.summary}</p>
-                {current.tasteMatch && current.tasteMatch.matchedMemoryCount > 0 && (
-                  <p className="mt-1 text-xs font-bold text-ink-faint">{current.tasteMatch.reason}</p>
+                <h2 className="text-2xl font-black tracking-tight sm:text-[28px]">{card.title}</h2>
+                <p className="mt-1 text-ink-soft">{card.summary}</p>
+                {card.tasteMatch && card.tasteMatch.matchedMemoryCount > 0 && (
+                  <p className="mt-1 text-xs font-bold text-ink-faint">{card.tasteMatch.reason}</p>
                 )}
               </div>
               <button
-                onClick={() => dispatch({ type: "DETAIL", id: current.id })}
+                onClick={() => dispatch({ type: "DETAIL", id: card.id })}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-lav-100 text-violet hover:bg-lav-200"
-                aria-label={current.codeStage === "sample" ? "Inspect sample" : "Inspect full implementation"}
+                aria-label={card.codeStage === "sample" ? "Inspect sample" : "Inspect full implementation"}
                 title="Inspect"
               >
                 <PixelIcon name="eye" size={16} />
               </button>
             </div>
             <UiPreview
-              code={current.code}
-              lang={current.codeLang}
-              filename={current.filename}
+              code={card.code}
+              lang={card.codeLang}
+              filename={card.filename}
               className="mt-4"
             />
             <div className="mt-4 cursor-inspect">
               <CodeBlock
-                code={current.code}
-                lang={current.codeLang}
-                filename={current.filename}
+                code={card.code}
+                lang={card.codeLang}
+                filename={card.filename}
                 maxLines={11}
                 size="sm"
               />
             </div>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-ink-faint">
-              {current.stats.map((s) => (
+              {card.stats.map((s) => (
                 <span key={s.label}>
                   {s.label} <span className="text-ink">{s.value}</span>
                 </span>
@@ -274,21 +298,21 @@ export default function Swipe({ session }: { session: Session }) {
                 ? "This one looks like a match!"
                 : hint === "reject"
                   ? "Passing on this one?"
-                  : current.tasteMatch && current.tasteMatch.score >= 60
+                  : card.tasteMatch && card.tasteMatch.score >= 60
                     ? "This one matches your TraceMemory!"
                     : "Tap me for help!"
           }
           topics={[
             {
-              label: `What's ${current.title} about?`,
-              answer: `${current.summary} ${current.difference}`,
+              label: `What's ${card.title} about?`,
+              answer: `${card.summary} ${card.difference}`,
             },
             {
               label: "What is it good at?",
-              answer: current.strengths.join(". ") + ".",
+              answer: card.strengths.join(". ") + ".",
               pose: "cheer",
             },
-            { label: "Any downsides?", answer: current.tradeoffs.join(". ") + ".", pose: "think" },
+            { label: "Any downsides?", answer: card.tradeoffs.join(". ") + ".", pose: "think" },
           ]}
         />
       </div>

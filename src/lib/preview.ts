@@ -33,7 +33,8 @@ export function previewDocument(code: string, filename = "", lang = "") {
   }
 
   if (name.endsWith(".html") || name.endsWith(".htm") || /<!doctype html>|<html[\s>]/i.test(trimmed)) {
-    return prepareHtml(trimmed);
+    const embedded = trimmed.match(/(<!doctype html>[\s\S]*?<\/html>|<html\b[\s\S]*?<\/html>)/i)?.[1];
+    return prepareHtml(embedded ?? trimmed);
   }
 
   if (name.endsWith(".vue") || /<template\b[^>]*>[\s\S]*<\/template>/i.test(trimmed)) {

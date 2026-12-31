@@ -105,4 +105,12 @@ describe("preview New Project UI rendering", () => {
     expect(html).not.toBeNull();
     expect(html).toContain('{ label: "ok", mode: true ? "a" : "b" }');
   });
+
+  it("extracts embedded HTML documents from Python/Flask single-file samples", () => {
+    const code = `from flask import Flask\napp = Flask(__name__)\nINDEX_HTML = """\n<!doctype html><html><body><h1>Todo with Tags</h1></body></html>\n"""\n`;
+    const html = previewDocument(code, "app_single.py", "tsx");
+    expect(html).not.toBeNull();
+    expect(html).toContain("<h1>Todo with Tags</h1>");
+    expect(html).not.toContain("from flask");
+  });
 });

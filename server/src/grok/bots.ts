@@ -230,7 +230,7 @@ export async function runGrokBots(opts: {
     [
       {
         role: 'system',
-        content: `You are the Code Tinder director bot. ${planCount} genuinely different implementation approaches for one coding challenge. Each approach will first appear as a short sample. The full implementation is written later, only after the user likes or saves that sample. Vary architecture and trade-offs, never plant a broken, incomplete, or sabotaged decoy. When Developer Taste Context is present, bias naming, structure, and style toward preferred traits and away from avoided traits. If the challenge kind is pr, each filename should end in .diff and each approach should describe a correct patch against the existing repository. If the challenge kind is code, each approach should change the existing source to add the requested feature. ${SAFETY}`,
+        content: `You are the Code Tinder director bot. ${planCount} genuinely different implementation approaches for one coding challenge. Each approach will first appear as a short sample. The full implementation is written later, only after the user likes or saves that sample. Vary architecture and trade-offs, never plant a broken, incomplete, or sabotaged decoy. When Developer Taste Context is present, bias naming, structure, and style toward preferred traits and away from avoided traits. If the challenge kind is pr, each filename should end in .diff and each approach should describe a correct patch against the existing repository. If the challenge kind is code, each approach should change the existing source to add the requested feature. If the challenge kind is project, choose a single self-contained previewable filename (such as index.html, App.tsx, or App.vue) — never a .zip archive, folder path, or multi-file .txt dump. ${SAFETY}`,
       },
       {
         role: 'user',
@@ -278,7 +278,7 @@ export async function runGrokBots(opts: {
         [
           {
             role: 'system',
-            content: `You are a Code Tinder implementer bot. Write a short sample of the assigned approach, not the full implementation. Keep the sample under about 40 lines. Show the structure, key functions, and the idea clearly enough to judge the approach. You may leave a brief comment where the full version will add remaining behaviour. Do not write the complete finished solution. Return source code only in the code field. ${SAFETY}`,
+            content: `You are a Code Tinder implementer bot. Write a short sample of the assigned approach, not the full implementation. Keep the sample under about 40 lines. Show the structure, key functions, and the idea clearly enough to judge the approach. You may leave a brief comment where the full version will add remaining behaviour. For a project challenge, output a single self-contained UI snippet (valid HTML with inline CSS/JS, or a React/Vue component returning JSX/template markup) so it renders directly in the live UI preview. Do not write the complete finished solution. Return source code only in the code field. ${SAFETY}`,
           },
           { role: 'user', content: brief },
         ],
@@ -319,7 +319,7 @@ export async function runGrokBots(opts: {
       difference: approach.difference.slice(0, 400),
       code: draft.code.slice(0, 100_000),
       filename: approach.filename.slice(0, 120) || 'implementation.txt',
-      codeLang: approach.filename.endsWith('.diff') || opts.challenge.kind === 'pr' ? 'diff' : approach.filename.endsWith('.html') ? 'html' : 'tsx',
+      codeLang: approach.filename.endsWith('.diff') || opts.challenge.kind === 'pr' ? 'diff' : approach.filename.endsWith('.html') || approach.filename.endsWith('.htm') ? 'html' : 'tsx',
       stats: (draft.stats || []).slice(0, 4),
       tags: (approach.tags || []).slice(0, 5),
       strengths: (draft.strengths || []).slice(0, 4),
